@@ -1473,10 +1473,14 @@ internal object ConversationGroupClickBridge {
                 val position = rv.getChildAdapterPosition(child)
                 if (position < 0) return false
                 val adapter = rv.adapter ?: return false
-                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return false
-                val talker = virtualTalker(data.getOrNull(position)) ?: return false
+                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*>
+                val item = data?.getOrNull(position)
+                    ?: KavaReflector.invokeMethod(adapter, "getItem", position)
+                    ?: return false
+                val talker = virtualTalker(item) ?: return false
                 val activity = findActivity(rv.context) ?: return false
-                HLog.e("$TAG 点击桥命中: talker=$talker")
+                HLog.e("$TAG [Diag] 点击桥命中: adapter=${adapter.javaClass.name} " +
+                    "position=$position item=${item.javaClass.name} talker=$talker")
                 openGroup(activity, talker)
                 return true
             }
@@ -1488,20 +1492,35 @@ internal object ConversationGroupClickBridge {
         val position = rv.getChildAdapterPosition(child)
         if (position < 0) return
         val adapter = rv.adapter ?: return
-        val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return
-        val talker = virtualTalker(data.getOrNull(position)) ?: return
+        val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*>
+        val item = data?.getOrNull(position)
+            ?: KavaReflector.invokeMethod(adapter, "getItem", position)
+            ?: return
+        val talker = virtualTalker(item) ?: return
         pendingUserTalkers.add(talker)
         HLog.e("$TAG 触摸记录分组点击: talker=$talker")
     }
 
     private fun virtualTalker(item: Any?): String? {
-        if (item == null) return null
+        return virtualTalkerDeep(item, 3)
+    }
+
+    private fun virtualTalkerDeep(item: Any?, depth: Int): String? {
+        if (item == null || depth < 0) return null
+        if (item is String) {
+            return item.takeIf { it.startsWith(VIRTUAL_PREFIX) }
+        }
+        if (item is Activity || item is Context || item is Number || item is Boolean) return null
         var current: Class<*>? = item.javaClass
         while (current != null && current != Any::class.java) {
             for (field in KavaReflector.declaredFields(current)) {
-                if (field.type != String::class.java) continue
-                val value = KavaReflector.readField(field, item) as? String ?: continue
-                if (value.startsWith(VIRTUAL_PREFIX)) return value
+                val value = runCatching { KavaReflector.readField(field, item) }.getOrNull() ?: continue
+                if (field.type == String::class.java) {
+                    (value as? String)?.takeIf { it.startsWith(VIRTUAL_PREFIX) }?.let { return it }
+                    continue
+                }
+                if (field.type.isPrimitive || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                virtualTalkerDeep(value, depth - 1)?.let { return it }
             }
             current = current.superclass
         }
