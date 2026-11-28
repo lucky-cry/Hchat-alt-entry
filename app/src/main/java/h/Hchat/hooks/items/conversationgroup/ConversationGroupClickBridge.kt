@@ -450,6 +450,28 @@ internal object ConversationGroupClickBridge {
             "com.tencent.mm.ui.chatting.ChattingUIProxy",
             classLoader
         ) ?: return false
+        // 最早拦截点：ChattingUIProxy 构造时还没有布局聊天页，先打开原生分组列表
+        // 并移除宿主 ChattingUIFragment，避免返回时露出“非好友”页或进入时闪屏。
+        var ctorInstalled = false
+        KavaReflector.declaredConstructors(proxyClass).firstOrNull {
+            it.parameterTypes.size == 2 && Activity::class.java.isAssignableFrom(it.parameterTypes[0])
+        }?.let { ctor ->
+            ctorInstalled = runCatching {
+                HookRegistry.get().hook(ctor, object : HookCallback {
+                    override fun before(param: HookParam) {
+                        val args = param.args ?: return
+                        val activity = args.getOrNull(0) as? Activity ?: return
+                        val fragment = args.getOrNull(1) ?: return
+                        val talker = findVirtualField(fragment) ?: return
+                        HLog.e("$TAG ChattingUIProxy 构造前拦截: talker=$talker")
+                        nativeGroupTalkers.add(talker)
+                        openNativeGroup(activity, talker)
+                        finishUnderlyingVirtualChat(activity, fragment)
+                    }
+                })
+                true
+            }.getOrDefault(false)
+        }
         val methods = KavaReflector.declaredMethods(proxyClass)
         val onInit = methods.firstOrNull { it.name == "onInit" } ?: return false
         val onEnterBegin = methods.firstOrNull {
@@ -521,7 +543,7 @@ internal object ConversationGroupClickBridge {
                 })
             }.isSuccess || installed
         }
-        return installed
+        return installed || ctorInstalled
     }
 
     private fun findVirtualFieldDeep(target: Any, depth: Int = 2): String? {
