@@ -259,6 +259,7 @@ class AntiRecallFeature : BaseFeature() {
         boundMessageRows[root] = message
         val version = System.nanoTime()
         bindVersions[root] = version
+        val messageTalker = key.substringBefore(':')
         // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
         // 这里延后一拍再上标记，避免旧消息的“已撤回”在新行上一闪而过。
         uiHandler.postDelayed({
@@ -267,6 +268,11 @@ class AntiRecallFeature : BaseFeature() {
                 clearRowStyle(root)
                 return@postDelayed
             }
+            // 快速切换聊天页时，旧页面的延迟任务可能落到已经复用的新行上。
+            val currentTalker = runCatching {
+                h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
+            }.getOrDefault("")
+            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) return@postDelayed
             h.Hchat.utils.HLog.e("$TAG [Diag] 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
             styleRow(root, message)
         }, 250L)
