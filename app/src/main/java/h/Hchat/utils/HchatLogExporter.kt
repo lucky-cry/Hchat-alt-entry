@@ -24,6 +24,7 @@ object HchatLogExporter {
     )
 
     fun export(context: Context): Result<ExportResult> = runCatching {
+        HLog.flushLogFile()
         val currentLogs = HLog.snapshotLogs()
         val previousLogs = HLog.readPreviousProcessLogs()
         val crashReport = runCatching {

@@ -505,7 +505,10 @@ public class DexFinder {
                     field.setAccessible(true);
                     field.setBoolean(this, false);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable e) {
+                h.Hchat.utils.HLog.wRateLimited(
+                        "dex.clearLocator." + field.getName(),
+                        TAG + " 清理缓存字段失败: " + field.getName() + " " + e.getMessage(), e);
             }
         }
     }
@@ -5480,8 +5483,10 @@ public class DexFinder {
             Class<?> value = KavaReflector.loadClass(name, classLoader);
             if (value == null) cacheDescriptorInvalid = true;
             return value;
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
             cacheDescriptorInvalid = true;
+            h.Hchat.utils.HLog.wRateLimited(
+                    "dex.loadClass", TAG + " 反射加载缓存类失败: " + key + " " + e.getMessage(), e);
             return null;
         }
     }

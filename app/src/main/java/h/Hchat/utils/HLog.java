@@ -25,13 +25,21 @@ public final class HLog {
     private static final java.text.SimpleDateFormat TIME_FORMAT =
             new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
     private static final long MAX_LOG_FILE_BYTES = 4L * 1024L * 1024L;
+    private static final int MAX_FILE_QUEUE = 4096;
 
     private static File logDirectory;
     private static File currentLogFile;
     private static File previousLogFile;
-    private static java.io.BufferedWriter logWriter;
+    private static volatile java.io.BufferedWriter logWriter;
     private static final java.util.ArrayDeque<String> PENDING_FILE =
             new java.util.ArrayDeque<>();
+    private static final java.util.concurrent.ArrayBlockingQueue<String> FILE_QUEUE =
+            new java.util.concurrent.ArrayBlockingQueue<>(MAX_FILE_QUEUE);
+    private static final Object FILE_LOCK = new Object();
+    private static volatile Thread fileWriterThread;
+    private static volatile boolean fileWriterRunning;
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> RATE_LIMITS =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private HLog() {
     }
@@ -44,7 +52,9 @@ public final class HLog {
     public static synchronized void setLogDirectory(File directory) {
         if (directory == null) return;
         if (logDirectory != null && logDirectory.equals(directory)) return;
+        stopFileWriterLocked();
         closeLogWriter();
+        FILE_QUEUE.clear();
         logDirectory = directory;
         try {
             directory.mkdirs();
@@ -56,6 +66,7 @@ public final class HLog {
             }
             openLogWriter();
             flushPendingFileLocked();
+            startFileWriterLocked();
         } catch (Throwable ignored) {
             currentLogFile = null;
             previousLogFile = null;
@@ -64,14 +75,9 @@ public final class HLog {
     }
 
     private static void flushPendingFileLocked() {
-        if (logWriter == null || PENDING_FILE.isEmpty()) return;
-        try {
-            while (!PENDING_FILE.isEmpty()) {
-                logWriter.write(PENDING_FILE.removeFirst());
-                logWriter.newLine();
-            }
-            logWriter.flush();
-        } catch (Throwable ignored) {
+        if (PENDING_FILE.isEmpty()) return;
+        while (!PENDING_FILE.isEmpty()) {
+            if (!FILE_QUEUE.offer(PENDING_FILE.removeFirst())) return;
         }
     }
 
@@ -127,6 +133,85 @@ public final class HLog {
         }
     }
 
+    private static void startFileWriterLocked() {
+        if (fileWriterRunning || logWriter == null) return;
+        fileWriterRunning = true;
+        Thread thread = new Thread(() -> {
+            while (fileWriterRunning) {
+                String first = null;
+                try {
+                    first = FILE_QUEUE.poll(250, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (InterruptedException interrupted) {
+                    break;
+                }
+                if (first == null) {
+                    synchronized (FILE_LOCK) {
+                        try {
+                            if (logWriter != null) logWriter.flush();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    continue;
+                }
+                java.util.ArrayList<String> batch = new java.util.ArrayList<>(100);
+                batch.add(first);
+                FILE_QUEUE.drainTo(batch, 99);
+                synchronized (FILE_LOCK) {
+                    if (logWriter == null) break;
+                    try {
+                        for (String text : batch) {
+                            logWriter.write(text);
+                            logWriter.newLine();
+                        }
+                        logWriter.flush();
+                        if (currentLogFile != null
+                                && currentLogFile.length() > MAX_LOG_FILE_BYTES) {
+                            rotateLogFileLocked();
+                        }
+                    } catch (Throwable ignored) {
+                        closeLogWriter();
+                    }
+                }
+            }
+        }, "Hchat-LogWriter");
+        thread.setDaemon(true);
+        fileWriterThread = thread;
+        thread.start();
+    }
+
+    private static void stopFileWriterLocked() {
+        fileWriterRunning = false;
+        Thread thread = fileWriterThread;
+        fileWriterThread = null;
+        if (thread != null) {
+            thread.interrupt();
+            try {
+                thread.join(500L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** 导出前尽量把异步队列刷入文件；超时也不阻塞导出。 */
+    public static void flushLogFile() {
+        long deadline = System.currentTimeMillis() + 1000L;
+        while (!FILE_QUEUE.isEmpty() && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        synchronized (FILE_LOCK) {
+            try {
+                if (logWriter != null) logWriter.flush();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** 测试版默认输出，正式版默认关闭；设置页可覆盖。 */
     public static boolean defaultEnabled() {
         try {
@@ -175,6 +260,15 @@ public final class HLog {
         log("I", message, null);
     }
 
+    /** 关键路径异常统一日志：同一 key 每 60 秒最多一条，避免 Hook 高频失败刷屏。 */
+    public static void wRateLimited(String key, String message, Throwable throwable) {
+        long now = System.currentTimeMillis();
+        Long previous = RATE_LIMITS.get(key);
+        if (previous != null && now - previous < 60_000L) return;
+        RATE_LIMITS.put(key, now);
+        w(message, throwable);
+    }
+
     public static void e(String message, Throwable throwable) {
         log("E", message, throwable);
     }
@@ -218,20 +312,12 @@ public final class HLog {
     }
 
     private static synchronized void appendToFile(String text) {
-        if (logWriter == null) {
+        if (logWriter == null || !fileWriterRunning) {
             PENDING_FILE.addLast(text);
             while (PENDING_FILE.size() > 500) PENDING_FILE.removeFirst();
             return;
         }
-        try {
-            logWriter.write(text);
-            logWriter.newLine();
-            logWriter.flush();
-            if (currentLogFile != null && currentLogFile.length() > MAX_LOG_FILE_BYTES) {
-                rotateLogFileLocked();
-            }
-        } catch (Throwable ignored) {
-        }
+        FILE_QUEUE.offer(text);
     }
 
     /** 只导出 Hchat 自身日志，不包含微信/LSPosed 其他模块日志。 */
@@ -255,10 +341,13 @@ public final class HLog {
         synchronized (BUFFER) {
             BUFFER.clear();
         }
+        stopFileWriterLocked();
         closeLogWriter();
+        FILE_QUEUE.clear();
         try {
             if (currentLogFile != null) currentLogFile.delete();
             openLogWriter();
+            startFileWriterLocked();
         } catch (Throwable ignored) {
         }
     }

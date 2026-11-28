@@ -2,6 +2,12 @@ name: 安卓测试构建（无 R8）
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/libxposed-102
+      - alt-entry
+      - my-only
+  pull_request:
 
 permissions:
   contents: read
@@ -68,6 +74,9 @@ jobs:
           HCAT_KEY_ALIAS: ${{ secrets.HCAT_KEY_ALIAS }}
           HCAT_KEY_PASSWORD: ${{ secrets.HCAT_KEY_PASSWORD }}
         run: sh ./gradlew :app:assembleRelease --build-cache --parallel --no-watch-fs -x lintVitalRelease
+
+      - name: 运行单元测试
+        run: sh ./gradlew :app:testDebugUnitTest --no-watch-fs
 
       - name: 上传测试 APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
