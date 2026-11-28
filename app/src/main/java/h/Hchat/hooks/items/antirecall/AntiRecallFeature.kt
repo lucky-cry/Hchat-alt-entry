@@ -48,7 +48,7 @@ class AntiRecallFeature : BaseFeature() {
     @Volatile private var messageStorageHookInstalled = false
     @Volatile private var msgProcessingHookInstalled = false
     @Volatile private var legacyCleanupHookInstalled = false
-    @Volatile private var bindFallbackScheduled = false
+    private val styledMessageRows = ConcurrentHashMap<String, View>()
 
     override fun featureId(): String = ID
 
@@ -70,47 +70,27 @@ class AntiRecallFeature : BaseFeature() {
         installMessageCache()
         installSelfRecallUpdateHook(context)
         scheduleDexHooks(context)
-        scheduleMessageBindFallback(context)
         subscribe(Events.DexReady::class.java) {
             scheduleDexHooks(context)
-            scheduleMessageBindFallback(context)
         }
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {
         messageBindSubscription?.close()
         messageBindSubscription = null
-        bindFallbackScheduled = false
         featureContext = null
         // 先清除已经挂在消息行上的徽标、透明度和 preDraw 监听，再丢弃状态。
         val rows = synchronized(styledRows) { styledRows.keys.toList() }
         rows.forEach { clearRowStyle(it) }
         boundMessageRows.clear()
         styledRows.clear()
+        styledMessageRows.clear()
     }
 
     private fun scheduleDexHooks(context: FeatureContext) {
         DexInstallScheduler.schedule(ID, name()) {
             installDexHooks(context)
         }
-    }
-
-    private fun scheduleMessageBindFallback(context: FeatureContext) {
-        if (bindFallbackScheduled) return
-        bindFallbackScheduled = true
-        // HchatExtra 的完整消息绑定 Hook 是异步安装的。立即安装兜底 Hook 会和
-        // HchatExtra 重复派发，且可能把列表回收时的旧消息绑到新行上，打开聊天
-        // 页时出现“闪一下已撤回”。延迟到完整 Hook 就绪后再决定是否兜底。
-        uiHandler.postDelayed({
-            if (featureContext !== context || MessageRowBindBus.isHookReady()) return@postDelayed
-            DexInstallScheduler.schedule("anti_recall_message_bind_fallback", "防撤回消息绑定兜底") {
-                if (MessageRowBindBus.isHookReady()) {
-                    true
-                } else {
-                    MessageRowBindBus.installFallbackHook(context)
-                }
-            }
-        }, 5000L)
     }
 
     @Synchronized
@@ -295,11 +275,17 @@ class AntiRecallFeature : BaseFeature() {
         val content = findMessageContent(row) ?: row
         val old = styledRows[row]
         if (old != null && old.content === content) return
+        // 同一消息可能被两个绑定 Hook（完整 + 兜底）派发到不同根 View；
+        // 只保留最新一行的徽标，避免同一消息出现两个“已撤回”。
+        styledMessageRows[key]?.let { previous ->
+            if (previous !== row) clearRowStyle(previous)
+        }
         clearRowStyle(row)
         content.alpha = 0.4f
         val selfSent = (KavaReflector.readField(message, "field_isSend")
             ?: KavaReflector.readField(message, "isSend")) as? Number
         attachRecallBadge(row, content, selfSent?.toInt() == 1)
+        styledMessageRows[key] = row
     }
 
     private fun clearRowStyle(row: View) {
@@ -309,6 +295,9 @@ class AntiRecallFeature : BaseFeature() {
         }
         runCatching { row.viewTreeObserver.removeOnPreDrawListener(style.preDraw) }
         style.content.alpha = 1f
+        styledMessageRows.entries.toList().forEach { entry ->
+            if (entry.value === row) styledMessageRows.remove(entry.key, row)
+        }
     }
 
     private fun findMessageContent(row: View): View? {
