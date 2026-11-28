@@ -185,6 +185,11 @@ public final class WeChatContactApi {
         try {
             Method method = dexFinder.groupMemberDisplayNameMethod;
             if (method == null) {
+                // 首次启动时分组页可能早于 DexFinder 全量解析；这里直接补一次
+                // 已知类兜底，避免每个群成员都打印“未解析”。
+                method = dexFinder.ensureGroupMemberDisplayNameMethod();
+            }
+            if (method == null) {
                 log("微信内部群昵称方法未解析: group=" + groupId + " member=" + memberWxId);
                 return "";
             }

@@ -3474,6 +3474,13 @@ public class DexFinder {
         return null;
     }
 
+    public Method ensureGroupMemberDisplayNameMethod() {
+        if (groupMemberDisplayNameMethod == null) {
+            groupMemberDisplayNameMethod = findKnownGroupMemberDisplayNameMethod();
+        }
+        return groupMemberDisplayNameMethod;
+    }
+
     public void resolveInviteChatroomMemberApi() {
         if (ensureSnapshotLoaded()) return;
         try {
