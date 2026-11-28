@@ -507,6 +507,7 @@ public class DexFinder {
         chatroomMuteServiceGetterMethod = null;
         chatroomMuteBuildMethod = null;
         chatroomMuteSubmitMethod = null;
+        groupMemberDisplayNameMethod = null;
         receiveLuckyMoneyUnionClass = null;
         openLuckyMoneyUnionClass = null;
         unionReceiveCtor = null;
@@ -3437,9 +3438,34 @@ public class DexFinder {
                     ? groupMemberDisplayNameMethod.getDeclaringClass().getName()
                     + "#" + groupMemberDisplayNameMethod.getName()
                     : "null"));
+            if (groupMemberDisplayNameMethod == null) {
+                groupMemberDisplayNameMethod = findKnownGroupMemberDisplayNameMethod();
+                if (groupMemberDisplayNameMethod != null) {
+                    logDetail("群成员昵称方法已知兜底: "
+                            + groupMemberDisplayNameMethod.getDeclaringClass().getName()
+                            + "#" + groupMemberDisplayNameMethod.getName());
+                }
+            }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveGroupMemberDisplayName 失败: " + e.getMessage(), e);
         }
+    }
+
+    private Method findKnownGroupMemberDisplayNameMethod() {
+        try {
+            Class<?> clazz = KavaReflector.loadClass("w41.v1", classLoader);
+            if (clazz == null) return null;
+            for (Method method : KavaReflector.declaredMethods(clazz)) {
+                if (!"m".equals(method.getName())) continue;
+                if (method.getReturnType() != String.class) continue;
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length == 2 && params[0] == String.class && params[1] == String.class) {
+                    return KavaReflector.accessible(method);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     public void resolveInviteChatroomMemberApi() {
@@ -3937,6 +3963,7 @@ public class DexFinder {
             issues.add("ecsGift");
         }
         if (!isSendTextLocatorCacheCurrent()) issues.add("sendText");
+        if (groupMemberDisplayNameMethod == null) issues.add("groupMemberDisplayName");
         return issues;
     }
 
