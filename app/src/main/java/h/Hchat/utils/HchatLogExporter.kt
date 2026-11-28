@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import h.Hchat.BuildConfig
 import h.Hchat.crash.CrashReportRuntime
+import h.Hchat.libxposed.HchatModule
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,7 +36,9 @@ object HchatLogExporter {
         val fileName = "Hchat-log-$stamp.txt"
         val content = buildString {
             appendLine("Hchat 模块日志")
-            appendLine("版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Hchat 版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("微信版本: ${wechatVersion(context)}")
+            appendLine("LSPosed: ${HchatModule.frameworkLabel}")
             appendLine("设备: ${Build.MODEL} / Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("导出时间: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
             appendLine("本轮日志条数: ${HLog.bufferedCount()}")
@@ -58,6 +61,13 @@ object HchatLogExporter {
         } else {
             saveToExternalFiles(context, fileName, content)
         }
+    }
+
+    private fun wechatVersion(context: Context): String {
+        return runCatching {
+            val info = context.packageManager.getPackageInfo("com.tencent.mm", 0)
+            "${info.versionName} (${info.versionCode})"
+        }.getOrDefault("未知")
     }
 
     /** 调起系统分享；导出成功但分享失败时返回 false。 */

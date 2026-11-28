@@ -49,11 +49,13 @@ class HchatModule : XposedModule() {
                 }
             }
             logBoth(Log.INFO, "onModuleLoaded process=" + safeProcessName(param))
+            val framework = runCatching { frameworkName }.getOrDefault("?")
+            val frameworkVersionText = runCatching { frameworkVersion }.getOrDefault("?")
+            val api = runCatching { apiVersion }.getOrDefault(-1)
+            frameworkLabel = "$framework $frameworkVersionText (API $api)"
             logBoth(
                 Log.INFO,
-                "framework=" + runCatching { frameworkName }.getOrDefault("?") +
-                    " version=" + runCatching { frameworkVersion }.getOrDefault("?") +
-                    " api=" + runCatching { apiVersion }.getOrDefault(-1)
+                "framework=" + framework + " version=" + frameworkVersionText + " api=" + api
             )
         } catch (t: Throwable) {
             logBoth(Log.ERROR, "onModuleLoaded 初始化失败", t)
@@ -126,5 +128,10 @@ class HchatModule : XposedModule() {
     companion object {
         private const val TAG = "HCHAT102"
         private const val WECHAT_PKG = "com.tencent.mm"
+
+        /** 供日志导出显示当前框架版本；未加载时为未知。 */
+        @Volatile
+        var frameworkLabel: String = "未知"
+            private set
     }
 }
