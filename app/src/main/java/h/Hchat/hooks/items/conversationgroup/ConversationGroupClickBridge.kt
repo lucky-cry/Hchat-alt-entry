@@ -775,6 +775,14 @@ internal object ConversationGroupClickBridge {
             }
             val scroll = android.widget.ScrollView(activity).apply {
                 isFillViewport = true
+                isNestedScrollingEnabled = true
+                // 防止底层微信 RecyclerView/父容器抢走纵向滑动。
+                setOnTouchListener { view, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    false
+                }
                 addView(list, android.widget.FrameLayout.LayoutParams(
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                     android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
@@ -802,18 +810,6 @@ internal object ConversationGroupClickBridge {
             activeGroupTalkers[activity] = talker
             page.bringToFront()
             ensureBackCallback(activity)
-            val observer = decor.viewTreeObserver
-            val preDraw = android.view.ViewTreeObserver.OnPreDrawListener {
-                activeOverlays[activity]?.bringToFront()
-                true
-            }
-            observer.addOnPreDrawListener(preDraw)
-            page.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
-                override fun onViewDetachedFromWindow(v: View) {
-                    runCatching { observer.removeOnPreDrawListener(preDraw) }
-                }
-            })
             HLog.e("$TAG 分组页已显示: ${rows.size} 行")
         }
     }
