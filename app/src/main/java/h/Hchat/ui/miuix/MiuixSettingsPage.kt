@@ -628,12 +628,6 @@ internal val transferTemplateVariables = listOf(
     TemplateVariable("{time}", "时间")
 )
 
-internal val antiRecallTemplateVariables = listOf(
-    TemplateVariable(AntiRecallSettings.VAR_RECALLER_NAME, "撤回者"),
-    TemplateVariable(AntiRecallSettings.VAR_RECALL_TEXT, "文字内容"),
-    TemplateVariable(AntiRecallSettings.VAR_SEND_TIME, "发送时间"),
-    TemplateVariable(AntiRecallSettings.VAR_RECALL_TIME, "撤回时间")
-)
 internal val messageAffixTemplateVariables = listOf(
     TemplateVariable(MessageAffixSettings.VAR_SEND_TEXT, "原消息"),
     TemplateVariable(MessageAffixSettings.VAR_LINE, "换行"),

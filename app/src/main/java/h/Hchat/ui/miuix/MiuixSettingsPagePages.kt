@@ -213,7 +213,6 @@ import h.Hchat.hooks.items.audiotransform.AudioTransformCancelledException
 import h.Hchat.hooks.items.audiotransform.AudioTransformSegmenter
 import h.Hchat.hooks.items.audiotransform.AudioTransformSettings
 import h.Hchat.hooks.items.antirecall.AntiRecallFeature
-import h.Hchat.hooks.items.antirecall.AntiRecallSettings
 import h.Hchat.hooks.items.autoreply.AutoReplyFeature
 import h.Hchat.hooks.items.autoreply.AutoReplyRule
 import h.Hchat.hooks.items.autoreply.AutoReplyRuntime
@@ -8192,14 +8191,6 @@ internal class EmbeddedComposeOwner : LifecycleOwner, SavedStateRegistryOwner, V
 
 internal fun firstTemplate(value: String): String {
     return value.split('|').firstOrNull { it.trim().isNotEmpty() }?.trim() ?: value.trim()
-}
-
-internal fun normalizeAntiRecallNoticeText(value: String): String {
-    return if (value == AntiRecallSettings.LEGACY_NOTICE_TEXT) {
-        AntiRecallSettings.DEFAULT_NOTICE_TEXT
-    } else {
-        value
-    }
 }
 
 internal enum class ContactPickerMode {

@@ -25,9 +25,7 @@ import h.Hchat.hooks.items.hchatextra.HchatExtraFeature
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
-import java.text.SimpleDateFormat
 import java.util.Collections
-import java.util.Date
 import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -736,65 +734,6 @@ class AntiRecallFeature : BaseFeature() {
         }
     }
 
-    private fun insertLocalNotice(
-        context: FeatureContext,
-        talker: String,
-        svrId: Long,
-        recalledInfo: WeChatRecalledMessage?,
-        recallTime: Long,
-        selfRecall: Boolean
-    ) {
-        if (talker.isBlank() || svrId <= 0L) {
-            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker/newmsgid为空 talker=$talker newmsgid=$svrId")
-            return
-        }
-        val localMessages = WeChatApis.localMessages()
-        if (localMessages == null) {
-            h.Hchat.utils.HLog.e("$TAG 插入提示失败: LocalMessage API为空")
-            return
-        }
-        localMessages.ensureReady()
-        val targetCreateTime = resolveRecalledCreateTime(svrId, recalledInfo)
-        val notice = noticeText(
-            context,
-            talker,
-            recalledInfo,
-            targetCreateTime,
-            recallTime,
-            selfRecall
-        )
-        val now = System.currentTimeMillis()
-        val insertAt = if (targetCreateTime > 0L &&
-            now - targetCreateTime in 0L..5_000L
-        ) {
-            // 原消息刚发出：插到原消息后面，聊天页仍会按新消息追加。
-            targetCreateTime + 1000L
-        } else if (targetCreateTime > 0L) {
-            // 微信聊天页只自动追加新时间的消息；旧时间插入虽然落库正确，
-            // 但当前会话不会刷新，表现为“没有提示”。先用当前时间保证可见。
-            h.Hchat.utils.HLog.e(
-                "$TAG 原消息时间较旧，提示改用当前时间保证可见: talker=$talker id=$svrId " +
-                    "origin=$targetCreateTime now=$now"
-            )
-            now
-        } else {
-            // 原消息已被撤回/缓存缺失时，旧逻辑直接放弃，用户就完全看不到提示。
-            // 退回当前时间追加提示，至少保留“谁撤回了什么”。
-            h.Hchat.utils.HLog.e(
-                "$TAG 未定位原消息时间，提示改追加到当前时间: talker=$talker id=$svrId " +
-                    "origin=${recalledInfo?.originSvrId ?: 0L} new=${recalledInfo?.newMsgId ?: 0L}"
-            )
-            recallTime.takeIf { it > 0L } ?: System.currentTimeMillis()
-        }
-        h.Hchat.utils.HLog.e("$TAG 撤回提示文案: $notice")
-        val result = localMessages.insertSystemMessageAt(talker, notice, insertAt)
-        if (result <= 0L) {
-            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker=$talker newmsgid=$svrId")
-        } else {
-            h.Hchat.utils.HLog.e("$TAG 插入撤回提示成功: talker=$talker newmsgid=$svrId at=$insertAt")
-        }
-    }
-
     private fun resolveRecalledInfo(
         talker: String,
         svrId: Long,
@@ -827,18 +766,6 @@ class AntiRecallFeature : BaseFeature() {
         return null
     }
 
-    private fun resolveRecalledCreateTime(svrId: Long, info: WeChatRecalledMessage?): Long {
-        for (id in recallLookupIds(svrId, info)) {
-            val byLocalId = normalizeMillis(WeChatApis.messageStore()?.getMessageById(id)?.createTime ?: 0L)
-            if (byLocalId > 0L) return byLocalId
-        }
-        val newMsgCreateTime = normalizeMillis(WeChatApis.messageStore()?.getCreateTimeBySvrId(info?.newMsgId ?: 0L) ?: 0L)
-        if (newMsgCreateTime > 0L) return newMsgCreateTime
-        val createTime = normalizeMillis(info?.bestCreateTime() ?: 0L)
-        if (createTime > 0L) return createTime
-        return normalizeMillis(WeChatApis.messageStore()?.getCreateTimeBySvrId(svrId) ?: 0L)
-    }
-
     private fun normalizeMillis(createTime: Long): Long {
         return if (createTime > 0L && createTime < 10_000_000_000L) createTime * 1000L else createTime
     }
@@ -851,30 +778,6 @@ class AntiRecallFeature : BaseFeature() {
         ).filter { it > 0L }
     }
 
-    private fun noticeText(
-        context: FeatureContext,
-        talker: String,
-        recalledInfo: WeChatRecalledMessage?,
-        sendTime: Long,
-        recallTime: Long,
-        selfRecall: Boolean = false
-    ): String {
-        val savedTemplate = HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
-            .getString(AntiRecallSettings.KEY_NOTICE_TEXT, AntiRecallSettings.DEFAULT_NOTICE_TEXT)
-            ?.takeIf { it.isNotBlank() }
-            ?: AntiRecallSettings.DEFAULT_NOTICE_TEXT
-        val template = normalizeNoticeTemplate(savedTemplate)
-        val timeFormat = noticeTimeFormat(context)
-        val name = if (selfRecall) "你" else recallName(talker, recalledInfo)
-        val content = recallText(recalledInfo)
-        val result = template
-            .replace(AntiRecallSettings.VAR_RECALLER_NAME, name)
-            .replace(AntiRecallSettings.VAR_RECALL_TEXT, content)
-            .replace(AntiRecallSettings.VAR_SEND_TIME, formatNoticeTime(sendTime, timeFormat))
-            .replace(AntiRecallSettings.VAR_RECALL_TIME, formatNoticeTime(recallTime, timeFormat))
-        return result
-    }
-
     private fun resolveRecallEventTime(payload: Any?): Long {
         val addMsg = KavaReflector.readField(payload, "a")
         val selfWxId = WeChatApis.account()?.selfWxId().orEmpty()
@@ -884,129 +787,8 @@ class AntiRecallFeature : BaseFeature() {
         return normalizeMillis(createTimeSeconds).takeIf { it > 0L } ?: System.currentTimeMillis()
     }
 
-    private fun noticeTimeFormat(context: FeatureContext): String {
-        return HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
-            .getString(
-                AntiRecallSettings.KEY_NOTICE_TIME_FORMAT,
-                AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT
-            )
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT
-    }
-
-    private fun formatNoticeTime(time: Long, pattern: String): String {
-        if (time <= 0L) return ""
-        return runCatching {
-            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
-        }.getOrElse {
-            SimpleDateFormat(AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT, Locale.getDefault())
-                .format(Date(time))
-        }
-    }
-
-    private fun normalizeNoticeTemplate(template: String): String {
-        return if (template == AntiRecallSettings.LEGACY_NOTICE_TEXT) {
-            AntiRecallSettings.DEFAULT_NOTICE_TEXT
-        } else {
-            template
-        }
-    }
-
-    private fun recallName(talker: String, info: WeChatRecalledMessage?): String {
-        val sender = cleanWxId(
-            recalledSender(talker, info)
-        )
-        if (sender.isBlank()) return ""
-        val users = WeChatApis.users()
-        val name = if (talker.endsWith("@chatroom") || talker.endsWith("@im.chatroom")) {
-            users?.displayNameInGroup(talker, sender)
-        } else {
-            privateRecallDisplayName(sender)
-        }
-        return name?.takeIf { it.isNotBlank() } ?: sender
-    }
-
-    private fun privateRecallDisplayName(wxId: String): String {
-        val contact = WeChatApis.contacts()?.getContact(wxId)
-        return firstNotBlank(contact?.remarkName, contact?.nickname, WeChatApis.users()?.displayName(wxId))
-    }
-
-    private fun recalledSender(talker: String, info: WeChatRecalledMessage?): String {
-        val infoSender = info?.bestSender()?.takeIf { it.isNotBlank() && isUsefulSender(talker, it) }
-        if (infoSender != null) return infoSender
-        val message = info?.message
-        val direct = message?.sendTalker()?.takeIf { it.isNotBlank() && isUsefulSender(talker, it) }
-        if (direct != null) return direct
-        val parsed = message?.let { messageSenderFromPayload(talker, it) }
-        if (!parsed.isNullOrBlank()) return parsed
-        val content = info?.bestContent().orEmpty()
-        val prefixEnd = content.indexOf(":\n")
-        if ((talker.endsWith("@chatroom") || talker.endsWith("@im.chatroom")) && prefixEnd > 0) {
-            return content.substring(0, prefixEnd)
-        }
-        return ""
-    }
-
-    private fun messageSenderFromPayload(talker: String, message: WeChatMessage): String {
-        val source = message.getMsgSource()
-        val body = message.bodyContent()
-        val reserved = message.reserved
-        val candidates = arrayOf(
-            WeChatMessage.xmlTag(body, "fromusername"),
-            WeChatMessage.xmlTag(body, "fromusr"),
-            WeChatMessage.xmlTag(body, "sender"),
-            WeChatMessage.xmlTag(source, "fromusername"),
-            WeChatMessage.xmlTag(source, "fromusr"),
-            WeChatMessage.xmlTag(reserved, "fromusername"),
-            WeChatMessage.xmlTag(reserved, "fromusr"),
-            WeChatMessage.msgSourceValue(source, ".msgsource.fromusername"),
-            WeChatMessage.msgSourceValue(source, "fromusername"),
-            WeChatMessage.msgSourceValue(source, ".msgsource.fromusr"),
-            WeChatMessage.msgSourceValue(source, "fromusr"),
-            WeChatMessage.msgSourceValue(source, ".msgsource.sender"),
-            WeChatMessage.msgSourceValue(source, "sender")
-        )
-        for (candidate in candidates) {
-            val normalized = cleanWxId(candidate)
-            if (normalized.isNotBlank() && isUsefulSender(talker, normalized)) {
-                return normalized
-            }
-        }
-        return ""
-    }
-
-    private fun recallText(info: WeChatRecalledMessage?): String {
-        val message = info?.message ?: return ""
-        val raw = when {
-            message.isText() -> message.bodyContent()
-            isQuoteRecallMessage(message) -> quoteRecallText(message)
-            else -> ""
-        }
-        return raw
-            .takeIf { it.isNotBlank() }
-            ?.replace('\n', ' ')
-            ?.trim()
-            .orEmpty()
-    }
-
-    private fun isQuoteRecallMessage(message: WeChatMessage): Boolean {
-        val raw = message.bodyContent()
-        return message.isQuote() ||
-            WeChatMessage.xmlTag(raw, "type") == "57" ||
-            raw.contains("<refermsg>", ignoreCase = true)
-    }
-
-    private fun quoteRecallText(message: WeChatMessage): String {
-        return WeChatMessage.xmlTag(message.bodyContent(), "title")
-    }
-
     private fun cleanWxId(value: String): String {
         return value.substringBefore(":").trim()
-    }
-
-    private fun firstNotBlank(vararg values: String?): String {
-        return values.firstOrNull { !it.isNullOrBlank() }.orEmpty()
     }
 
     private fun recallHandledKey(talker: String, svrId: Long, payloadInfo: WeChatRecalledMessage?): String {
