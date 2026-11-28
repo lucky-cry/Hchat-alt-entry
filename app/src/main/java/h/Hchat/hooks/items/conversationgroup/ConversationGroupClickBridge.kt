@@ -306,6 +306,7 @@ internal object ConversationGroupClickBridge {
                     // 统一走原生分组列表：不再创建自绘浮层。
                     HLog.e("$TAG 虚拟分组转原生列表: fragment=${fragment.javaClass.name} talker=$talker")
                     openNativeGroup(activity, talker)
+                    finishUnderlyingVirtualChat(activity, fragment)
                 }
             })
         }.isSuccess
@@ -472,10 +473,12 @@ internal object ConversationGroupClickBridge {
             if (talker in nativeGroupTalkers) {
                 HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIProxy: talker=$talker")
                 openNativeGroup(activity, talker)
+                finishUnderlyingVirtualChat(activity, null)
                 return
             }
             // 统一走原生分组列表：不再创建自绘浮层。
             openNativeGroup(activity, talker)
+            finishUnderlyingVirtualChat(activity, null)
         }
         onEnterBegin?.let { method ->
             runCatching {
@@ -1317,8 +1320,27 @@ internal object ConversationGroupClickBridge {
         openNativeGroup(activity, talker)
     }
 
-    private fun openNativeGroup(activity: Activity, talker: String) {
-        pendingUserTalkers.add(talker)
+    /**
+     * 原生分组页启动后清掉下面那层虚拟 ChattingUI/ChattingUIFragment，
+     * 否则按返回会先漏出“非好友”页，再按一次才回首页。
+     */
+    private fun finishUnderlyingVirtualChat(activity: Activity, fragment: Any?) {
+        if (fragment != null &&
+            fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
+        ) {
+            runCatching { KavaReflector.invokeMethod(fragment, "finish") }
+        }
+        if (!activity.javaClass.name.contains("com.tencent.mm.ui.chatting.ChattingUI")) return
+        pendingChattingFinish.add(activity)
+        activity.window?.decorView?.postDelayed({
+            if (pendingChattingFinish.remove(activity) && !activity.isFinishing) {
+                HLog.e("$TAG 清理底层虚拟 ChattingUI")
+                runCatching { activity.finish() }
+            }
+        }, 700L)
+    }
+
+    private fun openNativeGroup(activity: Activity, talker: String) {        pendingUserTalkers.add(talker)
         if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
         val now = System.currentTimeMillis()
         val last = nativeGroupOpenAt[talker] ?: 0L
