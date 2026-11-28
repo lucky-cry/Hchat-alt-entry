@@ -56,6 +56,7 @@ internal object ConversationGroupClickBridge {
     private val pendingUserTalkers = Collections.synchronizedSet(HashSet<String>())
     private val nativeGroupTalkers = Collections.synchronizedSet(HashSet<String>())
     private val pendingChattingFinish = Collections.synchronizedSet(HashSet<Activity>())
+    private val nativeGroupOpenAt = Collections.synchronizedMap(HashMap<String, Long>())
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
     private val avatarExecutor = Executors.newFixedThreadPool(2)
@@ -301,11 +302,9 @@ internal object ConversationGroupClickBridge {
                         HLog.e("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
                         return@after
                     }
-                    // ChattingUIFragment 的 onResume 早于聊天内容最终布局；立即挂浮层
-                    // 会被随后渲染的原生“非好友”页盖住。延后一拍再显示，并在
-                    // 后续 onResume 中把已有浮层提到最前。
-                    showGroupPageOverlay(activity, talker)
-                    activeOverlays[activity]?.bringToFront()
+                    // 统一走原生分组列表：不再创建自绘浮层。
+                    HLog.e("$TAG 虚拟分组转原生列表: fragment=${fragment.javaClass.name} talker=$talker")
+                    openNativeGroup(activity, talker)
                 }
             })
         }.isSuccess
@@ -361,13 +360,6 @@ internal object ConversationGroupClickBridge {
                     // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
                     // 新消息预览都能立即落到微信首页。
                     ConversationGroupRuntime.syncAsync(activity)
-                    if (activeOverlays.containsKey(activity)) {
-                        ensureBackCallback(activity)
-                        activeGroupTalkers[activity]?.let { talker ->
-                            // 从群聊返回时重建分组页，刷新最新消息/时间/未读。
-                            showGroupPageOverlay(activity, talker, refresh = true)
-                        }
-                    }
                 }
             })
         }.isSuccess
@@ -480,8 +472,8 @@ internal object ConversationGroupClickBridge {
                 HLog.e("$TAG 已使用原生分组页，跳过 ChattingUIProxy 浮层: talker=$talker")
                 return
             }
-            showGroupPageOverlay(activity, talker)
-            activeOverlays[activity]?.bringToFront()
+            // 统一走原生分组列表：不再创建自绘浮层。
+            openNativeGroup(activity, talker)
         }
         onEnterBegin?.let { method ->
             runCatching {
@@ -1320,15 +1312,28 @@ internal object ConversationGroupClickBridge {
     }
 
     private fun openGroup(activity: Activity, talker: String) {
+        openNativeGroup(activity, talker)
+    }
+
+    private fun openNativeGroup(activity: Activity, talker: String) {
         pendingUserTalkers.add(talker)
+        if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
+        val now = System.currentTimeMillis()
+        val last = nativeGroupOpenAt[talker] ?: 0L
+        if (now - last < 3000L) return
+        nativeGroupOpenAt[talker] = now
+        if (nativeGroupOpenAt.size > 200) {
+            nativeGroupOpenAt.entries.removeAll { now - it.value > 60_000L }
+        }
         runCatching {
             activity.startActivity(
-                Intent().setClassName(activity, CHATTING_UI).also {
-                    it.putExtra(CHAT_USER, talker)
-                }
+                Intent().setClassName(
+                    activity,
+                    "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
+                ).putExtra("Contact_User", talker)
             )
         }.onFailure {
-            HLog.e("$TAG 点击桥打开分组失败: ${it.message}", it)
+            HLog.e("$TAG 打开原生分组列表失败: ${it.message}", it)
         }
     }
 
