@@ -40,6 +40,7 @@ class AntiRecallFeature : BaseFeature() {
     private val recalledKeys = ConcurrentHashMap.newKeySet<String>()
     private val boundMessageRows = Collections.synchronizedMap(WeakHashMap<View, Any?>())
     private val styledRows = Collections.synchronizedMap(WeakHashMap<View, StyledRow>())
+    private val bindVersions = Collections.synchronizedMap(WeakHashMap<View, Long>())
     private val uiHandler = Handler(Looper.getMainLooper())
     @Volatile private var featureContext: FeatureContext? = null
     private var messageBindSubscription: AutoCloseable? = null
@@ -83,6 +84,7 @@ class AntiRecallFeature : BaseFeature() {
         val rows = synchronized(styledRows) { styledRows.keys.toList() }
         rows.forEach { clearRowStyle(it) }
         boundMessageRows.clear()
+        bindVersions.clear()
         styledRows.clear()
         styledMessageRows.clear()
     }
@@ -246,14 +248,24 @@ class AntiRecallFeature : BaseFeature() {
         val key = messageRecallKey(message)
         if (key == null) {
             boundMessageRows.remove(root)
+            bindVersions.remove(root)
             clearRowStyle(root)
             return
         }
         boundMessageRows[root] = message
-        uiHandler.post {
-            if (boundMessageRows[root] !== message) return@post
-            if (recalledKeys.contains(key)) styleRow(root, message) else clearRowStyle(root)
-        }
+        val version = System.nanoTime()
+        bindVersions[root] = version
+        // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
+        // 这里延后一拍再上标记，避免旧消息的“已撤回”在新行上一闪而过。
+        uiHandler.postDelayed({
+            if (boundMessageRows[root] !== message || bindVersions[root] != version) return@postDelayed
+            if (!recalledKeys.contains(key)) {
+                clearRowStyle(root)
+                return@postDelayed
+            }
+            h.Hchat.utils.HLog.e("$TAG [Diag] 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
+            styleRow(root, message)
+        }, 250L)
     }
 
     private fun messageRecallKey(message: Any?): String? {
