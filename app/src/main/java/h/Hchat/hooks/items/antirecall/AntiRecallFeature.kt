@@ -69,8 +69,10 @@ class AntiRecallFeature : BaseFeature() {
         installMessageCache()
         installSelfRecallUpdateHook(context)
         scheduleDexHooks(context)
+        scheduleMessageBindFallback(context)
         subscribe(Events.DexReady::class.java) {
             scheduleDexHooks(context)
+            scheduleMessageBindFallback(context)
         }
     }
 
@@ -88,6 +90,16 @@ class AntiRecallFeature : BaseFeature() {
     private fun scheduleDexHooks(context: FeatureContext) {
         DexInstallScheduler.schedule(ID, name()) {
             installDexHooks(context)
+        }
+    }
+
+    private fun scheduleMessageBindFallback(context: FeatureContext) {
+        DexInstallScheduler.schedule("anti_recall_message_bind_fallback", "防撤回消息绑定兜底") {
+            if (MessageRowBindBus.isHookReady()) {
+                true
+            } else {
+                MessageRowBindBus.installFallbackHook(context)
+            }
         }
     }
 
