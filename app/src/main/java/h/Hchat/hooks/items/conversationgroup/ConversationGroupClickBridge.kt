@@ -135,7 +135,7 @@ internal object ConversationGroupClickBridge {
             }.isSuccess
         } ?: false
         if (ok || legacyInstalled) installed = true
-        HLog.e("$TAG 点击桥早期安装: ctor/setAdapter=$ok legacy=$legacyInstalled")
+        HLog.i("$TAG 点击桥早期安装: ctor/setAdapter=$ok legacy=$legacyInstalled")
         return ok || legacyInstalled
     }
 
@@ -237,7 +237,7 @@ internal object ConversationGroupClickBridge {
                         ensureBackCallback(fragmentActivity)
                     }
                     val talker = findVirtualField(fragment) ?: return
-                    HLog.e("$TAG Fragment 观察器命中: ${fragment.javaClass.name} talker=$talker")
+                    HLog.d("$TAG Fragment 观察器命中: ${fragment.javaClass.name} talker=$talker")
                     val activity = KavaReflector.invokeMethod(fragment, "getActivity") as? Activity
                         ?: return
                     // ConvBoxServiceConversationUI 本身就是微信原生分组会话页：
@@ -246,13 +246,13 @@ internal object ConversationGroupClickBridge {
                             "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
                         )
                     ) {
-                        HLog.e("$TAG 原生分组页使用原生列表: talker=$talker")
+                        HLog.d("$TAG 原生分组页使用原生列表: talker=$talker")
                         return@after
                     }
                     // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
                     // 此时仍属于原生分组页，不能再盖自绘浮层，否则第二次进入会覆盖原生列表。
                     if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                        HLog.e("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
+                        HLog.d("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
                         return@after
                     }
                     // ChattingUIFragment 的 onResume 早于聊天内容最终布局；立即挂浮层
@@ -282,7 +282,7 @@ internal object ConversationGroupClickBridge {
                         val activity = param.thisObject as? Activity ?: return
                         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                             if (removeGroupPage(activity)) {
-                                HLog.e("$TAG dispatch 返回键接管")
+                                HLog.d("$TAG dispatch 返回键接管")
                                 showHomeTab(activity)
                                 backGuardUntil[activity] = System.currentTimeMillis() + 800L
                                 param.result = true
@@ -386,7 +386,7 @@ internal object ConversationGroupClickBridge {
             callback
         )
         backCallbacks[activity] = callback
-        HLog.e("$TAG 注册系统返回回调")
+        HLog.d("$TAG 注册系统返回回调")
     }
 
     private fun showHomeTab(activity: Activity) {
@@ -423,10 +423,10 @@ internal object ConversationGroupClickBridge {
             val activity = findActivityDeep(proxy)
                 ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
                 ?: return
-            HLog.e("$TAG ChattingUIProxy 命中虚拟分组: talker=$talker")
+            HLog.d("$TAG ChattingUIProxy 命中虚拟分组: talker=$talker")
             pendingUserTalkers.add(talker)
             if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                HLog.e("$TAG 原生分组页内跳过自绘浮层: proxy talker=$talker")
+                HLog.d("$TAG 原生分组页内跳过自绘浮层: proxy talker=$talker")
                 return
             }
             showGroupPageOverlay(activity, talker)
@@ -544,7 +544,7 @@ internal object ConversationGroupClickBridge {
                 }.isSuccess
             ) ok = true
         }
-        HLog.e("$TAG 聊天 Fragment 重定向: $ok")
+        HLog.i("$TAG 聊天 Fragment 重定向: $ok")
         return ok
     }
 
@@ -646,7 +646,7 @@ internal object ConversationGroupClickBridge {
                     minimumHeight = dp(68)
                     isClickable = true
                     setOnClickListener {
-                        HLog.e("$TAG 点击分组行: id=$id")
+                        HLog.i("$TAG 点击分组行: id=$id")
                         // 保持分组页在底下，等目标聊天 Activity 盖上来；
                         // 先移除会露出原生“非好友”页，造成闪烁。
                         runCatching {
@@ -810,7 +810,7 @@ internal object ConversationGroupClickBridge {
             activeGroupTalkers[activity] = talker
             page.bringToFront()
             ensureBackCallback(activity)
-            HLog.e("$TAG 分组页已显示: ${rows.size} 行")
+            HLog.d("$TAG 分组页已显示: ${rows.size} 行")
         }
     }
 
@@ -1111,7 +1111,7 @@ internal object ConversationGroupClickBridge {
         if (installed) return true
         synchronized(this) {
             if (installed) return true
-            HLog.e("$TAG 点击桥 install 进入")
+            HLog.d("$TAG 点击桥 install 进入")
             val adapterClass = KavaReflector.loadClass(
                 "com.tencent.mm.view.recyclerview.WxRecyclerAdapter",
                 context.hostClassLoader()
@@ -1279,7 +1279,7 @@ internal object ConversationGroupClickBridge {
 
     private fun attach(recyclerView: RecyclerView) {
         if (!installedViews.add(recyclerView)) return
-        HLog.e("$TAG 点击桥挂载 RecyclerView: ${recyclerView.javaClass.name}")
+        HLog.d("$TAG 点击桥挂载 RecyclerView: ${recyclerView.javaClass.name}")
         recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
                 if (e.action != MotionEvent.ACTION_UP) return false
@@ -1290,7 +1290,7 @@ internal object ConversationGroupClickBridge {
                 val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return false
                 val talker = virtualTalker(data.getOrNull(position)) ?: return false
                 val activity = findActivity(rv.context) ?: return false
-                HLog.e("$TAG 点击桥命中: talker=$talker")
+                HLog.i("$TAG 点击桥命中: talker=$talker")
                 openGroup(activity, talker)
                 return true
             }

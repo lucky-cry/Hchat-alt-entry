@@ -398,7 +398,7 @@ internal object ConversationTabsRuntime {
             runCatching {
                 val nextAccount = ConversationTabsStore.accountKey()
                 val next = ConversationTabsStore.load(owner.hostContext())
-                HLog.e("$TAG 配置加载: enabled=${next.enabled} tabs=${next.tabs.size} " +
+                HLog.d("$TAG 配置加载: enabled=${next.enabled} tabs=${next.tabs.size} " +
                     "account=${nextAccount.take(8)} ready=$ready")
                 if (ticket != revision.get()) return@runCatching
                 val filters = if (next.enabled) next.tabs.associate { it.id to ConversationTabFilter(it) } else emptyMap()
@@ -429,16 +429,16 @@ internal object ConversationTabsRuntime {
                             compiledFilters = filters
                             if (config.tabs.none { it.id == selectedId }) selectedId = config.tabs.first { it.kind == ConversationTabKind.ALL }.id
                             if (config.enabled && !ready) {
-                                HLog.e("$TAG 请求安装标签查询")
+                                HLog.d("$TAG 请求安装标签查询")
                                 DexInstallScheduler.schedule(ConversationTabsFeature.ID, "标签分组", DexInstallScheduler.Stage.BRIDGE) {
                                     if (context !== owner || lifecycle.get() != generation) return@schedule false
-                                    HLog.e("$TAG 安装标签查询开始")
+                                    HLog.i("$TAG 安装标签查询开始")
                                     val success = runCatching {
                                         ConversationGroupHomeProjection.installTabs(owner)
                                     }.onFailure {
                                         HLog.e("$TAG 安装标签查询异常: ${it.message}", it)
                                     }.getOrDefault(false)
-                                    HLog.e("$TAG 安装标签查询结果=$success")
+                                    HLog.i("$TAG 安装标签查询结果=$success")
                                     if (success) main.post {
                                         synchronized(reloadLock) {
                                             if (context === owner && lifecycle.get() == generation) {
@@ -468,7 +468,7 @@ internal object ConversationTabsRuntime {
     private fun publish() {
         filter = if (!ready || !config.enabled || account.isBlank() || liveHosts().isEmpty()) null else
             compiledFilters[selectedId]
-        HLog.e("$TAG publish: selected=$selectedId ready=$ready enabled=${config.enabled} " +
+        HLog.d("$TAG publish: selected=$selectedId ready=$ready enabled=${config.enabled} " +
             "hosts=${liveHosts().size} filter=${filter != null}")
     }
 

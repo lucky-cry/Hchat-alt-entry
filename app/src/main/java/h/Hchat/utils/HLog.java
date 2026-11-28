@@ -30,6 +30,8 @@ public final class HLog {
     private static File currentLogFile;
     private static File previousLogFile;
     private static java.io.BufferedWriter logWriter;
+    private static final java.util.ArrayDeque<String> PENDING_FILE =
+            new java.util.ArrayDeque<>();
 
     private HLog() {
     }
@@ -53,10 +55,23 @@ public final class HLog {
                 currentLogFile.renameTo(previousLogFile);
             }
             openLogWriter();
+            flushPendingFileLocked();
         } catch (Throwable ignored) {
             currentLogFile = null;
             previousLogFile = null;
             logWriter = null;
+        }
+    }
+
+    private static void flushPendingFileLocked() {
+        if (logWriter == null || PENDING_FILE.isEmpty()) return;
+        try {
+            while (!PENDING_FILE.isEmpty()) {
+                logWriter.write(PENDING_FILE.removeFirst());
+                logWriter.newLine();
+            }
+            logWriter.flush();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -203,7 +218,11 @@ public final class HLog {
     }
 
     private static synchronized void appendToFile(String text) {
-        if (logWriter == null) return;
+        if (logWriter == null) {
+            PENDING_FILE.addLast(text);
+            while (PENDING_FILE.size() > 500) PENDING_FILE.removeFirst();
+            return;
+        }
         try {
             logWriter.write(text);
             logWriter.newLine();

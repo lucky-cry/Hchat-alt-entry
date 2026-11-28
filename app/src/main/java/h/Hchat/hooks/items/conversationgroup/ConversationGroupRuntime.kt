@@ -172,7 +172,7 @@ object ConversationGroupRuntime {
     }
 
     private fun installInternal(context: FeatureContext): Boolean {
-        HLog.e("$TAG installInternal 开始")
+        HLog.d("$TAG installInternal 开始")
         val query = locateQueryMethod(context) ?: return installAbort("main_query")
         runCatching {
             HookRegistry.get().hook(query, object : HookCallback {
@@ -228,7 +228,7 @@ object ConversationGroupRuntime {
                     effectiveConversationSnapshot?.hiddenHomeIds.orEmpty()
                 }
             }.onFailure { HLog.e("$TAG 首页投影异步安装失败: ${it.message}", it) }.getOrDefault(false)
-            HLog.e("$TAG 首页投影异步安装=$installed")
+            HLog.i("$TAG 首页投影异步安装=$installed")
             if (installed) ConversationGroupHomeProjection.refresh()
         }, "Hchat-GroupHomeProjection").apply {
             isDaemon = true
@@ -2380,7 +2380,7 @@ object ConversationGroupRuntime {
                 ?: return
             val storage = storageServiceClass.getField("h").get(service)
             conversationStorage = storage
-            HLog.e("$TAG 服务定位 ConversationStorage: ${storage?.javaClass?.name}")
+            HLog.i("$TAG 服务定位 ConversationStorage: ${storage?.javaClass?.name}")
         }.onFailure {
             HLog.e("$TAG 服务定位 ConversationStorage 失败: ${it.message}", it)
         }
@@ -2453,7 +2453,7 @@ object ConversationGroupRuntime {
     }
 
     private fun locateQueryMethod(context: FeatureContext): Method? {
-        HLog.e("$TAG locateQueryMethod 进入")
+        HLog.d("$TAG locateQueryMethod 进入")
         // 8.0.80 的 m4.C 是主会话查询；先用已知方法，避免旧缓存
         // 校验失败后卡在 DexKit 查询。
         val known = runCatching {
@@ -2467,7 +2467,7 @@ object ConversationGroupRuntime {
                 String::class.java
             )
         }.getOrNull()?.takeIf(::isQueryMethod)
-        HLog.e("$TAG locateQueryMethod known=${known != null}")
+        HLog.d("$TAG locateQueryMethod known=${known != null}")
         if (known != null) return known
         return loadCached(context, CACHE_QUERY, ::isQueryMethod) ?: locateAndCache(
             context,

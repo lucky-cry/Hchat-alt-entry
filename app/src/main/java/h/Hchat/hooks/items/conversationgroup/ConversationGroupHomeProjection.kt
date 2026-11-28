@@ -181,7 +181,7 @@ internal object ConversationGroupHomeProjection {
         val modern = methods.filter { it.parameterTypes.size == 1 && !it.returnType.isPrimitive }
         val updates = methods.filter(::isModernUpdate)
         updateMethods = updates
-        HLog.e("$TAG 投影安装路径: legacy=${legacy.size} modern=${modern.size} updates=${updates.size}")
+        HLog.d("$TAG 投影安装路径: legacy=${legacy.size} modern=${modern.size} updates=${updates.size}")
         legacy.forEach { changes ->
             val notice = methods.single { it.declaringClass == changes.declaringClass && it.returnType == Void.TYPE }
             // Preserve the specialized native cursor type; only extend its WHERE expression in this scope.

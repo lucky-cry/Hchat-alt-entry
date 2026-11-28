@@ -1439,7 +1439,7 @@ public class SettingsInjector {
             h.Hchat.utils.HLog.e(TAG + " [PlusMenu] apply restart icon itemId=" + itemId);
             applySafeModeRestartIcon(rowView);
         } else if (itemId == QUICK_TERMINATE_PLUS_MENU_ID) {
-            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] apply power icon itemId=" + itemId);
+            h.Hchat.utils.HLog.d(TAG + " [PlusMenu] apply power icon itemId=" + itemId);
             applyQuickTerminatePowerIcon(rowView, false);
         } else {
             applyHchatPlusMenuIcon(rowView);
@@ -1464,7 +1464,7 @@ public class SettingsInjector {
         imageView.setImageTintMode(PorterDuff.Mode.SRC_IN);
         imageView.setImageTintList(ColorStateList.valueOf(Color.WHITE));
         imageView.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 重启图标已设置");
+        h.Hchat.utils.HLog.d(TAG + " [PlusMenu] 重启图标已设置");
     }
 
     private void applyQuickTerminatePowerIcon(View rowView) {

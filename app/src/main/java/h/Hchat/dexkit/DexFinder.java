@@ -619,7 +619,7 @@ public class DexFinder {
             if (addMsgClasses.isEmpty()) {
                 h.Hchat.utils.HLog.e(TAG + " AddMsg类仍未找到");
             } else {
-                h.Hchat.utils.HLog.e(TAG + " AddMsg类: " + joinClassNames(addMsgClasses));
+                h.Hchat.utils.HLog.i(TAG + " AddMsg类: " + joinClassNames(addMsgClasses));
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveAddMsg 失败: " + e.getMessage(), e);
@@ -811,7 +811,7 @@ public class DexFinder {
             for (Class<?> candidate : netQueueCandidateClasses) {
                 if (isVerifiedQueueClassCandidate(candidate)) {
                     netQueueClass = candidate;
-                    h.Hchat.utils.HLog.e(TAG + " 网络队列候选命中: " + candidate.getName());
+                    h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
                     logNetworkQueueResolution();
                     return;
                 }
@@ -822,7 +822,7 @@ public class DexFinder {
             for (Class<?> candidate : netQueueCandidateClasses) {
                 if (isVerifiedQueueClassCandidate(candidate)) {
                     netQueueClass = candidate;
-                    h.Hchat.utils.HLog.e(TAG + " 网络队列候选命中: " + candidate.getName());
+                    h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
                     logNetworkQueueResolution();
                     return;
                 }
@@ -899,7 +899,7 @@ public class DexFinder {
         logDetail("网络队列类: " +
                 (netQueueClass != null ? netQueueClass.getName() : "null")
                 + " candidates=" + netQueueCandidateClasses.size());
-        h.Hchat.utils.HLog.e(TAG + " 网络队列解析: class="
+        h.Hchat.utils.HLog.i(TAG + " 网络队列解析: class="
                 + (netQueueClass != null ? netQueueClass.getName() : "null")
                 + " candidates=" + netQueueCandidateClasses.size()
                 + " resolved=" + networkQueueLocatorResolved
@@ -2274,7 +2274,7 @@ public class DexFinder {
                 }
             }
 
-            h.Hchat.utils.HLog.e(TAG + " 表情发送方法: " + methodName(emojiSendMethod));
+            h.Hchat.utils.HLog.i(TAG + " 表情发送方法: " + methodName(emojiSendMethod));
             logDetail("表情发送API: send=" + methodName(emojiSendMethod)
                     + " managerSend=" + methodName(emojiManagerSendMethod)
                     + " getByMd5=" + methodName(emojiGetByMd5Method)
@@ -6182,7 +6182,7 @@ public class DexFinder {
                     ecsGiftTaskClass = task;
                     ecsGiftServiceClass = svc;
                     ecsGiftMsgClass = msg;
-                    h.Hchat.utils.HLog.e(TAG + " ECS礼物静默类: task="
+                    h.Hchat.utils.HLog.i(TAG + " ECS礼物静默类: task="
                             + task.getName() + " svc=" + svc.getName()
                             + " msg=" + msg.getName());
                     return;
@@ -6198,7 +6198,7 @@ public class DexFinder {
                 ecsGiftTaskClass = knownTask;
                 ecsGiftServiceClass = knownService;
                 ecsGiftMsgClass = knownMsg;
-                h.Hchat.utils.HLog.e(TAG + " ECS礼物静默类(已知): task="
+                h.Hchat.utils.HLog.i(TAG + " ECS礼物静默类(已知): task="
                         + knownTask.getName() + " svc=" + knownService.getName()
                         + " msg=" + knownMsg.getName());
                 return;
