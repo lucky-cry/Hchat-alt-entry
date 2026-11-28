@@ -327,20 +327,20 @@ internal object ConversationGroupClickBridge {
                         HLog.e("$TAG 原生分组页使用原生列表: talker=$talker")
                         return@after
                     }
+                    // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
+                    // 此时属于原生分组页自身，不能移除，也不能重定向。
+                    if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
+                        nativeGroupTalkers.add(talker)
+                        HLog.e("$TAG 原生分组页内部 Fragment，跳过处理: fragment=${fragment.javaClass.name} talker=$talker")
+                        return@after
+                    }
                     // 已经走过原生分组页的虚拟分组，后续不要再回退到自绘浮层。
-                    // 否则返回首页/再次打开时会被 ChattingUIFragment 的旧兜底覆盖。
                     if (talker in nativeGroupTalkers &&
                         fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
                     ) {
                         HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIFragment: talker=$talker")
                         openNativeGroup(activity, talker)
                         finishUnderlyingVirtualChat(activity, fragment)
-                        return@after
-                    }
-                    // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
-                    // 此时仍属于原生分组页，不能再盖自绘浮层，否则第二次进入会覆盖原生列表。
-                    if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                        HLog.e("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
                         return@after
                     }
                     // 统一走原生分组列表：不再创建自绘浮层。
