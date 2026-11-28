@@ -57,6 +57,7 @@ internal object ConversationGroupClickBridge {
     private val nativeGroupTalkers = Collections.synchronizedSet(HashSet<String>())
     private val pendingChattingFinish = Collections.synchronizedSet(HashSet<Activity>())
     private val nativeGroupOpenAt = Collections.synchronizedMap(HashMap<String, Long>())
+    @Volatile private var nativeGroupReturnGuardUntil = 0L
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
     private val avatarExecutor = Executors.newFixedThreadPool(2)
@@ -274,6 +275,11 @@ internal object ConversationGroupClickBridge {
                         ) {
                             HLog.e("$TAG [Diag] Activity $eventName: $className " +
                                 "finishing=${activity.isFinishing} destroyed=${activity.isDestroyed}")
+                            if (eventName == "finish" &&
+                                className.contains("ConvBoxServiceConversationUI")
+                            ) {
+                                nativeGroupReturnGuardUntil = System.currentTimeMillis() + 2500L
+                            }
                         }
                     }
                 })
@@ -1432,6 +1438,10 @@ internal object ConversationGroupClickBridge {
         HLog.e("$TAG [Diag] 打开原生分组: activity=${activity.javaClass.name} talker=$talker")
         if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
         val now = System.currentTimeMillis()
+        if (now < nativeGroupReturnGuardUntil) {
+            HLog.e("$TAG [Diag] 返回首页保护期内，不重开原生分组: talker=$talker")
+            return
+        }
         val last = nativeGroupOpenAt[talker] ?: 0L
         if (now - last < 3000L) {
             HLog.e("$TAG [Diag] 打开原生分组被 3s 去重: talker=$talker")
