@@ -105,20 +105,12 @@ class HchatExtraFeature : BaseFeature() {
     companion object {
         const val ID = "hchat_extra"
 
-        private val messageBindListeners =
-            java.util.concurrent.CopyOnWriteArrayList<(View, Any?) -> Unit>()
-
         /** 其他功能可以监听聊天消息行绑定，用于在原消息上叠加标记。 */
-        fun addMessageBindListener(listener: (View, Any?) -> Unit): AutoCloseable {
-            messageBindListeners.add(listener)
-            return AutoCloseable { messageBindListeners.remove(listener) }
-        }
+        fun addMessageBindListener(listener: (View, Any?) -> Unit): AutoCloseable =
+            h.Hchat.hooks.api.message.MessageRowBindBus.addListener(listener)
 
         internal fun dispatchMessageBind(root: View, message: Any?) {
-            if (messageBindListeners.isEmpty()) return
-            messageBindListeners.forEach { listener ->
-                runCatching { listener(root, message) }
-            }
+            h.Hchat.hooks.api.message.MessageRowBindBus.dispatch(root, message)
         }
     }
 }
@@ -578,6 +570,7 @@ private class HchatExtraHooker(
             }
             complete = installed && complete
         }
+        h.Hchat.hooks.api.message.MessageRowBindBus.markHookReady(complete)
         return complete
     }
 

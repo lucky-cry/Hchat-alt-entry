@@ -21,7 +21,7 @@ import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
-import h.Hchat.hooks.items.hchatextra.HchatExtraFeature
+import h.Hchat.hooks.api.message.MessageRowBindBus
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
@@ -65,7 +65,7 @@ class AntiRecallFeature : BaseFeature() {
                 .getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet())
                 ?: emptySet()
         )
-        messageBindSubscription = HchatExtraFeature.addMessageBindListener(::onMessageBound)
+        messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
         installMessageCache()
         installSelfRecallUpdateHook(context)
         scheduleDexHooks(context)
