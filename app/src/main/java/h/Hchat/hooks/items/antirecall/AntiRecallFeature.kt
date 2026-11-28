@@ -123,7 +123,7 @@ class AntiRecallFeature : BaseFeature() {
                             val replaceMsg = args.getOrNull(3) as? String ?: ""
                             val payload = args.getOrNull(2)
                             val recallTime = resolveRecallEventTime(payload)
-                            h.Hchat.utils.HLog.e("$TAG 收到撤回事件: talker=$talker svrId=$svrId")
+                            h.Hchat.utils.HLog.i("$TAG 收到撤回事件: talker=$talker svrId=$svrId")
                             val payloadInfo = parseRevokePayload(talker, svrId, payload, replaceMsg)
                             val recalledInfo = resolveRecalledInfo(talker, svrId, payloadInfo)
                             publishRecallEvent(context, talker, svrId, recalledInfo)
@@ -244,7 +244,7 @@ class AntiRecallFeature : BaseFeature() {
                 }
             }
         }
-        h.Hchat.utils.HLog.e("$TAG 已标记撤回消息: talker=$talker keys=$keys")
+        h.Hchat.utils.HLog.i("$TAG 已标记撤回消息: talker=$talker keys=$keys")
     }
 
     private fun trimRecalledKeys() {

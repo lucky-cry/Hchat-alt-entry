@@ -71,6 +71,8 @@ internal object ConversationTabsRuntime {
     private var refreshChainTask: Runnable? = null
     private var hostAdapterRefreshTask: Runnable? = null
     private var refreshGeneration = 0L
+    private var lastConfigLogSignature: String? = null
+    private var lastPublishLogSignature: String? = null
 
     private data class Host(
         val root: ViewGroup,
@@ -398,8 +400,12 @@ internal object ConversationTabsRuntime {
             runCatching {
                 val nextAccount = ConversationTabsStore.accountKey()
                 val next = ConversationTabsStore.load(owner.hostContext())
-                HLog.d("$TAG 配置加载: enabled=${next.enabled} tabs=${next.tabs.size} " +
-                    "account=${nextAccount.take(8)} ready=$ready")
+                val configSignature = "enabled=${next.enabled} tabs=${next.tabs.size} " +
+                    "account=${nextAccount.take(8)} ready=$ready"
+                if (configSignature != lastConfigLogSignature) {
+                    lastConfigLogSignature = configSignature
+                    HLog.d("$TAG 配置加载: $configSignature")
+                }
                 if (ticket != revision.get()) return@runCatching
                 val filters = if (next.enabled) next.tabs.associate { it.id to ConversationTabFilter(it) } else emptyMap()
                 val images = if (!next.enabled) emptyMap() else buildMap {
@@ -468,8 +474,12 @@ internal object ConversationTabsRuntime {
     private fun publish() {
         filter = if (!ready || !config.enabled || account.isBlank() || liveHosts().isEmpty()) null else
             compiledFilters[selectedId]
-        HLog.d("$TAG publish: selected=$selectedId ready=$ready enabled=${config.enabled} " +
-            "hosts=${liveHosts().size} filter=${filter != null}")
+        val signature = "selected=$selectedId ready=$ready enabled=${config.enabled} " +
+            "hosts=${liveHosts().size} filter=${filter != null}"
+        if (signature != lastPublishLogSignature) {
+            lastPublishLogSignature = signature
+            HLog.d("$TAG publish: $signature")
+        }
     }
 
     private fun clearChangedAccount() {
