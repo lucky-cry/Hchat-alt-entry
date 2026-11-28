@@ -433,6 +433,10 @@ public class ModuleEntry {
 
     private void initModule(Context hostContext, HostEnv lpparam) {
         try {
+            boolean logEnabled = h.Hchat.preferences.HchatStorage.preferences(
+                    hostContext, HLog.PREFS_NAME)
+                    .getBoolean(HLog.KEY_ENABLED, HLog.defaultEnabled());
+            HLog.setEnabled(logEnabled);
             // 构建标记：日志里用它区分实机现在跑的是哪一版（排查「装了没生效」）。
             HLog.e(TAG + " 构建标记 build=" + h.Hchat.BuildConfig.VERSION_NAME
                     + " code=" + h.Hchat.BuildConfig.VERSION_CODE

@@ -499,6 +499,7 @@ import h.Hchat.preferences.HchatStorage
 import h.Hchat.preferences.TermsGate
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.UIRegistry
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import h.Hchat.utils.KeywordReplacementRule
 
@@ -12766,10 +12767,14 @@ internal fun CrashReportMiuixPage(
     onBack: () -> Unit
 ) {
     val sp = remember { HchatStorage.preferences(context, CrashReportSettings.PREFS_NAME) }
+    val logSp = remember { HchatStorage.preferences(context, HLog.PREFS_NAME) }
     var enabled by remember {
         mutableStateOf(
             sp.getBoolean(CrashReportSettings.KEY_ENABLE, CrashReportSettings.DEFAULT_ENABLE)
         )
+    }
+    var moduleLogEnabled by remember {
+        mutableStateOf(logSp.getBoolean(HLog.KEY_ENABLED, HLog.defaultEnabled()))
     }
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
@@ -12803,6 +12808,22 @@ internal fun CrashReportMiuixPage(
                         if (sp.edit().putBoolean(CrashReportSettings.KEY_ENABLE, checked).commit()) {
                             enabled = checked
                             CrashReportRuntime.onSettingChanged(context, checked)
+                        } else {
+                            Toast.makeText(context, "保存设置失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    SwitchRow(
+                        checked = moduleLogEnabled,
+                        title = "输出模块调试日志",
+                        summary = if (moduleLogEnabled) {
+                            "在 LSPosed 日志中输出 Hchat 诊断信息，便于排查问题"
+                        } else {
+                            "关闭后不再输出 Hchat 诊断日志；测试版默认开启，正式版默认关闭"
+                        }
+                    ) { checked ->
+                        if (logSp.edit().putBoolean(HLog.KEY_ENABLED, checked).commit()) {
+                            moduleLogEnabled = checked
+                            HLog.setEnabled(checked)
                         } else {
                             Toast.makeText(context, "保存设置失败", Toast.LENGTH_SHORT).show()
                         }
