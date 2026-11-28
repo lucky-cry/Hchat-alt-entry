@@ -12835,11 +12835,25 @@ internal fun CrashReportMiuixPage(
                 SettingsCard {
                     ActionRow(
                         title = "导出 Hchat 日志",
-                        summary = "仅导出 Hchat 模块日志（当前 ${HLog.bufferedCount()} 条），不含微信和 LSPosed 其他日志"
+                        summary = "仅导出 Hchat 模块日志（当前 ${HLog.bufferedCount()} 条），含上一次进程日志和最近崩溃"
                     ) {
                         HchatLogExporter.export(context)
-                            .onSuccess { path ->
-                                Toast.makeText(context, "已导出到 $path", Toast.LENGTH_LONG).show()
+                            .onSuccess { result ->
+                                Toast.makeText(context, "已导出到 ${result.label}", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                    ActionRow(
+                        title = "导出并分享 Hchat 日志",
+                        summary = "导出后直接调起系统分享"
+                    ) {
+                        HchatLogExporter.export(context)
+                            .onSuccess { result ->
+                                if (!HchatLogExporter.share(context, result)) {
+                                    Toast.makeText(context, "已导出到 ${result.label}，但分享失败", Toast.LENGTH_LONG).show()
+                                }
                             }
                             .onFailure {
                                 Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show()

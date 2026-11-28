@@ -106,6 +106,15 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
     }
 
     @JvmStatic
+    fun latestReport(context: Context): String? {
+        return runCatching {
+            val file = File(File(HchatStorage.storageDir(context), "crash"), LAST_REPORT)
+            if (!file.isFile) return@runCatching null
+            file.readText().take(256 * 1024)
+        }.getOrNull()
+    }
+
+    @JvmStatic
     fun install(application: Application, moduleClassLoader: ClassLoader) {
         hostApplication = application
         hostModuleClassLoader = moduleClassLoader
