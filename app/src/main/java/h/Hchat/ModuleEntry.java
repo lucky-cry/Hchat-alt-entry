@@ -148,7 +148,6 @@ public class ModuleEntry {
                                 ConversationGroupClickBridge.INSTANCE.installChattingRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installChattingFragmentRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installFragmentWatcher(groupLoader);
-                                ConversationGroupClickBridge.INSTANCE.installActivityDiagnostics(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installChattingProxyHook(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installLauncherResumeHook(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installDispatchBackHook(groupLoader);

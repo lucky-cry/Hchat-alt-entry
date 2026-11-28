@@ -54,10 +54,6 @@ internal object ConversationGroupClickBridge {
     private val activeGroupTalkers = Collections.synchronizedMap(WeakHashMap<Activity, String>())
     private val closedGroupPages = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
     private val pendingUserTalkers = Collections.synchronizedSet(HashSet<String>())
-    private val nativeGroupTalkers = Collections.synchronizedSet(HashSet<String>())
-    private val pendingChattingFinish = Collections.synchronizedSet(HashSet<Activity>())
-    private val nativeGroupOpenAt = Collections.synchronizedMap(HashMap<String, Long>())
-    @Volatile private var nativeGroupReturnGuardUntil = 0L
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
     private val avatarExecutor = Executors.newFixedThreadPool(2)
@@ -186,17 +182,9 @@ internal object ConversationGroupClickBridge {
         val chattingClass = KavaReflector.loadClass(CHATTING_UI, classLoader) ?: return false
         var owner: Class<*>? = chattingClass
         var onCreate: java.lang.reflect.Method? = null
-        var onResume: java.lang.reflect.Method? = null
-        while (owner != null && (onCreate == null || onResume == null)) {
-            if (onCreate == null) {
-                onCreate = KavaReflector.declaredMethods(owner).firstOrNull {
-                    it.name == "onCreate" && it.parameterTypes.size == 1
-                }
-            }
-            if (onResume == null) {
-                onResume = KavaReflector.declaredMethods(owner).firstOrNull {
-                    it.name == "onResume" && it.parameterTypes.isEmpty()
-                }
+        while (owner != null && onCreate == null) {
+            onCreate = KavaReflector.declaredMethods(owner).firstOrNull {
+                it.name == "onCreate" && it.parameterTypes.size == 1
             }
             owner = owner.superclass
         }
@@ -204,22 +192,7 @@ internal object ConversationGroupClickBridge {
             HLog.e("$TAG 找不到 ChattingUI.onCreate")
             return false
         }
-        var installed = false
-        if (onResume != null) {
-            installed = runCatching {
-                HookRegistry.get().hook(onResume, object : HookCallback {
-                    override fun after(param: HookParam) {
-                        val activity = param.thisObject as? Activity ?: return
-                        if (pendingChattingFinish.remove(activity)) {
-                            HLog.e("$TAG ChattingUI 已初始化，安全结束兜底页面")
-                            activity.finish()
-                        }
-                    }
-                })
-                true
-            }.getOrDefault(false)
-        }
-        installed = runCatching {
+        return runCatching {
             HookRegistry.get().hook(onCreate, object : HookCallback {
                 override fun after(param: HookParam) {
                     val activity = param.thisObject as? Activity ?: return
@@ -234,59 +207,13 @@ internal object ConversationGroupClickBridge {
                                 "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
                             ).putExtra("Contact_User", talker)
                         )
-                        // 不能在 onCreate 后立即 finish：ChattingUI 的组件还没初始化，
-                        // onDestroy 会空指针。等 onResume 后再安全结束。
-                        pendingChattingFinish.add(activity)
-                        if (onResume == null) {
-                            activity.window?.decorView?.postDelayed({
-                                if (pendingChattingFinish.remove(activity) && !activity.isFinishing) {
-                                    activity.finish()
-                                }
-                            }, 1500L)
-                        }
+                        activity.finish()
                     }.onFailure {
                         HLog.e("$TAG 转原生分组页失败: ${it.message}", it)
                     }
                 }
             })
-            installed = true
-            true
-        }.getOrDefault(installed)
-        return installed
-    }
-
-    /** 测试版诊断：记录分组相关 Activity 的真实生命周期和 finish 调用。 */
-    fun installActivityDiagnostics(classLoader: ClassLoader): Boolean {
-        val activityClass = KavaReflector.loadClass("android.app.Activity", classLoader) ?: return false
-        var installed = false
-        listOf("performResume", "performPause", "performDestroy", "finish").forEach { name ->
-            val eventName = name
-            val method = KavaReflector.declaredMethods(activityClass).firstOrNull {
-                it.name == eventName && it.parameterTypes.isEmpty()
-            } ?: return@forEach
-            runCatching {
-                HookRegistry.get().hook(method, object : HookCallback {
-                    override fun after(param: HookParam) {
-                        val activity = param.thisObject as? Activity ?: return
-                        val className = activity.javaClass.name
-                        if (className.contains("ConvBoxServiceConversationUI") ||
-                            className.contains("chatting.ChattingUI") ||
-                            className.contains("ui.LauncherUI")
-                        ) {
-                            HLog.e("$TAG [Diag] Activity $eventName: $className " +
-                                "finishing=${activity.isFinishing} destroyed=${activity.isDestroyed}")
-                            if (eventName == "finish" &&
-                                className.contains("ConvBoxServiceConversationUI")
-                            ) {
-                                nativeGroupReturnGuardUntil = System.currentTimeMillis() + 2500L
-                            }
-                        }
-                    }
-                })
-                installed = true
-            }
-        }
-        return installed
+        }.isSuccess
     }
 
     /**
@@ -310,43 +237,29 @@ internal object ConversationGroupClickBridge {
                         ensureBackCallback(fragmentActivity)
                     }
                     val talker = findVirtualField(fragment) ?: return
+                    HLog.e("$TAG Fragment 观察器命中: ${fragment.javaClass.name} talker=$talker")
                     val activity = KavaReflector.invokeMethod(fragment, "getActivity") as? Activity
                         ?: return
-                    HLog.e(
-                        "$TAG [Diag] Fragment命中: fragment=${fragment.javaClass.name} " +
-                            "activity=${activity.javaClass.name} talker=$talker " +
-                            "added=${isFragmentAdded(fragment)} resumed=${isFragmentResumed(fragment)}"
-                    )
                     // ConvBoxServiceConversationUI 本身就是微信原生分组会话页：
                     // 让原生列表负责滑动、排序、预览和头像样式，不能再盖自绘浮层。
                     if (fragment.javaClass.name.startsWith(
                             "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
                         )
                     ) {
-                        nativeGroupTalkers.add(talker)
                         HLog.e("$TAG 原生分组页使用原生列表: talker=$talker")
                         return@after
                     }
                     // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
-                    // 此时属于原生分组页自身，不能移除，也不能重定向。
+                    // 此时仍属于原生分组页，不能再盖自绘浮层，否则第二次进入会覆盖原生列表。
                     if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                        nativeGroupTalkers.add(talker)
-                        HLog.e("$TAG 原生分组页内部 Fragment，跳过处理: fragment=${fragment.javaClass.name} talker=$talker")
+                        HLog.e("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
                         return@after
                     }
-                    // 已经走过原生分组页的虚拟分组，后续不要再回退到自绘浮层。
-                    if (talker in nativeGroupTalkers &&
-                        fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
-                    ) {
-                        HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIFragment: talker=$talker")
-                        openNativeGroup(activity, talker)
-                        finishUnderlyingVirtualChat(activity, fragment)
-                        return@after
-                    }
-                    // 统一走原生分组列表：不再创建自绘浮层。
-                    HLog.e("$TAG 虚拟分组转原生列表: fragment=${fragment.javaClass.name} talker=$talker")
-                    openNativeGroup(activity, talker)
-                    finishUnderlyingVirtualChat(activity, fragment)
+                    // ChattingUIFragment 的 onResume 早于聊天内容最终布局；立即挂浮层
+                    // 会被随后渲染的原生“非好友”页盖住。延后一拍再显示，并在
+                    // 后续 onResume 中把已有浮层提到最前。
+                    showGroupPageOverlay(activity, talker)
+                    activeOverlays[activity]?.bringToFront()
                 }
             })
         }.isSuccess
@@ -402,6 +315,13 @@ internal object ConversationGroupClickBridge {
                     // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
                     // 新消息预览都能立即落到微信首页。
                     ConversationGroupRuntime.syncAsync(activity)
+                    if (activeOverlays.containsKey(activity)) {
+                        ensureBackCallback(activity)
+                        activeGroupTalkers[activity]?.let { talker ->
+                            // 从群聊返回时重建分组页，刷新最新消息/时间/未读。
+                            showGroupPageOverlay(activity, talker, refresh = true)
+                        }
+                    }
                 }
             })
         }.isSuccess
@@ -489,30 +409,6 @@ internal object ConversationGroupClickBridge {
             "com.tencent.mm.ui.chatting.ChattingUIProxy",
             classLoader
         ) ?: return false
-        // 最早拦截点：ChattingUIProxy 构造时还没有布局聊天页，先打开原生分组列表
-        // 并移除宿主 ChattingUIFragment，避免返回时露出“非好友”页或进入时闪屏。
-        var ctorInstalled = false
-        KavaReflector.declaredConstructors(proxyClass).firstOrNull {
-            it.parameterTypes.size == 2 && Activity::class.java.isAssignableFrom(it.parameterTypes[0])
-        }?.let { ctor ->
-            ctorInstalled = runCatching {
-                HookRegistry.get().hook(ctor, object : HookCallback {
-                    override fun before(param: HookParam) {
-                        val args = param.args ?: return
-                        val activity = args.getOrNull(0) as? Activity ?: return
-                        val fragment = args.getOrNull(1) ?: return
-                        val talker = findVirtualField(fragment) ?: return
-                        HLog.e("$TAG [Diag] Proxy构造前拦截: talker=$talker activity=${activity.javaClass.name} " +
-                            "fragment=${fragment.javaClass.name} added=${isFragmentAdded(fragment)} " +
-                            "resumed=${isFragmentResumed(fragment)}")
-                        nativeGroupTalkers.add(talker)
-                        openNativeGroup(activity, talker)
-                        finishUnderlyingVirtualChat(activity, fragment)
-                    }
-                })
-                true
-            }.getOrDefault(false)
-        }
         val methods = KavaReflector.declaredMethods(proxyClass)
         val onInit = methods.firstOrNull { it.name == "onInit" } ?: return false
         val onEnterBegin = methods.firstOrNull {
@@ -527,23 +423,14 @@ internal object ConversationGroupClickBridge {
             val activity = findActivityDeep(proxy)
                 ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
                 ?: return
-            HLog.e("$TAG [Diag] ChattingUIProxy 命中: talker=$talker activity=${activity.javaClass.name} " +
-                "nativeKnown=${talker in nativeGroupTalkers}")
+            HLog.e("$TAG ChattingUIProxy 命中虚拟分组: talker=$talker")
             pendingUserTalkers.add(talker)
             if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                nativeGroupTalkers.add(talker)
                 HLog.e("$TAG 原生分组页内跳过自绘浮层: proxy talker=$talker")
                 return
             }
-            if (talker in nativeGroupTalkers) {
-                HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIProxy: talker=$talker")
-                openNativeGroup(activity, talker)
-                finishUnderlyingVirtualChat(activity, null)
-                return
-            }
-            // 统一走原生分组列表：不再创建自绘浮层。
-            openNativeGroup(activity, talker)
-            finishUnderlyingVirtualChat(activity, null)
+            showGroupPageOverlay(activity, talker)
+            activeOverlays[activity]?.bringToFront()
         }
         onEnterBegin?.let { method ->
             runCatching {
@@ -585,7 +472,7 @@ internal object ConversationGroupClickBridge {
                 })
             }.isSuccess || installed
         }
-        return installed || ctorInstalled
+        return installed
     }
 
     private fun findVirtualFieldDeep(target: Any, depth: Int = 2): String? {
@@ -1382,84 +1269,15 @@ internal object ConversationGroupClickBridge {
     }
 
     private fun openGroup(activity: Activity, talker: String) {
-        openNativeGroup(activity, talker)
-    }
-
-    /**
-     * 原生分组页启动后清掉下面那层虚拟 ChattingUI/ChattingUIFragment，
-     * 否则按返回会先漏出“非好友”页，再按一次才回首页。
-     */
-    private fun finishUnderlyingVirtualChat(activity: Activity, fragment: Any?) {
-        HLog.e(
-            "$TAG [Diag] 清理底层开始: activity=${activity.javaClass.name} " +
-                "fragment=${fragment?.javaClass?.name ?: "null"} " +
-                "fragmentAdded=${fragment != null && isFragmentAdded(fragment)}"
-        )
-        if (fragment != null &&
-            fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
-        ) {
-            val removed = runCatching {
-                val manager = KavaReflector.invokeMethod(fragment, "getParentFragmentManager")
-                val transaction = KavaReflector.invokeMethod(manager, "beginTransaction")
-                KavaReflector.invokeMethod(transaction, "remove", fragment)
-                KavaReflector.invokeMethod(transaction, "commitAllowingStateLoss")
-                true
-            }.getOrElse {
-                HLog.e("$TAG 移除底层 ChattingUIFragment 失败: ${it.message}", it)
-                false
-            }
-            if (!removed) {
-                runCatching { KavaReflector.invokeMethod(fragment, "finish") }
-            } else {
-                HLog.e("$TAG 已移除底层 ChattingUIFragment")
-            }
-        }
-        if (!activity.javaClass.name.contains("com.tencent.mm.ui.chatting.ChattingUI")) {
-            HLog.e("$TAG [Diag] 底层宿主不是 ChattingUI Activity: ${activity.javaClass.name}")
-            return
-        }
-        pendingChattingFinish.add(activity)
-        activity.window?.decorView?.postDelayed({
-            if (pendingChattingFinish.remove(activity) && !activity.isFinishing) {
-                HLog.e("$TAG 清理底层虚拟 ChattingUI: activity=${activity.javaClass.name}")
-                runCatching { activity.finish() }
-            }
-        }, 700L)
-    }
-
-    private fun isFragmentAdded(fragment: Any): Boolean =
-        (runCatching { KavaReflector.invokeMethod(fragment, "isAdded") }.getOrNull() as? Boolean) == true
-
-    private fun isFragmentResumed(fragment: Any): Boolean =
-        (runCatching { KavaReflector.invokeMethod(fragment, "isResumed") }.getOrNull() as? Boolean) == true
-
-    private fun openNativeGroup(activity: Activity, talker: String) {
         pendingUserTalkers.add(talker)
-        HLog.e("$TAG [Diag] 打开原生分组: activity=${activity.javaClass.name} talker=$talker")
-        if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
-        val now = System.currentTimeMillis()
-        if (now < nativeGroupReturnGuardUntil) {
-            HLog.e("$TAG [Diag] 返回首页保护期内，不重开原生分组: talker=$talker")
-            return
-        }
-        val last = nativeGroupOpenAt[talker] ?: 0L
-        if (now - last < 3000L) {
-            HLog.e("$TAG [Diag] 打开原生分组被 3s 去重: talker=$talker")
-            return
-        }
-        nativeGroupOpenAt[talker] = now
-        if (nativeGroupOpenAt.size > 200) {
-            nativeGroupOpenAt.entries.removeAll { now - it.value > 60_000L }
-        }
         runCatching {
             activity.startActivity(
-                Intent().setClassName(
-                    activity,
-                    "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
-                ).putExtra("Contact_User", talker)
+                Intent().setClassName(activity, CHATTING_UI).also {
+                    it.putExtra(CHAT_USER, talker)
+                }
             )
         }.onFailure {
-            HLog.e("$TAG 打开原生分组列表失败: ${it.message}", it)
+            HLog.e("$TAG 点击桥打开分组失败: ${it.message}", it)
         }
     }
 
@@ -1473,14 +1291,10 @@ internal object ConversationGroupClickBridge {
                 val position = rv.getChildAdapterPosition(child)
                 if (position < 0) return false
                 val adapter = rv.adapter ?: return false
-                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*>
-                val item = data?.getOrNull(position)
-                    ?: KavaReflector.invokeMethod(adapter, "getItem", position)
-                    ?: return false
-                val talker = virtualTalker(item) ?: return false
+                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return false
+                val talker = virtualTalker(data.getOrNull(position)) ?: return false
                 val activity = findActivity(rv.context) ?: return false
-                HLog.e("$TAG [Diag] 点击桥命中: adapter=${adapter.javaClass.name} " +
-                    "position=$position item=${item.javaClass.name} talker=$talker")
+                HLog.e("$TAG 点击桥命中: talker=$talker")
                 openGroup(activity, talker)
                 return true
             }
@@ -1492,35 +1306,20 @@ internal object ConversationGroupClickBridge {
         val position = rv.getChildAdapterPosition(child)
         if (position < 0) return
         val adapter = rv.adapter ?: return
-        val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*>
-        val item = data?.getOrNull(position)
-            ?: KavaReflector.invokeMethod(adapter, "getItem", position)
-            ?: return
-        val talker = virtualTalker(item) ?: return
+        val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return
+        val talker = virtualTalker(data.getOrNull(position)) ?: return
         pendingUserTalkers.add(talker)
         HLog.e("$TAG 触摸记录分组点击: talker=$talker")
     }
 
     private fun virtualTalker(item: Any?): String? {
-        return virtualTalkerDeep(item, 3)
-    }
-
-    private fun virtualTalkerDeep(item: Any?, depth: Int): String? {
-        if (item == null || depth < 0) return null
-        if (item is String) {
-            return item.takeIf { it.startsWith(VIRTUAL_PREFIX) }
-        }
-        if (item is Activity || item is Context || item is Number || item is Boolean) return null
+        if (item == null) return null
         var current: Class<*>? = item.javaClass
         while (current != null && current != Any::class.java) {
             for (field in KavaReflector.declaredFields(current)) {
-                val value = runCatching { KavaReflector.readField(field, item) }.getOrNull() ?: continue
-                if (field.type == String::class.java) {
-                    (value as? String)?.takeIf { it.startsWith(VIRTUAL_PREFIX) }?.let { return it }
-                    continue
-                }
-                if (field.type.isPrimitive || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
-                virtualTalkerDeep(value, depth - 1)?.let { return it }
+                if (field.type != String::class.java) continue
+                val value = KavaReflector.readField(field, item) as? String ?: continue
+                if (value.startsWith(VIRTUAL_PREFIX)) return value
             }
             current = current.superclass
         }
