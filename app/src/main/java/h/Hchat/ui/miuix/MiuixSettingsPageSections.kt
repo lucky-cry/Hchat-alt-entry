@@ -500,6 +500,7 @@ import h.Hchat.preferences.TermsGate
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.UIRegistry
 import h.Hchat.utils.HLog
+import h.Hchat.utils.HchatLogExporter
 import h.Hchat.utils.KavaReflector
 import h.Hchat.utils.KeywordReplacementRule
 
@@ -12827,6 +12828,29 @@ internal fun CrashReportMiuixPage(
                         } else {
                             Toast.makeText(context, "保存设置失败", Toast.LENGTH_SHORT).show()
                         }
+                    }
+                }
+            }
+            item {
+                SettingsCard {
+                    ActionRow(
+                        title = "导出 Hchat 日志",
+                        summary = "仅导出 Hchat 模块日志（当前 ${HLog.bufferedCount()} 条），不含微信和 LSPosed 其他日志"
+                    ) {
+                        HchatLogExporter.export(context)
+                            .onSuccess { path ->
+                                Toast.makeText(context, "已导出到 $path", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                    ActionRow(
+                        title = "清空 Hchat 日志",
+                        summary = "清空内存中的 Hchat 日志缓冲"
+                    ) {
+                        HLog.clearLogs()
+                        Toast.makeText(context, "已清空", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
