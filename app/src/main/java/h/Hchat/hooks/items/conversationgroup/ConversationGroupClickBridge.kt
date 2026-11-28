@@ -293,7 +293,8 @@ internal object ConversationGroupClickBridge {
                     if (talker in nativeGroupTalkers &&
                         fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
                     ) {
-                        HLog.e("$TAG 已使用原生分组页，跳过后台 ChattingUIFragment 浮层: talker=$talker")
+                        HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIFragment: talker=$talker")
+                        openNativeGroup(activity, talker)
                         return@after
                     }
                     // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
@@ -469,7 +470,8 @@ internal object ConversationGroupClickBridge {
                 return
             }
             if (talker in nativeGroupTalkers) {
-                HLog.e("$TAG 已使用原生分组页，跳过 ChattingUIProxy 浮层: talker=$talker")
+                HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIProxy: talker=$talker")
+                openNativeGroup(activity, talker)
                 return
             }
             // 统一走原生分组列表：不再创建自绘浮层。
