@@ -10,6 +10,7 @@ import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.SimpleFeatureSettingsProvider
+import h.Hchat.utils.KavaReflector
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
@@ -42,17 +43,21 @@ class EmojiCollectionLimitFeature : BaseFeature() {
         val runtimeKey = DexMethodCache.runtimeKey(host, loader)
         val cached = DexMethodCache.load(prefs, runtimeKey, loader, CACHE_METHOD)?.takeIf(::isLimitGetter)
         // The storage full check, collection manager and album picker share this getter.
-        val method = cached ?: context.dexKitBridge().findMethod(
+        val known = cached ?: findKnownLimitGetter(loader)
+        val method = known ?: context.dexKitBridge().findMethod(
             FindMethod().matcher(
-                MethodMatcher().declaredClass("tr.a0").name("a").paramCount(0)
+                MethodMatcher().name("a").paramCount(0)
                     .returnType("int").usingEqStrings("CustomEmojiMaxSize")
             )
-        ).singleOrNull()?.getMethodInstance(loader)?.takeIf(::isLimitGetter)
+        ).firstOrNull {
+            runCatching { isLimitGetterShape(it.getMethodInstance(loader)) }.getOrDefault(false)
+        }?.getMethodInstance(loader)
         if (method == null) {
             DexMethodCache.clear(prefs, runtimeKey, CACHE_METHOD)
-            logError("未匹配收藏上限方法 tr.a0.a()I，跳过 Hook", null)
+            logError("未匹配表情收藏上限方法，跳过 Hook（锚点 CustomEmojiMaxSize）", null)
             return false
         }
+        if (cached == null) DexMethodCache.save(prefs, runtimeKey, CACHE_METHOD, method)
 
         val config = context.configStore()
         HookRegistry.get().hook(method, object : HookCallback {
@@ -66,8 +71,16 @@ class EmojiCollectionLimitFeature : BaseFeature() {
         return true
     }
 
+    private fun findKnownLimitGetter(loader: ClassLoader): Method? {
+        val clazz = runCatching { KavaReflector.loadClass("tr.a0", loader) }.getOrNull() ?: return null
+        return KavaReflector.declaredMethods(clazz).firstOrNull(::isLimitGetterShape)
+    }
+
     private fun isLimitGetter(method: Method): Boolean =
-        method.declaringClass.name == "tr.a0" && method.name == "a" && method.parameterCount == 0 &&
+        method.declaringClass.name == "tr.a0" && isLimitGetterShape(method)
+
+    private fun isLimitGetterShape(method: Method): Boolean =
+        method.name == "a" && method.parameterCount == 0 &&
             method.returnType == Int::class.javaPrimitiveType && Modifier.isPublic(method.modifiers) &&
             Modifier.isStatic(method.modifiers)
 

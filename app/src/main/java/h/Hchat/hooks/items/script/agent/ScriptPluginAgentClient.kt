@@ -88,7 +88,10 @@ object ScriptPluginAgentClient {
     private val noRedirectHttpClient by lazy { httpClient.newBuilder().followRedirects(false).build() }
 
     private fun modelHttpClient(config: ScriptPluginAgentConfig): OkHttpClient =
-        if (config.customHeaders.isEmpty()) httpClient else noRedirectHttpClient
+        // 只有允许覆盖鉴权头时才禁用重定向，避免普通自定义 Header 把正常的
+        // 301/302 模型地址直接打死；同时降低鉴权头跨重定向风险。
+        if (config.customHeaders.isEmpty() || !config.allowAuthHeaderOverride) httpClient
+        else noRedirectHttpClient
 
     fun generate(
         context: Context,
