@@ -247,6 +247,10 @@ class AntiRecallFeature : BaseFeature() {
         if (featureContext == null) return
         val key = messageRecallKey(message)
         if (key == null) {
+            // Adapter 的 payload/外层绑定会再派发一次 null message，但不是“该行
+            // 已变成空行”。如果这里直接清理，会把刚延迟加上的撤回标记立刻抹掉，
+            // 表现为打开聊天页闪一下“已撤回”。
+            if (message == null) return
             boundMessageRows.remove(root)
             bindVersions.remove(root)
             clearRowStyle(root)
