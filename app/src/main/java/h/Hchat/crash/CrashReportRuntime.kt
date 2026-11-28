@@ -106,12 +106,25 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
     }
 
     @JvmStatic
-    fun latestReport(context: Context): String? {
+    fun latestReport(context: Context, includeSubprocesses: Boolean = true): String? {
         return runCatching {
             val file = File(File(HchatStorage.storageDir(context), "crash"), LAST_REPORT)
             if (!file.isFile) return@runCatching null
-            file.readText().take(256 * 1024)
+            val report = file.readText().take(256 * 1024)
+            if (includeSubprocesses) report else filterMainProcessReport(report)
         }.getOrNull()
+    }
+
+    private fun filterMainProcessReport(report: String): String? {
+        val blocks = report.split(Regex("(?m)^={10,}\\s*$"))
+        val kept = blocks.map { it.trim() }.filter { block ->
+            if (block.isBlank()) return@filter false
+            val process = Regex("(?m)^进程:\\s*(.+)$").find(block)
+                ?.groupValues?.getOrNull(1)?.trim()
+            process == null || process == "com.tencent.mm"
+        }
+        return kept.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n==============================\n")
     }
 
     @JvmStatic

@@ -2930,7 +2930,7 @@ public class DexFinder {
     public void resolveDatabaseApi() {
         // 缓存里 sqliteWrapper 为空时不能当作"已解析"，否则永不再解析（8.0.80 实测踩过）。
         if (ensureSnapshotLoaded() && sqliteDbWrapperClass != null) {
-            h.Hchat.utils.HLog.e(TAG + " [DBDiag] 命中缓存快照，跳过解析: sqlite="
+            h.Hchat.utils.HLog.d(TAG + " 命中缓存快照，跳过解析: sqlite="
                     + sqliteDbWrapperClass.getName());
             return;
         }
@@ -2976,7 +2976,7 @@ public class DexFinder {
                 // 双锚点未命中时退回单锚点，再用变更方法签名筛选，避免新版微信把两条日志拆到不同类。
                 sqliteDbWrapperClass = findSqliteWrapperBySingleAnchor();
             }
-            h.Hchat.utils.HLog.e(TAG + " 数据库API解析: sqlite="
+            h.Hchat.utils.HLog.i(TAG + " 数据库API解析: sqlite="
                     + (sqliteDbWrapperClass != null ? sqliteDbWrapperClass.getName() : "null"));
 
             logDetail("数据库API: kernel="

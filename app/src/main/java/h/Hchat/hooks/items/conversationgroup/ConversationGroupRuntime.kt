@@ -187,32 +187,32 @@ object ConversationGroupRuntime {
         }
         captureConversationStorageByConstructor(context)
         resolveConversationStorageFromService(context)
-        HLog.e("$TAG 定位 share_reset")
+        HLog.d("$TAG 定位 share_reset")
         val shareRecentAdapterReset = locateShareRecentAdapterResetMethod(context) ?: return installAbort("share_reset")
-        HLog.e("$TAG 定位 share_forward")
+        HLog.d("$TAG 定位 share_forward")
         val shareRecentForwardQuery = locateShareRecentForwardQueryMethod(context) ?: return installAbort("share_forward")
-        HLog.e("$TAG 定位 parent_update")
+        HLog.d("$TAG 定位 parent_update")
         val parentUpdate = locateParentUpdateMethod(context) ?: return installAbort("parent_update")
-        HLog.e("$TAG 定位 set_pinned")
+        HLog.d("$TAG 定位 set_pinned")
         val nativeSetPinned = locateNativeSetPinnedMethod(context) ?: return installAbort("set_pinned")
-        HLog.e("$TAG 定位 unset_pinned")
+        HLog.d("$TAG 定位 unset_pinned")
         val nativeUnsetPinned = locateNativeUnsetPinnedMethod(context) ?: return installAbort("unset_pinned")
-        HLog.e("$TAG 定位 hide")
+        HLog.d("$TAG 定位 hide")
         val nativeHideConversation = locateNativeHideConversationMethod(context) ?: return installAbort("hide")
-        HLog.e("$TAG 定位 click")
+        HLog.d("$TAG 定位 click")
         val click = locateClickMethod(context) ?: return installAbort("click")
-        HLog.e("$TAG 定位 group_query")
+        HLog.d("$TAG 定位 group_query")
         val nativeGroupQuery = locateNativeGroupQueryMethod(context) ?: return installAbort("group_query")
-        HLog.e("$TAG 定位 group_click")
+        HLog.d("$TAG 定位 group_click")
         val nativeGroupClick = locateNativeGroupClickMethod(context) ?: return installAbort("group_click")
-        HLog.e("$TAG 定位 group_refresh")
+        HLog.d("$TAG 定位 group_refresh")
         val nativeGroupRefresh = locateNativeGroupRefreshMethod(context) ?: return installAbort("group_refresh")
-        HLog.e("$TAG 定位 group_mark_read")
+        HLog.d("$TAG 定位 group_mark_read")
         val nativeGroupMarkRead = locateNativeGroupMarkReadMethod(context) ?: return installAbort("group_mark_read")
         // 8.0.80 上这三项 DexKit 定位会卡住整个安装流程；它们只负责
         // 原生分组页的状态提示/长按菜单/会话菜单，不属于首页分组核心。
         // 先跳过，保证首页分组行和点击进入分组可用。
-        HLog.e("$TAG 跳过可选定位: status_notify/menu/conversation_menu")
+        HLog.d("$TAG 跳过可选定位: status_notify/menu/conversation_menu")
         val nativeGroupStatusNotify: Method? = null
         val nativeGroupMenuMethods: NativeGroupMenuMethods? = null
         val conversationMenu: Method? = null
@@ -235,7 +235,7 @@ object ConversationGroupRuntime {
             start()
         }
         val generation = lifecycleGeneration.get()
-        HLog.e("$TAG 安装 query Hook")
+        HLog.i("$TAG 安装 query Hook")
         val queryInstalled = hook(query, object : HookCallback {
             override fun after(param: HookParam) {
                 if (isExpandingShareRecentQuery()) return
@@ -253,7 +253,7 @@ object ConversationGroupRuntime {
                 param.result = reorderVirtualGroupRows(filterProjectedOfficialRows(context.hostContext(), cursor), rootGroups)
             }
         })
-        HLog.e("$TAG query Hook 完成=$queryInstalled")
+        HLog.i("$TAG query Hook 完成=$queryInstalled")
         val shareRecentAdapterInstalled = hook(
             shareRecentAdapterReset,
             object : HookCallback {
@@ -557,7 +557,7 @@ object ConversationGroupRuntime {
         }
         preferenceListener = listener
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        HLog.e("$TAG 轻量运行时初始化完成")
+        HLog.i("$TAG 轻量运行时初始化完成")
         syncAsync(context.hostContext())
     }
 

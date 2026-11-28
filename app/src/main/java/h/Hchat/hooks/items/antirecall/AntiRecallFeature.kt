@@ -146,7 +146,7 @@ class AntiRecallFeature : BaseFeature() {
                 logError("防撤回入口未找到", null)
             }
         }
-        h.Hchat.utils.HLog.e(
+        h.Hchat.utils.HLog.i(
             "$TAG Hook状态: revokeEntries=${revokeEntries.size} revokeInstalled=$revokeEntryInstalled " +
                 "messageStorage=$messageStorageHookInstalled msgProcessing=$msgProcessingHookInstalled " +
                 "legacyCleanup=$legacyCleanupHookInstalled"
@@ -285,7 +285,7 @@ class AntiRecallFeature : BaseFeature() {
                 h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
             }.getOrDefault("")
             if (currentTalker.isNotEmpty() && currentTalker != messageTalker) return@postDelayed
-            h.Hchat.utils.HLog.e("$TAG [Diag] 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
+            h.Hchat.utils.HLog.d("$TAG 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
             styleRow(root, message)
         }, 250L)
     }

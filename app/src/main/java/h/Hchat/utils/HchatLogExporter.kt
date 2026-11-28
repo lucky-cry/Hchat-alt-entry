@@ -25,7 +25,9 @@ object HchatLogExporter {
     fun export(context: Context): Result<ExportResult> = runCatching {
         val currentLogs = HLog.snapshotLogs()
         val previousLogs = HLog.readPreviousProcessLogs()
-        val crashReport = runCatching { CrashReportRuntime.latestReport(context) }.getOrNull()
+        val crashReport = runCatching {
+            CrashReportRuntime.latestReport(context, includeSubprocesses = false)
+        }.getOrNull()
         if (currentLogs.isBlank() && previousLogs.isBlank() && crashReport.isNullOrBlank()) {
             error("暂无 Hchat 日志，请先复现问题")
         }
@@ -39,7 +41,7 @@ object HchatLogExporter {
             appendLine("本轮日志条数: ${HLog.bufferedCount()}")
             appendLine()
             crashReport?.takeIf { it.isNotBlank() }?.let { report ->
-                appendLine("================ 最近一次崩溃 ================")
+                appendLine("================ 最近一次主进程崩溃 ================")
                 appendLine(report)
                 appendLine()
             }
