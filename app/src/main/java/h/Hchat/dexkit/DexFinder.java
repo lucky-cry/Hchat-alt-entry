@@ -497,6 +497,16 @@ public class DexFinder {
         serviceGetterMethod = null;
         netQueueClass = null;
         networkQueueLocatorResolved = false;
+        ecsGiftTaskClass = null;
+        ecsGiftServiceClass = null;
+        ecsGiftMsgClass = null;
+        ecsGiftLocatorResolved = false;
+        contactMuteStateMethod = null;
+        contactMuteEnableMethod = null;
+        contactMuteDisableMethod = null;
+        chatroomMuteServiceGetterMethod = null;
+        chatroomMuteBuildMethod = null;
+        chatroomMuteSubmitMethod = null;
         receiveLuckyMoneyUnionClass = null;
         openLuckyMoneyUnionClass = null;
         unionReceiveCtor = null;
@@ -3886,8 +3896,48 @@ public class DexFinder {
         if (resolvedAll) return true;
         if (cacheLoadAttempted) return false;
         if (!loadCache()) return false;
+        // 不能在这里直接把快照标记为完成：旧快照可能缺少关键/可选 locator，
+        // 必须先走与 resolveAll 同级的完整性检查；否则后续 resolveAll 会永久跳过修复。
+        List<String> repairIssues = cacheRepairIssues();
+        List<String> criticalIssues = criticalCacheIssues();
+        if (!repairIssues.isEmpty() || !criticalIssues.isEmpty()) {
+            h.Hchat.utils.HLog.e(TAG + " 快照加载后不完整，丢弃并等待全量解析: repair="
+                    + repairIssues + " critical=" + criticalIssues);
+            cachePrefs.edit().clear().commit();
+            resetCriticalForReparse();
+            return false;
+        }
         resolvedAll = true;
         return true;
+    }
+
+    /** 命中缓存后需要补解析的项目；任何一项存在都说明快照不完整。 */
+    private List<String> cacheRepairIssues() {
+        List<String> issues = new ArrayList<>();
+        if (sqliteDbWrapperClass == null) issues.add("sqliteWrapper");
+        if (addMsgClasses == null || addMsgClasses.isEmpty()) {
+            issues.add("addMsg");
+        } else if (addMsgClasses.stream()
+                .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
+            issues.add("addMsg.x7");
+        }
+        if (emojiSendMethod == null || !isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
+        if (!isSendFileAppMsgMethod(sendFileMethod)
+                || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
+            issues.add("sendFile");
+        }
+        if (!isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
+                || !isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
+            issues.add("sendXml");
+        }
+        if (!isPrivateConversationMuteApiReady()) issues.add("conversationMute");
+        if (!receiveUnionLocatorResolved || !openUnionLocatorResolved) issues.add("redPacketUnion");
+        if (netQueueClass == null || !networkQueueLocatorResolved) issues.add("networkQueue");
+        if (ecsGiftTaskClass == null || ecsGiftServiceClass == null || ecsGiftMsgClass == null) {
+            issues.add("ecsGift");
+        }
+        if (!isSendTextLocatorCacheCurrent()) issues.add("sendText");
+        return issues;
     }
 
     private boolean loadCache() {

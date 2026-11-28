@@ -80,6 +80,9 @@ class AntiRecallFeature : BaseFeature() {
         messageBindSubscription?.close()
         messageBindSubscription = null
         featureContext = null
+        // 先清除已经挂在消息行上的徽标、透明度和 preDraw 监听，再丢弃状态。
+        val rows = synchronized(styledRows) { styledRows.keys.toList() }
+        rows.forEach { clearRowStyle(it) }
         boundMessageRows.clear()
         styledRows.clear()
     }

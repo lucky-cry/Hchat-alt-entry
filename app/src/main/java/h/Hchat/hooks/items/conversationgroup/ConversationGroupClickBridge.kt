@@ -55,6 +55,7 @@ internal object ConversationGroupClickBridge {
     private val closedGroupPages = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
     private val pendingUserTalkers = Collections.synchronizedSet(HashSet<String>())
     private val nativeGroupTalkers = Collections.synchronizedSet(HashSet<String>())
+    private val pendingChattingFinish = Collections.synchronizedSet(HashSet<Activity>())
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
     private val avatarExecutor = Executors.newFixedThreadPool(2)
@@ -183,9 +184,17 @@ internal object ConversationGroupClickBridge {
         val chattingClass = KavaReflector.loadClass(CHATTING_UI, classLoader) ?: return false
         var owner: Class<*>? = chattingClass
         var onCreate: java.lang.reflect.Method? = null
-        while (owner != null && onCreate == null) {
-            onCreate = KavaReflector.declaredMethods(owner).firstOrNull {
-                it.name == "onCreate" && it.parameterTypes.size == 1
+        var onResume: java.lang.reflect.Method? = null
+        while (owner != null && (onCreate == null || onResume == null)) {
+            if (onCreate == null) {
+                onCreate = KavaReflector.declaredMethods(owner).firstOrNull {
+                    it.name == "onCreate" && it.parameterTypes.size == 1
+                }
+            }
+            if (onResume == null) {
+                onResume = KavaReflector.declaredMethods(owner).firstOrNull {
+                    it.name == "onResume" && it.parameterTypes.isEmpty()
+                }
             }
             owner = owner.superclass
         }
@@ -193,7 +202,22 @@ internal object ConversationGroupClickBridge {
             HLog.e("$TAG 找不到 ChattingUI.onCreate")
             return false
         }
-        return runCatching {
+        var installed = false
+        if (onResume != null) {
+            installed = runCatching {
+                HookRegistry.get().hook(onResume, object : HookCallback {
+                    override fun after(param: HookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        if (pendingChattingFinish.remove(activity)) {
+                            HLog.e("$TAG ChattingUI 已初始化，安全结束兜底页面")
+                            activity.finish()
+                        }
+                    }
+                })
+                true
+            }.getOrDefault(false)
+        }
+        installed = runCatching {
             HookRegistry.get().hook(onCreate, object : HookCallback {
                 override fun after(param: HookParam) {
                     val activity = param.thisObject as? Activity ?: return
@@ -208,13 +232,25 @@ internal object ConversationGroupClickBridge {
                                 "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
                             ).putExtra("Contact_User", talker)
                         )
-                        activity.finish()
+                        // 不能在 onCreate 后立即 finish：ChattingUI 的组件还没初始化，
+                        // onDestroy 会空指针。等 onResume 后再安全结束。
+                        pendingChattingFinish.add(activity)
+                        if (onResume == null) {
+                            activity.window?.decorView?.postDelayed({
+                                if (pendingChattingFinish.remove(activity) && !activity.isFinishing) {
+                                    activity.finish()
+                                }
+                            }, 1500L)
+                        }
                     }.onFailure {
                         HLog.e("$TAG 转原生分组页失败: ${it.message}", it)
                     }
                 }
             })
-        }.isSuccess
+            installed = true
+            true
+        }.getOrDefault(installed)
+        return installed
     }
 
     /**
