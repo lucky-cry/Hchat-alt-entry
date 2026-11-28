@@ -295,6 +295,7 @@ internal object ConversationGroupClickBridge {
                     ) {
                         HLog.e("$TAG 已使用原生分组页，重定向 ChattingUIFragment: talker=$talker")
                         openNativeGroup(activity, talker)
+                        finishUnderlyingVirtualChat(activity, fragment)
                         return@after
                     }
                     // ConvBoxServiceConversationUI 内部也可能挂载 ChattingUIFragment；
