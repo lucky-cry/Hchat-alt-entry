@@ -1328,7 +1328,21 @@ internal object ConversationGroupClickBridge {
         if (fragment != null &&
             fragment.javaClass.name == "com.tencent.mm.ui.chatting.ChattingUIFragment"
         ) {
-            runCatching { KavaReflector.invokeMethod(fragment, "finish") }
+            val removed = runCatching {
+                val manager = KavaReflector.invokeMethod(fragment, "getParentFragmentManager")
+                val transaction = KavaReflector.invokeMethod(manager, "beginTransaction")
+                KavaReflector.invokeMethod(transaction, "remove", fragment)
+                KavaReflector.invokeMethod(transaction, "commitAllowingStateLoss")
+                true
+            }.getOrElse {
+                HLog.e("$TAG 移除底层 ChattingUIFragment 失败: ${it.message}", it)
+                false
+            }
+            if (!removed) {
+                runCatching { KavaReflector.invokeMethod(fragment, "finish") }
+            } else {
+                HLog.e("$TAG 已移除底层 ChattingUIFragment")
+            }
         }
         if (!activity.javaClass.name.contains("com.tencent.mm.ui.chatting.ChattingUI")) return
         pendingChattingFinish.add(activity)
