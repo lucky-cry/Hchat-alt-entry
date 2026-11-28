@@ -369,6 +369,12 @@ public class DexFinder {
                 resolveSendTextMsg();
                 repaired = true;
             }
+            if (groupMemberDisplayNameMethod == null) {
+                // 6.6.69 之前的快照可能缓存了 null；补一次已知兜底，避免成员昵称反复刷未解析日志。
+                h.Hchat.utils.HLog.e(TAG + " 缓存缺少群成员昵称方法，补解析一次");
+                resolveGroupMemberDisplayName();
+                repaired = true;
+            }
             if (repaired) {
                 // 修复后仍不完整时禁止写回；下一次启动会整份重新解析。
                 if (criticalCacheValid()) {
