@@ -50,6 +50,8 @@ class AntiRecallFeature : BaseFeature() {
     @Volatile private var msgProcessingHookInstalled = false
     @Volatile private var legacyCleanupHookInstalled = false
     private val styledMessageRows = ConcurrentHashMap<String, View>()
+    @Volatile private var chatPageGeneration = 0L
+    private var chatPageSubscription: h.Hchat.hooks.api.ui.WeChatChatPageApi.Subscription? = null
 
     override fun featureId(): String = ID
 
@@ -68,6 +70,12 @@ class AntiRecallFeature : BaseFeature() {
                 ?: emptySet()
         )
         messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
+        chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
+            if (event.isEnter() || event.isExit()) {
+                chatPageGeneration++
+                uiHandler.post { clearAllRowStylesForChatSwitch() }
+            }
+        }
         installMessageCache()
         installSelfRecallUpdateHook(context)
         scheduleDexHooks(context)
@@ -79,6 +87,8 @@ class AntiRecallFeature : BaseFeature() {
     override fun onFeatureDestroy(context: FeatureContext) {
         messageBindSubscription?.close()
         messageBindSubscription = null
+        chatPageSubscription?.unsubscribe()
+        chatPageSubscription = null
         featureContext = null
         // 先清除已经挂在消息行上的徽标、透明度和 preDraw 监听，再丢弃状态。
         val rows = synchronized(styledRows) { styledRows.keys.toList() }
@@ -260,9 +270,11 @@ class AntiRecallFeature : BaseFeature() {
         val version = System.nanoTime()
         bindVersions[root] = version
         val messageTalker = key.substringBefore(':')
+        val generation = chatPageGeneration
         // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
         // 这里延后一拍再上标记，避免旧消息的“已撤回”在新行上一闪而过。
         uiHandler.postDelayed({
+            if (chatPageGeneration != generation) return@postDelayed
             if (boundMessageRows[root] !== message || bindVersions[root] != version) return@postDelayed
             if (!recalledKeys.contains(key)) {
                 clearRowStyle(root)
@@ -308,6 +320,13 @@ class AntiRecallFeature : BaseFeature() {
             ?: KavaReflector.readField(message, "isSend")) as? Number
         attachRecallBadge(row, content, selfSent?.toInt() == 1)
         styledMessageRows[key] = row
+    }
+
+    private fun clearAllRowStylesForChatSwitch() {
+        val rows = synchronized(styledRows) { styledRows.keys.toList() }
+        rows.forEach { clearRowStyle(it) }
+        boundMessageRows.clear()
+        bindVersions.clear()
     }
 
     private fun clearRowStyle(row: View) {
