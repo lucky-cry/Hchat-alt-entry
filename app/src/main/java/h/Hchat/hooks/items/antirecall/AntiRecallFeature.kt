@@ -48,6 +48,7 @@ class AntiRecallFeature : BaseFeature() {
     @Volatile private var messageStorageHookInstalled = false
     @Volatile private var msgProcessingHookInstalled = false
     @Volatile private var legacyCleanupHookInstalled = false
+    @Volatile private var bindFallbackScheduled = false
 
     override fun featureId(): String = ID
 
@@ -79,6 +80,7 @@ class AntiRecallFeature : BaseFeature() {
     override fun onFeatureDestroy(context: FeatureContext) {
         messageBindSubscription?.close()
         messageBindSubscription = null
+        bindFallbackScheduled = false
         featureContext = null
         // 先清除已经挂在消息行上的徽标、透明度和 preDraw 监听，再丢弃状态。
         val rows = synchronized(styledRows) { styledRows.keys.toList() }
@@ -94,13 +96,21 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     private fun scheduleMessageBindFallback(context: FeatureContext) {
-        DexInstallScheduler.schedule("anti_recall_message_bind_fallback", "防撤回消息绑定兜底") {
-            if (MessageRowBindBus.isHookReady()) {
-                true
-            } else {
-                MessageRowBindBus.installFallbackHook(context)
+        if (bindFallbackScheduled) return
+        bindFallbackScheduled = true
+        // HchatExtra 的完整消息绑定 Hook 是异步安装的。立即安装兜底 Hook 会和
+        // HchatExtra 重复派发，且可能把列表回收时的旧消息绑到新行上，打开聊天
+        // 页时出现“闪一下已撤回”。延迟到完整 Hook 就绪后再决定是否兜底。
+        uiHandler.postDelayed({
+            if (featureContext !== context || MessageRowBindBus.isHookReady()) return@postDelayed
+            DexInstallScheduler.schedule("anti_recall_message_bind_fallback", "防撤回消息绑定兜底") {
+                if (MessageRowBindBus.isHookReady()) {
+                    true
+                } else {
+                    MessageRowBindBus.installFallbackHook(context)
+                }
             }
-        }
+        }, 5000L)
     }
 
     @Synchronized
