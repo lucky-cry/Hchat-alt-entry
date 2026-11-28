@@ -70,7 +70,7 @@ private class HideWindowsOnlineRuntime(private val context: FeatureContext) {
                     apply(activity)
                 }, 500L)
             }
-            HLog.e("$TAG 隐藏 Windows 在线安装完成")
+            HLog.i("$TAG 隐藏 Windows 在线安装完成")
             true
         }.getOrElse {
             HLog.e("$TAG 安装失败: ${it.message}", it)

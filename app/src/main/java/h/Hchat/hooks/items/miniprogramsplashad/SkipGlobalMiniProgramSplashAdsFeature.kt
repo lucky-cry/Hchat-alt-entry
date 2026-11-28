@@ -148,7 +148,7 @@ private class SkipGlobalMiniProgramSplashAdsRuntime(
                         param.result = false
                     }
                 })
-                HLog.e("[Hchat:MiniProgramSplashAds] 已 Hook 小程序广告决策 ${method.toGenericString()}")
+                HLog.i("[Hchat:MiniProgramSplashAds] 已 Hook 小程序广告决策 ${method.toGenericString()}")
             }.onFailure {
                 logger("Hook 小程序广告决策失败", it)
             }

@@ -426,7 +426,7 @@ internal object ConversationGroupHomeProjection {
         val installation = runCatching { installation() }.getOrNull() ?: return false
         var invoked = false
         val owners = findRefreshOwners(adapter)
-        HLog.e("$TAG 适配器刷新: adapter=${adapter.javaClass.name} " +
+        HLog.d("$TAG 适配器刷新: adapter=${adapter.javaClass.name} " +
             "updates=${updateMethods.size} owners=${owners.size}")
         updateMethods.forEach { method ->
             owners.filter { method.declaringClass.isInstance(it) }.forEach { owner ->

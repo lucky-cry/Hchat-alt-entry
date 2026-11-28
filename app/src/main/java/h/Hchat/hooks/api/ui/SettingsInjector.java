@@ -866,9 +866,9 @@ public class SettingsInjector {
 
                         param.setResult(null);
                         dismissPlusMenu(param.getThisObject());
-                        h.Hchat.utils.HLog.e(TAG + " [PlusMenu] click itemId=" + itemId);
+                        h.Hchat.utils.HLog.i(TAG + " [PlusMenu] click itemId=" + itemId);
                         if (itemId == SAFE_MODE_PLUS_MENU_ID) {
-                            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 点击取消模块");
+                            h.Hchat.utils.HLog.i(TAG + " [PlusMenu] 点击取消模块");
                             Context safeModeContext = findContextFieldValue(param.getThisObject());
                             if (safeModeContext != null) {
                                 SafeMode.INSTANCE.request(safeModeContext);
@@ -1043,7 +1043,7 @@ public class SettingsInjector {
                     sampleItem,
                     SAFE_MODE_PLUS_MENU_ID,
                     SAFE_MODE_PLUS_MENU_TITLE);
-            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 已追加安全模式入口 changed=" + changed);
+            h.Hchat.utils.HLog.i(TAG + " [PlusMenu] 已追加安全模式入口 changed=" + changed);
         }
         if (changed && adapter != null) {
             adapter.notifyDataSetChanged();
@@ -1436,7 +1436,7 @@ public class SettingsInjector {
 
     private void applyPlusMenuIcon(View rowView, int itemId) {
         if (itemId == SAFE_MODE_PLUS_MENU_ID) {
-            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] apply restart icon itemId=" + itemId);
+            h.Hchat.utils.HLog.d(TAG + " [PlusMenu] apply restart icon itemId=" + itemId);
             applySafeModeRestartIcon(rowView);
         } else if (itemId == QUICK_TERMINATE_PLUS_MENU_ID) {
             h.Hchat.utils.HLog.d(TAG + " [PlusMenu] apply power icon itemId=" + itemId);
@@ -1474,12 +1474,12 @@ public class SettingsInjector {
     private void applyQuickTerminatePowerIcon(View rowView, boolean safeMode) {
         ImageView imageView = findFirstImageView(rowView);
         if (imageView == null) {
-            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 未找到图标 ImageView");
+            h.Hchat.utils.HLog.w(TAG + " [PlusMenu] 未找到图标 ImageView");
             return;
         }
         Drawable icon = rowView.getContext().getDrawable(android.R.drawable.ic_lock_power_off);
         if (icon == null) {
-            h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 系统电源图标为空, 使用模块图标");
+            h.Hchat.utils.HLog.w(TAG + " [PlusMenu] 系统电源图标为空, 使用模块图标");
             icon = new HchatAgentIconDrawable(
                     Color.WHITE,
                     HchatAgentIconDrawable.Frame.ROUNDED_RECTANGLE);
@@ -1493,7 +1493,7 @@ public class SettingsInjector {
         imageView.setImageTintMode(PorterDuff.Mode.SRC_IN);
         imageView.setImageTintList(ColorStateList.valueOf(Color.WHITE));
         imageView.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        h.Hchat.utils.HLog.e(TAG + " [PlusMenu] 图标已设置 safeMode=" + safeMode
+        h.Hchat.utils.HLog.d(TAG + " [PlusMenu] 图标已设置 safeMode=" + safeMode
                 + " view=" + imageView.getClass().getName());
     }
 

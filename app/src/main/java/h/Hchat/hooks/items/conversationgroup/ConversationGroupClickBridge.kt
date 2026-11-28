@@ -173,7 +173,7 @@ internal object ConversationGroupClickBridge {
                 installed = true
             }
         }
-        if (installed) HLog.e("$TAG 分组 Intent 启动重定向已安装")
+        if (installed) HLog.i("$TAG 分组 Intent 启动重定向已安装")
         return installed
     }
 
