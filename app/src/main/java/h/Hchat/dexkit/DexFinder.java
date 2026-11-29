@@ -5,8 +5,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.util.Pair;
-import h.Hchat.BuildConfig;
-import h.Hchat.hooks.api.runtime.WeChatVersionApi;
 import h.Hchat.preferences.HchatStorage;
 import h.Hchat.utils.KavaReflector;
 
@@ -288,7 +286,7 @@ public class DexFinder {
         this.cachePrefs = hostContext != null
                 ? HchatStorage.preferences(hostContext, CACHE_PREFS)
                 : null;
-        this.runtimeCacheKey = buildRuntimeCacheKey(hostContext, classLoader);
+        this.runtimeCacheKey = DexRuntimeKey.build(hostContext, classLoader);
     }
 
     public synchronized void resolveAll() {
@@ -408,7 +406,7 @@ public class DexFinder {
                 }
             }
             if (criticalCacheValid()) {
-                logDetail("命中缓存: " + shortKey(runtimeCacheKey));
+                logDetail("命中缓存: " + DexRuntimeKey.shortKey(runtimeCacheKey));
                 resolvedAll = true;
                 return;
             }
@@ -463,7 +461,7 @@ public class DexFinder {
         logMissingCritical();
         resolvedAll = true;
         saveCache();
-        logDetail("解析完成并缓存: " + shortKey(runtimeCacheKey));
+        logDetail("解析完成并缓存: " + DexRuntimeKey.shortKey(runtimeCacheKey));
     }
 
     private String cacheManifest() {
@@ -3046,7 +3044,7 @@ public class DexFinder {
                 logDetail("原生会话删除API: " + methodName(conversationDeleteMethod));
             } else {
                 h.Hchat.utils.HLog.e(TAG + " 原生会话删除API定位失败: candidates="
-                        + candidates.size() + " key=" + shortKey(runtimeCacheKey));
+                        + candidates.size() + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveConversationDeleteApi 失败: " + e.getMessage(), e);
@@ -3109,10 +3107,10 @@ public class DexFinder {
                     return;
                 }
                 h.Hchat.utils.HLog.e(TAG + " 原生单会话消息清理API定位失败: candidates="
-                        + singleCandidates.size() + " key=" + shortKey(runtimeCacheKey));
+                        + singleCandidates.size() + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
             }
             h.Hchat.utils.HLog.e(TAG + " 原生批量消息清理API定位失败: candidates="
-                    + batchCandidates.size() + " key=" + shortKey(runtimeCacheKey));
+                    + batchCandidates.size() + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveMessageClearApi 失败: " + e.getMessage(), e);
         }
@@ -3277,7 +3275,7 @@ public class DexFinder {
         }
         h.Hchat.utils.HLog.e(TAG + " 原生联系人查询API定位失败: pairs="
                 + pairs.size() + " invokes=" + invokes.size()
-                + " key=" + shortKey(runtimeCacheKey));
+                + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
     }
 
     private boolean isContactStorageLookupApiReady() {
@@ -3342,7 +3340,7 @@ public class DexFinder {
             }
         }
         h.Hchat.utils.HLog.e(TAG + " 原生群聊免打扰API定位失败: entries="
-                + entries.size() + " key=" + shortKey(runtimeCacheKey));
+                + entries.size() + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
     }
 
     private boolean isChatroomMuteApiReady() {
@@ -3395,7 +3393,7 @@ public class DexFinder {
                     + " ctor=" + (localMessageCtor != null ? localMessageCtor.getParameterTypes().length : -1));
             if (!hasLocalMessageApi()) {
                 h.Hchat.utils.HLog.e(TAG + " 本地消息API未找到: candidates=" + candidateCount
-                        + " key=" + shortKey(runtimeCacheKey));
+                        + " key=" + DexRuntimeKey.shortKey(runtimeCacheKey));
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveLocalMessageApi 失败: " + e.getMessage(), e);
@@ -5719,17 +5717,6 @@ public class DexFinder {
             sb.append(params[i].getName());
         }
         return sb.append(')').toString();
-    }
-
-    private String buildRuntimeCacheKey(Context context, ClassLoader loader) {
-        // 模块版本指纹必须进入缓存身份：解析代码/目标集合变化后不能复用旧快照。
-        return WeChatVersionApi.buildCacheKey(context, loader)
-                + "|hchat:" + BuildConfig.VERSION_CODE + ":" + BuildConfig.VERSION_NAME;
-    }
-
-    private String shortKey(String key) {
-        if (key == null) return "";
-        return key.length() <= 80 ? key : key.substring(0, 80) + "...";
     }
 
     // ============ 伪造/分裂红包与网络包兼容 ============
