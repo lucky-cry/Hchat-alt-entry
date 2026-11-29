@@ -1558,7 +1558,7 @@ object ScriptPluginAgentClient {
         onProtocolTranscriptChanged: (String) -> Unit
     ): ScriptPluginAgentTurn {
         fun execute(useNativeTools: Boolean, jsonResponse: Boolean): ScriptPluginAgentTurn {
-            val capabilityKey = promptCacheCapabilityKey(config)
+            val capabilityKey = AgentPromptCache.capabilityKey(config)
             val usePromptCache = capabilityKey !in promptCacheRejectedEndpoints
             return try {
                 executeChatCompletion(
@@ -1632,7 +1632,7 @@ object ScriptPluginAgentClient {
             config.webSearchEnabled,
             advertisedBindings.isNotEmpty()
         )
-        val openAiPromptCacheEnabled = usePromptCache && supportsOpenAiPromptCache(config)
+        val openAiPromptCacheEnabled = usePromptCache && AgentPromptCache.supportsOpenAi(config)
         val anthropicPromptCacheEnabled = usePromptCache &&
             ScriptPluginAgentProviderAdapter.supportsPromptCache(config)
         val body = JSONObject().apply {
@@ -1642,7 +1642,7 @@ object ScriptPluginAgentClient {
             if (openAiPromptCacheEnabled) {
                 put(
                     "prompt_cache_key",
-                    promptCacheKey(config.model, prompt.stable, advertisedTools)
+                    AgentPromptCache.key(config.model, prompt.stable, advertisedTools)
                 )
             }
             if (enforceJsonResponse) {
@@ -2178,46 +2178,6 @@ object ScriptPluginAgentClient {
                 put("parameters", parameters)
             })
         }
-    }
-
-    private fun promptCacheKey(model: String, stablePrompt: String, tools: JSONArray): String {
-        val source = buildString {
-            append(model.trim())
-            append('\n')
-            append(stablePrompt)
-            append('\n')
-            append(tools.toString())
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(source.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        return "hchat-agent-${digest.take(40)}"
-    }
-
-    private fun promptCacheCapabilityKey(config: ScriptPluginAgentConfig): String {
-        return listOf(
-            config.endpointMode,
-            config.promptCacheMode,
-            ScriptPluginAgentSettings.requestUrl(config, stream = true),
-            config.model.trim()
-        ).joinToString("|")
-    }
-
-    private fun supportsOpenAiPromptCache(config: ScriptPluginAgentConfig): Boolean {
-        if (config.promptCacheMode == ScriptPluginAgentSettings.PROMPT_CACHE_OFF) return false
-        if (config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_ANTHROPIC ||
-            config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_GEMINI
-        ) {
-            return false
-        }
-        if (config.promptCacheMode == ScriptPluginAgentSettings.PROMPT_CACHE_FORCE) return true
-        if (config.endpointMode != ScriptPluginAgentSettings.ENDPOINT_MODE_OPENAI) return false
-        val address = ScriptPluginAgentSettings.normalizedApiAddress(
-            config.apiBaseUrl,
-            config.endpointMode,
-            config.apiPath
-        )
-        return Uri.parse(address).host.equals("api.openai.com", ignoreCase = true)
     }
 
     private fun nativeFunctionName(name: String): String {
@@ -3601,7 +3561,7 @@ object ScriptPluginAgentClient {
         body: JSONObject,
         cancellation: ScriptPluginAgentCancellation? = null
     ): String {
-        val capabilityKey = promptCacheCapabilityKey(config)
+        val capabilityKey = AgentPromptCache.capabilityKey(config)
         val usePromptCache = capabilityKey !in promptCacheRejectedEndpoints
         return try {
             executeChatRequest(config, body, cancellation, usePromptCache)
