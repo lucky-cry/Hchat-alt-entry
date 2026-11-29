@@ -519,59 +519,52 @@ private class HchatExtraHooker(
     }
 
     fun installMessageDetails(): Boolean {
-        val itemBind = bindLocator.locateMessageViewBindMethod()
-        val adapterBinds = bindLocator.locateChattingAdapterBindMethods()
-        val adapterClass = bindLocator.locateChattingDataAdapterClass()
-        val binds = (listOfNotNull(itemBind) + adapterBinds).distinct()
-        var complete = itemBind != null && adapterClass != null &&
-            adapterBinds.any { it.parameterTypes.size == 2 } && adapterBinds.any { it.parameterTypes.size == 3 }
-        for (bind in binds) {
-            if (!hookedMethods.add(bind)) continue
-            val installed = runCatching {
-                HookRegistry.get().hook(bind, object : HookCallback {
-                    override fun before(param: HookParam) {
-                        // The payload method belongs to a shared base adapter. Only chat rows apply.
-                        if (bind in adapterBinds && adapterClass?.isInstance(param.thisObject) != true) return
-                        val state = runCatching {
-                            captureMessageDetailsBindState(param.args)
-                        }.getOrElse {
-                                logger("消息显示时间绑定前状态读取失败", it)
-                                MessageDetailsBindState(null)
-                            }
-                        val stack = messageDetailsBindStates.get()
-                            ?: ArrayDeque<MessageDetailsBindState>().also(messageDetailsBindStates::set)
-                        stack.addLast(state)
+        return MessageDetailsHookInstaller(
+            context,
+            logger,
+            bindLocator,
+            object : MessageDetailsHookListener {
+                override fun before(
+                    param: HookParam,
+                    bind: Method,
+                    isAdapterBind: Boolean,
+                    adapterClass: Class<*>?
+                ) {
+                    val state = runCatching {
+                        captureMessageDetailsBindState(param.args)
+                    }.getOrElse {
+                        logger("消息显示时间绑定前状态读取失败", it)
+                        MessageDetailsBindState(null)
                     }
+                    val stack = messageDetailsBindStates.get()
+                        ?: ArrayDeque<MessageDetailsBindState>().also(messageDetailsBindStates::set)
+                    stack.addLast(state)
+                }
 
-                    override fun after(param: HookParam) {
-                        if (bind in adapterBinds && adapterClass?.isInstance(param.thisObject) != true) return
-                        val stack = messageDetailsBindStates.get()
-                        val state = stack?.pollLast() ?: MessageDetailsBindState(null)
-                        val outer = stack?.lastOrNull { state.root != null && it.root === state.root }
-                        if (outer != null && state.message != null) outer.message = state.message
-                        if (stack?.isEmpty() == true) messageDetailsBindStates.remove()
-                        state.root?.let { root ->
-                            HchatExtraFeature.dispatchMessageBind(root, state.message)
-                        }
-                        if (outer != null || !messageDetailsConfig.enabled || param.hasThrowable) return
-                        runCatching {
-                            bindBottomMessageDetails(
-                                param.thisObject, param.args, 0,
-                                state.holder, state.message, state.root
-                            )
-                        }.onFailure { logger("消息显示时间绑定失败", it) }
+                override fun after(
+                    param: HookParam,
+                    bind: Method,
+                    isAdapterBind: Boolean,
+                    adapterClass: Class<*>?
+                ) {
+                    val stack = messageDetailsBindStates.get()
+                    val state = stack?.pollLast() ?: MessageDetailsBindState(null)
+                    val outer = stack?.lastOrNull { state.root != null && it.root === state.root }
+                    if (outer != null && state.message != null) outer.message = state.message
+                    if (stack?.isEmpty() == true) messageDetailsBindStates.remove()
+                    state.root?.let { root ->
+                        HchatExtraFeature.dispatchMessageBind(root, state.message)
                     }
-                })
-                true
-            }.getOrElse {
-                hookedMethods.remove(bind)
-                logger("消息显示时间Hook安装失败: $bind", it)
-                false
+                    if (outer != null || !messageDetailsConfig.enabled || param.hasThrowable) return
+                    runCatching {
+                        bindBottomMessageDetails(
+                            param.thisObject, param.args, 0,
+                            state.holder, state.message, state.root
+                        )
+                    }.onFailure { logger("消息显示时间绑定失败", it) }
+                }
             }
-            complete = installed && complete
-        }
-        h.Hchat.hooks.api.message.MessageRowBindBus.markHookReady(complete)
-        return complete
+        ).install()
     }
 
     private fun captureMessageDetailsBindState(args: Array<Any?>?): MessageDetailsBindState {
