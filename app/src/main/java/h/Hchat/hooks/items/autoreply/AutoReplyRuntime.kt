@@ -188,8 +188,8 @@ object AutoReplyRuntime {
             AiMessage("system", config.systemPrompt.ifBlank { AutoReplySettings.DEFAULT_AI_SYSTEM_PROMPT }),
             AiMessage("user", "请只回复 OK")
         )
-        val nonStreamOk = callAiOnce(config.copy(stream = false), history).orEmpty().isNotBlank()
-        val streamOk = callAiStream(config.copy(stream = true), history).orEmpty().isNotBlank()
+        val nonStreamOk = AutoReplyAiClient.callOnce(httpClient, config.copy(stream = false), history).orEmpty().isNotBlank()
+        val streamOk = AutoReplyAiClient.callStream(httpClient, config.copy(stream = true), history).orEmpty().isNotBlank()
         return when {
             nonStreamOk && streamOk -> "流式、非流式都可用"
             nonStreamOk -> "非流式可用，流式不可用"
@@ -506,9 +506,9 @@ object AutoReplyRuntime {
             history += AiMessage("user", question)
             trimHistory(history, config.contextLimit)
             val answer = if (config.stream) {
-                callAiStream(config, history) ?: callAiOnce(config, history)
+                AutoReplyAiClient.callStream(httpClient, config, history) ?: AutoReplyAiClient.callOnce(httpClient, config, history)
             } else {
-                callAiOnce(config, history) ?: callAiStream(config, history)
+                AutoReplyAiClient.callOnce(httpClient, config, history) ?: AutoReplyAiClient.callStream(httpClient, config, history)
             }.orEmpty().cleanAiText()
             if (answer.isNotBlank()) {
                 history += AiMessage("assistant", answer)
@@ -1815,76 +1815,6 @@ object AutoReplyRuntime {
         }
     }
 
-    private fun callAiOnce(config: AutoReplyAiConfig, history: List<AiMessage>): String? {
-        return runCatching {
-            val body = aiRequestBody(config, history, false)
-            val response = httpClient.newCall(
-                Request.Builder()
-                    .url(AutoReplyAiProtocol.finalUrl(config))
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader("Authorization", "Bearer ${config.apiKey}")
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-            ).execute()
-            response.use {
-                val text = it.body?.string().orEmpty()
-                if (!it.isSuccessful || text.isBlank()) return@runCatching null
-                JSONObject(text).optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    ?.takeIf { value -> value.isNotBlank() }
-            }
-        }.getOrNull()
-    }
-
-    private fun callAiStream(config: AutoReplyAiConfig, history: List<AiMessage>): String? {
-        return runCatching {
-            val body = aiRequestBody(config, history, true)
-            val response = httpClient.newCall(
-                Request.Builder()
-                    .url(AutoReplyAiProtocol.finalUrl(config))
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader("Authorization", "Bearer ${config.apiKey}")
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-            ).execute()
-            response.use {
-                if (!it.isSuccessful) return@runCatching null
-                val reader = it.body?.byteStream()?.bufferedReader(Charsets.UTF_8) ?: return@runCatching null
-                val out = StringBuilder()
-                reader.useLines { lines ->
-                    lines.forEach { line ->
-                        val data = line.trim().removePrefix("data:").trim()
-                        if (data.isBlank() || data == line.trim() || data == "[DONE]") return@forEach
-                        val obj = runCatching { JSONObject(data) }.getOrNull() ?: return@forEach
-                        val choice = obj.optJSONArray("choices")?.optJSONObject(0) ?: return@forEach
-                        val delta = choice.optJSONObject("delta")
-                        val piece = delta?.optString("content").orEmpty()
-                        if (piece.isNotBlank() && !piece.equals("null", ignoreCase = true)) out.append(piece)
-                    }
-                }
-                out.toString().takeIf { value -> value.isNotBlank() }
-            }
-        }.getOrNull()
-    }
-
-    private fun aiRequestBody(config: AutoReplyAiConfig, history: List<AiMessage>, stream: Boolean): JSONObject {
-        return JSONObject().apply {
-            put("model", config.model)
-            put("temperature", 0.7)
-            put("stream", stream)
-            put("messages", JSONArray().apply {
-                history.forEach { msg ->
-                    put(JSONObject().apply {
-                        put("role", msg.role)
-                        put("content", msg.content)
-                    })
-                }
-            })
-        }
-    }
-
     private fun trimHistory(history: MutableList<AiMessage>, contextLimit: Int) {
         val max = contextLimit.coerceAtLeast(0) * 2 + if (history.firstOrNull()?.role == "system") 1 else 0
         if (max <= 0) {
@@ -2242,7 +2172,6 @@ object AutoReplyRuntime {
         val patMe: Boolean = false
     )
 
-    private data class AiMessage(val role: String, val content: String)
 
     private data class XiaozhiReply(
         val text: String = "",
