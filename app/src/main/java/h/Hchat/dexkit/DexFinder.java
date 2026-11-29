@@ -49,13 +49,6 @@ public class DexFinder {
     /** 缓存按领域分组版本；改动某一组时只提升对应值，便于后续做分组失效。 */
     private static final String CACHE_GROUP_VERSIONS =
             "core=1|message=1|send=1|network=1|payment=1|misc=1";
-    /** 可选缓存分组：key、版本、字段前缀。版本变化只清理该组并补解析。 */
-    private static final String[][] OPTIONAL_CACHE_GROUPS = {
-            {"cache.favorite.version", "1", "favorite"},
-            {"cache.msgdesc.version", "1", "msgDesc"},
-            {"cache.wish.version", "1", "wish"},
-            {"cache.protobuf.version", "1", "protobuf"}
-    };
     private static final String SEND_TEXT_LOCATOR_VERSION_KEY = "send.text.locator.version";
     private static final String SEND_TEXT_LOCATOR_VERSION = "1";
     private static final String CACHE_SEND_TEXT_LOCATOR_RESOLVED = "locator.send.text.resolved";
@@ -522,31 +515,7 @@ public class DexFinder {
     }
 
     private void applyOptionalCacheVersionsIfNeeded() {
-        for (String[] group : OPTIONAL_CACHE_GROUPS) {
-            String versionKey = group[0];
-            String expectedVersion = group[1];
-            String prefix = group[2];
-            if (expectedVersion.equals(cachePrefs.getString(versionKey, ""))) continue;
-            for (Field field : DexFinder.class.getDeclaredFields()) {
-                if (!field.getName().startsWith(prefix)) continue;
-                Class<?> type = field.getType();
-                try {
-                    field.setAccessible(true);
-                    if (type == Method.class || type == Constructor.class || type == Class.class) {
-                        field.set(this, null);
-                    } else if (List.class.isAssignableFrom(type)) {
-                        field.set(this, new ArrayList<>());
-                    } else if (type == boolean.class) {
-                        field.setBoolean(this, false);
-                    }
-                } catch (Throwable e) {
-                    h.Hchat.utils.HLog.wRateLimited(
-                            "dex.clearGroup." + field.getName(),
-                            TAG + " 清理缓存分组字段失败: " + field.getName() + " " + e.getMessage(), e);
-                }
-            }
-            staleCacheGroups.add(prefix);
-        }
+        DexCacheGroups.applyInvalidation(this, cachePrefs, staleCacheGroups);
     }
 
     /** 缓存作废后清掉全部 locator 字段，避免非关键旧值让全量解析短路。 */
@@ -5587,9 +5556,7 @@ public class DexFinder {
             editor.putString(CACHE_MANIFEST,
                     snapshotReady ? cacheManifest() : "");
             editor.putBoolean(CACHE_COMPLETE, snapshotReady);
-            for (String[] group : OPTIONAL_CACHE_GROUPS) {
-                editor.putString(group[0], staleCacheGroups.contains(group[2]) ? "" : group[1]);
-            }
+            DexCacheGroups.writeVersions(editor, staleCacheGroups);
             if (!editor.commit()) {
                 h.Hchat.utils.HLog.e(TAG + " 保存解析缓存失败: commit=false");
             }
