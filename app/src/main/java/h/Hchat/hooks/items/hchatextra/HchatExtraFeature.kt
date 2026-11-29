@@ -237,7 +237,7 @@ private class HchatExtraHooker(
             refreshAttachedMessageDetailsLayouts()
         }
     }
-    private var chattingDataAdapterClass: Class<*>? = null
+    private val bindLocator = MessageBindLocator(context, methodPrefs, logger) { methodCacheKey() }
     @Volatile private var injectingGroupHistory = false
 
     init {
@@ -519,9 +519,9 @@ private class HchatExtraHooker(
     }
 
     fun installMessageDetails(): Boolean {
-        val itemBind = locateMessageViewBindMethod()
-        val adapterBinds = locateChattingAdapterBindMethods()
-        val adapterClass = locateChattingDataAdapterClass()
+        val itemBind = bindLocator.locateMessageViewBindMethod()
+        val adapterBinds = bindLocator.locateChattingAdapterBindMethods()
+        val adapterClass = bindLocator.locateChattingDataAdapterClass()
         val binds = (listOfNotNull(itemBind) + adapterBinds).distinct()
         var complete = itemBind != null && adapterClass != null &&
             adapterBinds.any { it.parameterTypes.size == 2 } && adapterBinds.any { it.parameterTypes.size == 3 }
@@ -644,121 +644,6 @@ private class HchatExtraHooker(
         if (method != null) DexMethodCache.save(methodPrefs, methodCacheKey, cacheName, method)
         else DexMethodCache.clear(methodPrefs, methodCacheKey, cacheName)
         return method
-    }
-
-    private fun locateMessageViewBindMethod(): Method? {
-        val methodCacheKey = methodCacheKey()
-        DexMethodCache.load(methodPrefs, methodCacheKey, context.hostClassLoader(), "chat_message_view_bind")
-            ?.takeIf { isMessageViewBindCandidate(it) }
-            ?.let { return it }
-        val matches = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingStrings(listOf("MicroMsg.MvvmChattingItem", "[onBindView]"))
-                    })
-                }
-            ).mapNotNull { it.toRuntimeMethodOrNull() }
-        }.getOrElse {
-            logger("消息显示时间定位失败", it)
-            emptyList()
-        }
-        val method = matches.firstOrNull { isMessageViewBindCandidate(it) }
-        if (method != null) DexMethodCache.save(methodPrefs, methodCacheKey, "chat_message_view_bind", method)
-        else DexMethodCache.clear(methodPrefs, methodCacheKey, "chat_message_view_bind")
-        return method
-    }
-
-    private fun locateChattingAdapterBindMethods(): List<Method> {
-        val adapterClass = locateChattingDataAdapterClass() ?: return emptyList()
-        val runtimeKey = methodCacheKey()
-        val cacheName = "chat_adapter_message_binds_v3"
-        fun isBind(method: Method): Boolean {
-            val types = method.parameterTypes
-            return !Modifier.isAbstract(method.modifiers) && !Modifier.isStatic(method.modifiers) &&
-                method.returnType == Void.TYPE && method.declaringClass.isAssignableFrom(adapterClass) &&
-                types.size in 2..3 && isLikelyViewHolderClass(types[0]) && types[1] == Integer.TYPE &&
-                (types.size == 2 || types[2] == List::class.java)
-        }
-        val cached = DexMethodCache.loadList(methodPrefs, runtimeKey, context.hostClassLoader(), cacheName)
-            .filter(::isBind)
-        if (cached.any { it.parameterTypes.size == 2 } && cached.any { it.parameterTypes.size == 3 }) {
-            return cached
-        }
-        val fullBinds = runCatching {
-            context.dexKitBridge().findMethod(FindMethod().apply {
-                matcher(MethodMatcher().apply {
-                    declaredClass(adapterClass.name)
-                    usingStrings(listOf("MicroMsg.ChattingDataAdapterV3", "_onBindViewHolder[", "msgInfo"))
-                })
-            }).mapNotNull { it.toRuntimeMethodOrNull() }
-                .filter { isBind(it) && it.parameterTypes.size == 2 }
-        }.getOrElse {
-            logger("聊天适配器完整绑定定位失败", it)
-            emptyList()
-        }
-        // Pair the verified full binder's exact holder type with (holder, int, List).
-        // This excludes bridge holders and unrelated shared-adapter callbacks.
-        val payloadBinds = methodsRecursive(adapterClass).filter { method ->
-            isBind(method) && method.parameterTypes.size == 3 &&
-                fullBinds.any { it.parameterTypes[0] == method.parameterTypes[0] }
-        }.distinctBy { it.name to it.parameterTypes.toList() }
-        val binds = (fullBinds + payloadBinds).distinct()
-        if (fullBinds.isNotEmpty() && payloadBinds.isNotEmpty()) {
-            DexMethodCache.saveList(methodPrefs, runtimeKey, cacheName, binds)
-        } else {
-            DexMethodCache.clear(methodPrefs, runtimeKey, cacheName)
-        }
-        return binds
-    }
-
-    private fun locateChattingDataAdapterClass(): Class<*>? {
-        chattingDataAdapterClass?.let { return it }
-        val methodCacheKey = methodCacheKey()
-        val prefs = DexMethodCache.prefs(context.hostContext(), "Hchat_extra_class_cache")
-        val key = HchatExtraCacheKey.forLookup(methodCacheKey, "chatting_data_adapter")
-        key?.let { prefs.getString(it, null) }?.let { name ->
-            KavaReflector.loadClass(name, context.hostClassLoader())?.let {
-                chattingDataAdapterClass = it
-                return it
-            }
-        }
-        val clazz = runCatching {
-            context.dexKitBridge().findClass(
-                FindClass().apply {
-                    matcher(ClassMatcher().apply {
-                        usingStrings(listOf("MicroMsg.ChattingDataAdapterV3", "[handleMsgChange] isLockNotify:"))
-                    })
-                }
-            ).firstOrNull()?.let { KavaReflector.loadClass(it.name, context.hostClassLoader()) }
-        }.getOrElse {
-            logger("Hchat聊天消息Adapter定位失败", it)
-            null
-        }
-        if (clazz != null) {
-            chattingDataAdapterClass = clazz
-            key?.let { prefs.edit().putString(it, clazz.name).apply() }
-        } else if (key != null) {
-            prefs.edit().remove(key).apply()
-        }
-        return clazz
-    }
-
-    private fun isMessageViewBindCandidate(method: Method): Boolean {
-        val types = method.parameterTypes
-        return types.size >= 3 && types.any { it == Integer.TYPE || it == java.lang.Integer::class.java } &&
-            types.any { isLikelyViewHolderClass(it) }
-    }
-
-    private fun isLikelyViewHolderClass(clazz: Class<*>?): Boolean {
-        if (clazz == null) return false
-        if (findRootField(clazz) != null) return true
-        var current: Class<*>? = clazz
-        while (current != null && current != Any::class.java) {
-            if (KavaReflector.declaredFields(current).any { it.type == View::class.java }) return true
-            current = current.superclass
-        }
-        return false
     }
 
     private fun locateMethodsInClass(cacheName: String, clazz: Class<*>, strings: List<String>): List<Method> {
@@ -1522,7 +1407,7 @@ private class HchatExtraHooker(
     }
 
     private fun chattingAdapterFromBindObject(source: Any): Any? {
-        val adapterClass = locateChattingDataAdapterClass()
+        val adapterClass = bindLocator.locateChattingDataAdapterClass()
         if (adapterClass?.isInstance(source) == true) return source
         itemListFieldCache[source.javaClass]?.let { field ->
             KavaReflector.readField(field, source)?.let { return it }
