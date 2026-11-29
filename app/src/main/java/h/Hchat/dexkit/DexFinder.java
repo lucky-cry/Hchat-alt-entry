@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.util.Pair;
-import h.Hchat.preferences.HchatStorage;
 import h.Hchat.utils.KavaReflector;
 
 import org.luckypray.dexkit.DexKitBridge;
@@ -37,7 +36,6 @@ import java.util.Map;
 public class DexFinder {
 
     private static final String TAG = "[Hchat:DexFinder]";
-    private static final String CACHE_PREFS = "Hchat_dex_cache";
     private static final String CACHE_COMPLETE = DexCacheSchema.COMPLETE;
     private static final String CACHE_KEY = DexCacheSchema.KEY;
     private static final String CACHE_SNAPSHOT_VERSION_KEY = DexCacheSchema.SNAPSHOT_VERSION_KEY;
@@ -284,7 +282,7 @@ public class DexFinder {
         this.classLoader = classLoader;
         this.hostContext = hostContext;
         this.cachePrefs = hostContext != null
-                ? HchatStorage.preferences(hostContext, CACHE_PREFS)
+                ? DexCachePreferences.open(hostContext)
                 : null;
         this.runtimeCacheKey = DexRuntimeKey.build(hostContext, classLoader);
     }
