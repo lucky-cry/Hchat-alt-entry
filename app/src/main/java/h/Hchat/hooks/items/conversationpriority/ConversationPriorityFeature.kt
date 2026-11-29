@@ -136,6 +136,7 @@ private class ConversationPriorityRuntime(
     }.onFailure { logger("会话优先级比较器 Hook 安装失败", it) }.getOrDefault(false)
 
     private fun applyPriorityOrder(param: HookParam) {
+        if (!ConversationPriorityStore.enabled(context.hostContext())) return
         val current = param.thisObject ?: return
         val other = param.args?.firstOrNull() ?: return
         ConversationPriorityStore.ensureLoaded(context.hostContext())
