@@ -29,7 +29,6 @@ object ScriptPluginAgentClient {
     private const val MAX_RESPONSE_PARSE_RETRIES = 2
     private const val MAX_WORKSPACE_COMPLETION_RETRIES = 2
     private const val MAX_TRANSIENT_REQUEST_RETRIES = 6
-    private val ORDER_INSENSITIVE_SCHEMA_ARRAY_KEYS = setOf("required", "enum", "type")
     private val promptCacheRejectedEndpoints = ConcurrentHashMap.newKeySet<String>()
 
     private class AgentResponseParseException(cause: Throwable) :
@@ -2044,7 +2043,7 @@ object ScriptPluginAgentClient {
                 val originalName = source.optString("name", "").trim()
                 if (originalName.isBlank()) continue
                 bindings += NativeToolBinding(
-                    protocolName = nativeFunctionName(originalName),
+                    protocolName = AgentJsonProtocol.nativeFunctionName(originalName),
                     kind = kind,
                     originalName = originalName
                 )
@@ -2086,7 +2085,7 @@ object ScriptPluginAgentClient {
         bindings.forEach { binding ->
             val tool = when (binding.kind) {
                 "search" -> if (binding.originalName == "fetch") {
-                    functionTool(
+                    AgentJsonProtocol.functionTool(
                         binding.protocolName,
                         "读取给定公开 HTTP(S) 网页或 GitHub 地址的正文，返回最终地址和可核验内容。",
                         JSONObject().put("type", "object").put(
@@ -2099,7 +2098,7 @@ object ScriptPluginAgentClient {
                         ).put("required", JSONArray().put("url"))
                     )
                 } else {
-                    functionTool(
+                    AgentJsonProtocol.functionTool(
                         binding.protocolName,
                         "搜索公开资料或读取 GitHub 仓库，返回带来源的候选结果。已知具体网页 URL 时改用 hchat_web_fetch。",
                         JSONObject().put("type", "object").put(
@@ -2112,7 +2111,7 @@ object ScriptPluginAgentClient {
                         ).put("required", JSONArray().put("query"))
                     )
                 }
-                "file" -> functionTool(
+                "file" -> AgentJsonProtocol.functionTool(
                     "hchat_read_file",
                     "读取用户明确提供的本地文件或目录内容。",
                     JSONObject().put("type", "object").put(
@@ -2128,62 +2127,16 @@ object ScriptPluginAgentClient {
                     val parameters = source.optJSONObject("inputSchema")
                         ?: source.optJSONObject("parameters")
                         ?: JSONObject().put("type", "object")
-                    functionTool(
+                    AgentJsonProtocol.functionTool(
                         binding.protocolName,
                         source.optString("description", "可调用工具"),
-                        canonicalJsonObject(parameters)
+                        AgentJsonProtocol.canonicalObject(parameters)
                     )
                 }
             }
             if (tool != null) result.put(tool)
         }
         return result
-    }
-
-    private fun canonicalJsonObject(source: JSONObject): JSONObject {
-        return JSONObject().apply {
-            source.keys().asSequence().toList().sorted().forEach { key ->
-                put(key, canonicalJsonValue(source.opt(key), key))
-            }
-        }
-    }
-
-    private fun canonicalJsonValue(value: Any?, parentKey: String = ""): Any? {
-        return when (value) {
-            is JSONObject -> canonicalJsonObject(value)
-            is JSONArray -> JSONArray().apply {
-                val values = (0 until value.length()).map { index ->
-                    canonicalJsonValue(value.opt(index))
-                }
-                val normalized = if (
-                    parentKey in ORDER_INSENSITIVE_SCHEMA_ARRAY_KEYS &&
-                    values.all { it !is JSONObject && it !is JSONArray }
-                ) {
-                    values.sortedBy { it.toString() }
-                } else {
-                    values
-                }
-                normalized.forEach { item -> put(item) }
-            }
-            else -> value
-        }
-    }
-
-    private fun functionTool(name: String, description: String, parameters: JSONObject): JSONObject {
-        return JSONObject().apply {
-            put("type", "function")
-            put("function", JSONObject().apply {
-                put("name", name)
-                put("description", description)
-                put("parameters", parameters)
-            })
-        }
-    }
-
-    private fun nativeFunctionName(name: String): String {
-        val clean = name.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        if (clean.length <= 64) return clean
-        return clean.take(54) + "_" + Integer.toHexString(name.hashCode()).takeLast(9)
     }
 
     private fun resolveNativeToolBinding(
@@ -2199,25 +2152,17 @@ object ScriptPluginAgentClient {
             .removePrefix("functions.")
             .removePrefix("function.")
             .removePrefix("tools.")
-        val canonical = canonicalToolName(withoutPrefix)
+        val canonical = AgentJsonProtocol.canonicalToolName(withoutPrefix)
         val fullMatches = bindings.filter { binding ->
-            canonicalToolName(binding.protocolName) == canonical ||
-                canonicalToolName(binding.originalName) == canonical
+            AgentJsonProtocol.canonicalToolName(binding.protocolName) == canonical ||
+                AgentJsonProtocol.canonicalToolName(binding.originalName) == canonical
         }
         if (fullMatches.size == 1) return fullMatches.single()
 
         val shortMatches = bindings.filter { binding ->
-            canonicalToolName(binding.originalName.substringAfterLast('.')) == canonical
+            AgentJsonProtocol.canonicalToolName(binding.originalName.substringAfterLast('.')) == canonical
         }
         return shortMatches.singleOrNull()
-    }
-
-    private fun canonicalToolName(value: String): String {
-        return value
-            .replace(Regex("([a-z0-9])([A-Z])"), "\$1_\$2")
-            .replace(Regex("[^A-Za-z0-9]+"), "_")
-            .trim('_')
-            .lowercase()
     }
 
     private fun protocolTranscriptForRequest(
