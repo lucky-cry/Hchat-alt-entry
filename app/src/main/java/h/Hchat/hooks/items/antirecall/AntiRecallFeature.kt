@@ -21,9 +21,6 @@ import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
-import h.Hchat.hooks.items.hchatextra.MessageBindHookInstaller
-import h.Hchat.hooks.items.hchatextra.MessageBindLocator
-import h.Hchat.hooks.items.hchatextra.MessageDetailsHookListener
 import h.Hchat.hooks.api.message.MessageRowBindBus
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
@@ -73,7 +70,6 @@ class AntiRecallFeature : BaseFeature() {
                 ?: emptySet()
         )
         messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
-        installIndependentMessageBindHook(context)
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
             if (event.isEnter() || event.isExit()) {
                 chatPageGeneration++
@@ -255,64 +251,6 @@ class AntiRecallFeature : BaseFeature() {
         if (recalledKeys.size <= MAX_CACHED_MESSAGES) return
         recalledKeys.take((recalledKeys.size - MAX_CACHED_MESSAGES).coerceAtLeast(0))
             .forEach { recalledKeys.remove(it) }
-    }
-
-    /**
-     * 防撤回自己确保消息行绑定 Hook 已安装，避免关闭 HchatExtra 后撤回标记不刷新。
-     * 安装器是共享单例，HchatExtra 和防撤回同时存在时不会重复挂 Hook。
-     */
-    private fun installIndependentMessageBindHook(context: FeatureContext) {
-        val locator = MessageBindLocator(
-            context,
-            DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache"),
-            { message, error ->
-                h.Hchat.utils.HLog.wRateLimited("antiRecall.bind", "$TAG $message", error)
-            }
-        ) {
-            DexMethodCache.runtimeKey(context.hostContext(), context.hostClassLoader())
-        }
-        MessageBindHookInstaller.ensureInstalled(
-            context,
-            { message, error ->
-                h.Hchat.utils.HLog.wRateLimited("antiRecall.bind", "$TAG $message", error)
-            },
-            locator,
-            object : MessageDetailsHookListener {
-                override fun before(
-                    param: HookParam,
-                    bind: Method,
-                    isAdapterBind: Boolean,
-                    adapterClass: Class<*>?
-                ) = Unit
-
-                override fun after(
-                    param: HookParam,
-                    bind: Method,
-                    isAdapterBind: Boolean,
-                    adapterClass: Class<*>?
-                ) {
-                    val args = param.args ?: return
-                    val root = resolveBindRoot(args) ?: return
-                    onMessageBound(root, resolveBindMessage(args))
-                }
-            }
-        )
-    }
-
-    private fun resolveBindRoot(args: Array<Any?>): View? {
-        val holder = args.getOrNull(0) ?: return null
-        if (holder is View) return holder
-        val field = KavaReflector.findFieldRecursive(holder.javaClass, "itemView")
-            ?: KavaReflector.declaredFields(holder.javaClass).firstOrNull { it.type == View::class.java }
-            ?: return null
-        return KavaReflector.readField(field, holder) as? View
-    }
-
-    private fun resolveBindMessage(args: Array<Any?>): Any? {
-        val position = args.getOrNull(1) as? Int
-        val payload = args.getOrNull(2) ?: return null
-        if (position != null && payload is List<*>) return payload.getOrNull(position)
-        return payload
     }
 
     private fun onMessageBound(root: View, message: Any?) {
