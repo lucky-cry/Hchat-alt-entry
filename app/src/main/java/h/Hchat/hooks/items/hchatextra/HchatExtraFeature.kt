@@ -519,7 +519,7 @@ private class HchatExtraHooker(
     }
 
     fun installMessageDetails(): Boolean {
-        return MessageDetailsHookInstaller(
+        return MessageBindHookInstaller.ensureInstalled(
             context,
             logger,
             bindLocator,
@@ -552,9 +552,6 @@ private class HchatExtraHooker(
                     val outer = stack?.lastOrNull { state.root != null && it.root === state.root }
                     if (outer != null && state.message != null) outer.message = state.message
                     if (stack?.isEmpty() == true) messageDetailsBindStates.remove()
-                    state.root?.let { root ->
-                        HchatExtraFeature.dispatchMessageBind(root, state.message)
-                    }
                     if (outer != null || !messageDetailsConfig.enabled || param.hasThrowable) return
                     runCatching {
                         bindBottomMessageDetails(
@@ -564,7 +561,7 @@ private class HchatExtraHooker(
                     }.onFailure { logger("消息显示时间绑定失败", it) }
                 }
             }
-        ).install()
+        )
     }
 
     private fun captureMessageDetailsBindState(args: Array<Any?>?): MessageDetailsBindState {
