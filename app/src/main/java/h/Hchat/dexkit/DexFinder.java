@@ -40,15 +40,12 @@ public class DexFinder {
 
     private static final String TAG = "[Hchat:DexFinder]";
     private static final String CACHE_PREFS = "Hchat_dex_cache";
-    private static final String CACHE_COMPLETE = "cache.complete";
-    private static final String CACHE_KEY = "cache.key";
-    private static final String CACHE_SNAPSHOT_VERSION_KEY = "cache.snapshot.version";
-    private static final String CACHE_SNAPSHOT_VERSION = "7";
-    private static final String CACHE_MANIFEST = "cache.manifest";
-    private static final String CACHE_CRITICAL_SCHEMA = "1";
-    /** 缓存按领域分组版本；改动某一组时只提升对应值，便于后续做分组失效。 */
-    private static final String CACHE_GROUP_VERSIONS =
-            "core=1|message=1|send=1|network=1|payment=1|misc=1";
+    private static final String CACHE_COMPLETE = DexCacheSchema.COMPLETE;
+    private static final String CACHE_KEY = DexCacheSchema.KEY;
+    private static final String CACHE_SNAPSHOT_VERSION_KEY = DexCacheSchema.SNAPSHOT_VERSION_KEY;
+    private static final String CACHE_SNAPSHOT_VERSION = DexCacheSchema.SNAPSHOT_VERSION;
+    private static final String CACHE_MANIFEST = DexCacheSchema.MANIFEST;
+    private static final String CACHE_CRITICAL_SCHEMA = DexCacheSchema.CRITICAL_SCHEMA;
     private static final String SEND_TEXT_LOCATOR_VERSION_KEY = "send.text.locator.version";
     private static final String SEND_TEXT_LOCATOR_VERSION = "1";
     private static final String CACHE_SEND_TEXT_LOCATOR_RESOLVED = "locator.send.text.resolved";
@@ -470,8 +467,7 @@ public class DexFinder {
     }
 
     private String cacheManifest() {
-        return CACHE_SNAPSHOT_VERSION + "|" + CACHE_CRITICAL_SCHEMA + "|"
-                + CACHE_GROUP_VERSIONS + "|" + runtimeCacheKey;
+        return DexCacheSchema.manifest(runtimeCacheKey);
     }
 
     /** 缓存关键项统一校验清单：任一失败即整份缓存作废并全量重解析。 */
