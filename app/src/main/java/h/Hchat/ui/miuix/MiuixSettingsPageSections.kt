@@ -500,6 +500,7 @@ import h.Hchat.preferences.TermsGate
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.UIRegistry
 import h.Hchat.utils.HLog
+import h.Hchat.utils.HchatConfigCleaner
 import h.Hchat.utils.HchatLogExporter
 import h.Hchat.utils.KavaReflector
 import h.Hchat.utils.KeywordReplacementRule
@@ -12865,6 +12866,37 @@ internal fun CrashReportMiuixPage(
                     ) {
                         HLog.clearLogs()
                         Toast.makeText(context, "已清空", Toast.LENGTH_SHORT).show()
+                    }
+                    ActionRow(
+                        title = "清理模块配置",
+                        summary = "删除 /data/user/0/com.tencent.mm/Hchat 下的配置、缓存、日志和崩溃记录，完成后需重启微信"
+                    ) {
+                        android.app.AlertDialog.Builder(context)
+                            .setTitle("清理模块配置")
+                            .setMessage(
+                                "将删除 Hchat 目录下的全部配置、缓存、日志和崩溃记录。" +
+                                    "此操作不可撤销，清理后请立即重启微信。"
+                            )
+                            .setPositiveButton("清理") { _, _ ->
+                                HchatConfigCleaner.clearAll(context)
+                                    .onSuccess { bytes ->
+                                        val mb = bytes / 1024.0 / 1024.0
+                                        Toast.makeText(
+                                            context,
+                                            "已清理模块配置（约 %.2f MB），请重启微信".format(mb),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                    .onFailure {
+                                        Toast.makeText(
+                                            context,
+                                            "清理失败：${it.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
                     }
                 }
             }

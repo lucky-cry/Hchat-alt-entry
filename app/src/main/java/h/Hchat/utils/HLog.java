@@ -320,6 +320,17 @@ public final class HLog {
         FILE_QUEUE.offer(text);
     }
 
+    /** 清理模块目录前停止文件日志，释放句柄。 */
+    public static synchronized void stopFileLogging() {
+        stopFileWriterLocked();
+        closeLogWriter();
+        FILE_QUEUE.clear();
+        PENDING_FILE.clear();
+        currentLogFile = null;
+        previousLogFile = null;
+        logDirectory = null;
+    }
+
     /** 只导出 Hchat 自身日志，不包含微信/LSPosed 其他模块日志。 */
     public static String snapshotLogs() {
         synchronized (BUFFER) {

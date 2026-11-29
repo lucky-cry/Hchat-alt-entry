@@ -53,6 +53,16 @@ object HchatStorage {
     }
 
     @JvmStatic
+    fun closeAll() {
+        synchronized(cache) {
+            cache.values.forEach { prefs ->
+                if (prefs is FastKV) runCatching { prefs.close() }
+            }
+            cache.clear()
+        }
+    }
+
+    @JvmStatic
     fun storageDir(context: Context): File {
         val base = try {
             context.dataDir
