@@ -49,9 +49,13 @@ public class DexFinder {
     /** 缓存按领域分组版本；改动某一组时只提升对应值，便于后续做分组失效。 */
     private static final String CACHE_GROUP_VERSIONS =
             "core=1|message=1|send=1|network=1|payment=1|misc=1";
-    /** 收藏夹独立缓存版本：升级时只失效收藏相关字段，保留其余缓存。 */
-    private static final String CACHE_FAVORITE_VERSION_KEY = "cache.favorite.version";
-    private static final String CACHE_FAVORITE_VERSION = "1";
+    /** 可选缓存分组：key、版本、字段前缀。版本变化只清理该组并补解析。 */
+    private static final String[][] OPTIONAL_CACHE_GROUPS = {
+            {"cache.favorite.version", "1", "favorite"},
+            {"cache.msgdesc.version", "1", "msgDesc"},
+            {"cache.wish.version", "1", "wish"},
+            {"cache.protobuf.version", "1", "protobuf"}
+    };
     private static final String SEND_TEXT_LOCATOR_VERSION_KEY = "send.text.locator.version";
     private static final String SEND_TEXT_LOCATOR_VERSION = "1";
     private static final String CACHE_SEND_TEXT_LOCATOR_RESOLVED = "locator.send.text.resolved";
@@ -280,7 +284,7 @@ public class DexFinder {
     private boolean msgDescLocatorResolved;
     private boolean protobufLocatorResolved;
     private boolean sendTextMsgLocatorResolved;
-    private boolean favoriteCacheStale;
+    private final java.util.Set<String> staleCacheGroups = new java.util.HashSet<>();
     private final android.content.Context hostContext;
 
     public DexFinder(DexKitBridge dexKit, ClassLoader classLoader) {
@@ -307,12 +311,26 @@ public class DexFinder {
         networkQueueLocatorResolved = false;
         if (loadCacheAtomically()) {
             boolean repaired = false;
-            if (favoriteCacheStale) {
+            if (staleCacheGroups.remove("favorite")) {
                 h.Hchat.utils.HLog.i(TAG + " 收藏缓存版本变化，仅补解析收藏 API");
                 resolveFavoriteItemApi();
                 resolveFavoriteListApi();
                 resolveFavoriteSendApi();
-                favoriteCacheStale = false;
+                repaired = true;
+            }
+            if (staleCacheGroups.remove("msgDesc")) {
+                h.Hchat.utils.HLog.i(TAG + " 消息描述缓存版本变化，仅补解析消息描述 API");
+                resolveMsgDescTextApi();
+                repaired = true;
+            }
+            if (staleCacheGroups.remove("wish")) {
+                h.Hchat.utils.HLog.i(TAG + " 祝福语缓存版本变化，仅补解析祝福语 API");
+                resolveWishWxHb();
+                repaired = true;
+            }
+            if (staleCacheGroups.remove("protobuf")) {
+                h.Hchat.utils.HLog.i(TAG + " Protobuf 缓存版本变化，仅补解析 Protobuf API");
+                resolveProtobufPacketApi();
                 repaired = true;
             }
             if (sqliteDbWrapperClass == null) {
@@ -503,23 +521,32 @@ public class DexFinder {
         return issues;
     }
 
-    private void applyFavoriteCacheVersionIfNeeded() {
-        if (CACHE_FAVORITE_VERSION.equals(
-                cachePrefs.getString(CACHE_FAVORITE_VERSION_KEY, ""))) return;
-        for (Field field : DexFinder.class.getDeclaredFields()) {
-            if (!field.getName().startsWith("favorite")) continue;
-            Class<?> type = field.getType();
-            if (type != Method.class && type != Class.class) continue;
-            try {
-                field.setAccessible(true);
-                field.set(this, null);
-            } catch (Throwable e) {
-                h.Hchat.utils.HLog.wRateLimited(
-                        "dex.clearFavorite." + field.getName(),
-                        TAG + " 清理收藏缓存字段失败: " + field.getName() + " " + e.getMessage(), e);
+    private void applyOptionalCacheVersionsIfNeeded() {
+        for (String[] group : OPTIONAL_CACHE_GROUPS) {
+            String versionKey = group[0];
+            String expectedVersion = group[1];
+            String prefix = group[2];
+            if (expectedVersion.equals(cachePrefs.getString(versionKey, ""))) continue;
+            for (Field field : DexFinder.class.getDeclaredFields()) {
+                if (!field.getName().startsWith(prefix)) continue;
+                Class<?> type = field.getType();
+                try {
+                    field.setAccessible(true);
+                    if (type == Method.class || type == Constructor.class || type == Class.class) {
+                        field.set(this, null);
+                    } else if (List.class.isAssignableFrom(type)) {
+                        field.set(this, new ArrayList<>());
+                    } else if (type == boolean.class) {
+                        field.setBoolean(this, false);
+                    }
+                } catch (Throwable e) {
+                    h.Hchat.utils.HLog.wRateLimited(
+                            "dex.clearGroup." + field.getName(),
+                            TAG + " 清理缓存分组字段失败: " + field.getName() + " " + e.getMessage(), e);
+                }
             }
+            staleCacheGroups.add(prefix);
         }
-        favoriteCacheStale = true;
     }
 
     /** 缓存作废后清掉全部 locator 字段，避免非关键旧值让全量解析短路。 */
@@ -3999,7 +4026,7 @@ public class DexFinder {
     // ============ DexKit 结果缓存 ============
     private synchronized boolean ensureSnapshotLoaded() {
         if (resolvedAll) return true;
-        if (favoriteCacheStale) return false;
+        if (!staleCacheGroups.isEmpty()) return false;
         if (cacheLoadAttempted) return false;
         if (!loadCacheAtomically()) return false;
         // 不能在这里直接把快照标记为完成：旧快照可能缺少关键/可选 locator，
@@ -4336,7 +4363,7 @@ public class DexFinder {
             chatPageFragmentEnterMethod = loadMethod("chatPageFragmentEnterMethod");
             chatPageFragmentExitMethod = loadMethod("chatPageFragmentExitMethod");
             chatFooterSendClickMethod = loadMethod("chatFooterSendClickMethod");
-            applyFavoriteCacheVersionIfNeeded();
+            applyOptionalCacheVersionsIfNeeded();
             return !cacheDescriptorInvalid;
         } catch (Throwable e) {
             logDetail("读取缓存失败，重新解析: " + e.getMessage());
@@ -5560,8 +5587,9 @@ public class DexFinder {
             editor.putString(CACHE_MANIFEST,
                     snapshotReady ? cacheManifest() : "");
             editor.putBoolean(CACHE_COMPLETE, snapshotReady);
-            editor.putString(CACHE_FAVORITE_VERSION_KEY,
-                    favoriteCacheStale ? "" : CACHE_FAVORITE_VERSION);
+            for (String[] group : OPTIONAL_CACHE_GROUPS) {
+                editor.putString(group[0], staleCacheGroups.contains(group[2]) ? "" : group[1]);
+            }
             if (!editor.commit()) {
                 h.Hchat.utils.HLog.e(TAG + " 保存解析缓存失败: commit=false");
             }
