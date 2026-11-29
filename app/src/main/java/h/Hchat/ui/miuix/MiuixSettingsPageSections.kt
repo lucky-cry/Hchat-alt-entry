@@ -12708,61 +12708,6 @@ internal fun RedPacketBindingPage(
 }
 
 @Composable
-internal fun AntiRecallMiuixPage(
-    context: Context,
-    provider: FeatureSettingsProvider,
-    onBack: () -> Unit
-) {
-    val sp = remember { HchatStorage.preferences(context, AntiRecallSettings.PREFS_NAME) }
-    val listState = rememberLazyListState()
-    val scrollBehavior = MiuixScrollBehavior()
-
-    PageScaffold(
-        title = provider.title(),
-        largeTitle = provider.title(),
-        scrollBehavior = scrollBehavior
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-            state = listState,
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 20.dp
-            )
-        ) {
-            item { SmallTitle(text = "防撤回") }
-            item {
-                SettingsCard {
-                    SwitchRow(
-                        sp,
-                        AntiRecallSettings.KEY_ENABLE,
-                        "防撤回",
-                        "保留被撤回的消息，并在原消息旁显示已撤回标记",
-                        AntiRecallSettings.DEFAULT_ENABLE
-                    )
-                    InsetDivider()
-                    SwitchRow(
-                        sp,
-                        AntiRecallSettings.KEY_KEEP_SELF_RECALL,
-                        "保留自己撤回",
-                        "开启后自己撤回的消息也会保留",
-                        AntiRecallSettings.DEFAULT_KEEP_SELF_RECALL
-                    )
-                    InsetDivider()
-                    SwitchRow(
-                        sp,
-                        AntiRecallSettings.KEY_SHOW_NOTICE,
-                        "显示已撤回标记",
-                        "在原消息气泡旁显示“已撤回”标记",
-                        AntiRecallSettings.DEFAULT_SHOW_NOTICE
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ScriptPluginMiuixPage(
     context: Context,
     provider: FeatureSettingsProvider,
