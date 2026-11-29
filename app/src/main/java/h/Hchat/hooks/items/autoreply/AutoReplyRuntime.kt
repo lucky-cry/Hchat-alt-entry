@@ -155,7 +155,7 @@ object AutoReplyRuntime {
     }
 
     fun fetchAiModels(apiBaseUrl: String, apiKey: String): List<String> {
-        val urls = candidateModelUrls(apiBaseUrl)
+        val urls = AutoReplyAiProtocol.candidateModelUrls(apiBaseUrl)
         for (url in urls) {
             val models = runCatching {
                 val request = Request.Builder()
@@ -169,7 +169,7 @@ object AutoReplyRuntime {
                 httpClient.newCall(request).execute().use { response ->
                     val text = response.body?.string().orEmpty()
                     if (!response.isSuccessful || text.isBlank()) return@use emptyList<String>()
-                    parseModelList(text)
+                    AutoReplyAiProtocol.parseModelList(text)
                 }
             }.getOrElse {
                 HLog.e("$TAG 拉取模型列表失败: ${it.message}", it)
@@ -1820,7 +1820,7 @@ object AutoReplyRuntime {
             val body = aiRequestBody(config, history, false)
             val response = httpClient.newCall(
                 Request.Builder()
-                    .url(finalAiUrl(config))
+                    .url(AutoReplyAiProtocol.finalUrl(config))
                     .addHeader("Content-Type", "application/json")
                     .addHeader("Authorization", "Bearer ${config.apiKey}")
                     .post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -1843,7 +1843,7 @@ object AutoReplyRuntime {
             val body = aiRequestBody(config, history, true)
             val response = httpClient.newCall(
                 Request.Builder()
-                    .url(finalAiUrl(config))
+                    .url(AutoReplyAiProtocol.finalUrl(config))
                     .addHeader("Content-Type", "application/json")
                     .addHeader("Authorization", "Bearer ${config.apiKey}")
                     .post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -1883,49 +1883,6 @@ object AutoReplyRuntime {
                 }
             })
         }
-    }
-
-    private fun finalAiUrl(config: AutoReplyAiConfig): String {
-        val base = config.apiBaseUrl.trim().trimEnd('/')
-        val path = config.apiPath.trim().ifBlank { AutoReplySettings.DEFAULT_AI_API_PATH }
-        return base + if (path.startsWith("/")) path else "/$path"
-    }
-
-    private fun candidateModelUrls(apiBaseUrl: String): List<String> {
-        val base = apiBaseUrl.trim().trimEnd('/')
-        if (base.isBlank()) return emptyList()
-        val primary = if (base.endsWith("/chat/completions")) {
-            base.removeSuffix("/chat/completions") + "/models"
-        } else if (base.endsWith("/models")) {
-            base
-        } else {
-            "$base/models"
-        }
-        val alt = primary.removeSuffix("/models").removeSuffix("/v1") + "/v1/models"
-        return listOf(primary, alt).distinct()
-    }
-
-    private fun parseModelList(text: String): List<String> {
-        return runCatching {
-            val obj = JSONObject(text)
-            val result = linkedSetOf<String>()
-            fun addArray(array: JSONArray?) {
-                if (array == null) return
-                for (i in 0 until array.length()) {
-                    val item = array.opt(i)
-                    val id = when (item) {
-                        is JSONObject -> item.optString("id").ifBlank { item.optString("name") }
-                        is String -> item
-                        else -> ""
-                    }.trim()
-                    if (id.isNotEmpty()) result += id
-                }
-            }
-            addArray(obj.optJSONArray("data"))
-            addArray(obj.optJSONArray("models"))
-            addArray(obj.optJSONArray("result"))
-            result.sorted()
-        }.getOrDefault(emptyList())
     }
 
     private fun trimHistory(history: MutableList<AiMessage>, contextLimit: Int) {
