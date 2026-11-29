@@ -2920,6 +2920,28 @@ internal fun MainSettingsPage(
     val entertainmentGroups = remember(entertainmentProviders) {
         entertainmentFeatureGroups(entertainmentProviders)
     }
+    val ungroupedProviders = remember(
+        practicalProviders, enhanceProviders, entertainmentProviders, practicalGroups, entertainmentGroups
+    ) {
+        ungroupedSettingProviderIds(
+            practicalProviders + enhanceProviders + entertainmentProviders,
+            practicalGroups + entertainmentGroups,
+            hiddenIds = setOf(
+                ConversationGroupFeature.ID,
+                ConversationTabsFeature.ID,
+                ScriptPluginFeature.ID
+            )
+        )
+    }
+    LaunchedEffect(ungroupedProviders) {
+        ungroupedProviders.forEach { id ->
+            h.Hchat.utils.HLog.wRateLimited(
+                "settings.ungrouped.$id",
+                "[Hchat:Settings] 设置 Provider 未加入任何分组: $id",
+                null
+            )
+        }
+    }
     val scrollBehavior = MiuixScrollBehavior()
     val scope = rememberCoroutineScope()
     var gateUpdate by remember { mutableStateOf<ModuleUpdateInfo?>(null) }

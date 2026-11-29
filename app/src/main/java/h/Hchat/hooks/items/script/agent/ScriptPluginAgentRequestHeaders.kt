@@ -7,6 +7,9 @@ internal object ScriptPluginAgentRequestHeaders {
         "keep-alive", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"
     )
     private val authNames = setOf("authorization", "x-api-key", "x-goog-api-key")
+    private val sensitiveNames = authNames + setOf("cookie", "x-auth-token", "proxy-authorization")
+
+    fun isSensitiveName(name: String): Boolean = name.lowercase() in sensitiveNames
 
     fun parse(text: String): Map<String, String> {
         val result = linkedMapOf<String, String>()
