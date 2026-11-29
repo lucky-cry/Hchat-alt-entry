@@ -274,6 +274,7 @@ public class DexFinder {
     private boolean msgDescLocatorResolved;
     private boolean protobufLocatorResolved;
     private boolean sendTextMsgLocatorResolved;
+    private final android.content.Context hostContext;
 
     public DexFinder(DexKitBridge dexKit, ClassLoader classLoader) {
         this(dexKit, classLoader, null);
@@ -282,6 +283,7 @@ public class DexFinder {
     public DexFinder(DexKitBridge dexKit, ClassLoader classLoader, Context hostContext) {
         this.dexKit = dexKit;
         this.classLoader = classLoader;
+        this.hostContext = hostContext;
         this.cachePrefs = hostContext != null
                 ? HchatStorage.preferences(hostContext, CACHE_PREFS)
                 : null;
@@ -296,7 +298,7 @@ public class DexFinder {
         receiveUnionLocatorResolved = false;
         openUnionLocatorResolved = false;
         networkQueueLocatorResolved = false;
-        if (loadCache()) {
+        if (loadCacheAtomically()) {
             boolean repaired = false;
             if (sqliteDbWrapperClass == null) {
                 // 旧快照可能把「解析失败」也缓存了，这里补一次，避免消息变更监听永久失效。
@@ -3963,7 +3965,7 @@ public class DexFinder {
     private synchronized boolean ensureSnapshotLoaded() {
         if (resolvedAll) return true;
         if (cacheLoadAttempted) return false;
-        if (!loadCache()) return false;
+        if (!loadCacheAtomically()) return false;
         // 不能在这里直接把快照标记为完成：旧快照可能缺少关键/可选 locator，
         // 必须先走与 resolveAll 同级的完整性检查；否则后续 resolveAll 会永久跳过修复。
         List<String> repairIssues = cacheRepairIssues();
@@ -4007,6 +4009,51 @@ public class DexFinder {
         if (!isSendTextLocatorCacheCurrent()) issues.add("sendText");
         if (groupMemberDisplayNameMethod == null) issues.add("groupMemberDisplayName");
         return issues;
+    }
+
+    /**
+     * 把缓存先加载到独立实例，校验/赋值完成后再整体复制到当前实例。
+     * 避免读取中途失败时把当前 locator 留在半初始化状态。
+     */
+    private boolean loadCacheAtomically() {
+        cacheLoadAttempted = true;
+        DexFinder staging = new DexFinder(dexKit, classLoader, hostContext);
+        if (!staging.loadCache()) return false;
+        List<Field> cacheFields = new ArrayList<>();
+        java.util.Map<Field, Object> backup = new java.util.LinkedHashMap<>();
+        try {
+            for (Field field : DexFinder.class.getDeclaredFields()) {
+                int modifiers = field.getModifiers();
+                if (java.lang.reflect.Modifier.isStatic(modifiers)
+                        || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
+                String name = field.getName();
+                if ("resolvedAll".equals(name) || "cacheLoadAttempted".equals(name)) continue;
+                Class<?> type = field.getType();
+                boolean cacheField = type == Method.class
+                        || type == Constructor.class
+                        || type == Class.class
+                        || List.class.isAssignableFrom(type)
+                        || type == boolean.class;
+                if (!cacheField) continue;
+                field.setAccessible(true);
+                backup.put(field, field.get(this));
+                cacheFields.add(field);
+            }
+            for (Field field : cacheFields) {
+                field.set(this, field.get(staging));
+            }
+            return true;
+        } catch (Throwable e) {
+            for (java.util.Map.Entry<Field, Object> entry : backup.entrySet()) {
+                try {
+                    entry.getKey().set(this, entry.getValue());
+                } catch (Throwable ignored) {
+                }
+            }
+            h.Hchat.utils.HLog.wRateLimited(
+                    "dex.commitCache", TAG + " 提交缓存快照失败: " + e.getMessage(), e);
+            return false;
+        }
     }
 
     private boolean loadCache() {
