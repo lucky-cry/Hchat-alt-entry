@@ -46,6 +46,9 @@ public class DexFinder {
     private static final String CACHE_SNAPSHOT_VERSION = "7";
     private static final String CACHE_MANIFEST = "cache.manifest";
     private static final String CACHE_CRITICAL_SCHEMA = "1";
+    /** 缓存按领域分组版本；改动某一组时只提升对应值，便于后续做分组失效。 */
+    private static final String CACHE_GROUP_VERSIONS =
+            "core=1|message=1|send=1|network=1|payment=1|misc=1";
     private static final String SEND_TEXT_LOCATOR_VERSION_KEY = "send.text.locator.version";
     private static final String SEND_TEXT_LOCATOR_VERSION = "1";
     private static final String CACHE_SEND_TEXT_LOCATOR_RESOLVED = "locator.send.text.resolved";
@@ -444,7 +447,8 @@ public class DexFinder {
     }
 
     private String cacheManifest() {
-        return CACHE_SNAPSHOT_VERSION + "|" + CACHE_CRITICAL_SCHEMA + "|" + runtimeCacheKey;
+        return CACHE_SNAPSHOT_VERSION + "|" + CACHE_CRITICAL_SCHEMA + "|"
+                + CACHE_GROUP_VERSIONS + "|" + runtimeCacheKey;
     }
 
     /** 缓存关键项统一校验清单：任一失败即整份缓存作废并全量重解析。 */
@@ -4069,7 +4073,15 @@ public class DexFinder {
             if (!CACHE_SNAPSHOT_VERSION.equals(
                     cachePrefs.getString(CACHE_SNAPSHOT_VERSION_KEY, ""))) return false;
             if (!cachePrefs.getBoolean(CACHE_COMPLETE, false)) return false;
-            if (!cacheManifest().equals(cachePrefs.getString(CACHE_MANIFEST, ""))) return false;
+            String savedManifest = cachePrefs.getString(CACHE_MANIFEST, "");
+            if (!cacheManifest().equals(savedManifest)) {
+                h.Hchat.utils.HLog.wRateLimited(
+                        "dex.cacheGroups",
+                        TAG + " 缓存分组版本变化，整份快照作废: saved=" + savedManifest
+                                + " current=" + cacheManifest(),
+                        null);
+                return false;
+            }
 
             addMsgClasses = loadClassList("addMsgClasses");
             receiveLuckyMoneyClass = loadClass("receiveLuckyMoneyClass");
