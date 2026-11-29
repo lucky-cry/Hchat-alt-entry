@@ -297,7 +297,9 @@ internal class CallMediaLimitHooker(
     }
 
     private fun logVoipResultFailure(key: String, message: String) {
-        if (voipResultFailures.add(key)) logger(message, null)
+        if (voipResultFailures.add(key)) {
+            h.Hchat.utils.HLog.w("[Hchat:CallMediaLimit] $message")
+        }
     }
 
     private fun isEnabled(): Boolean {
