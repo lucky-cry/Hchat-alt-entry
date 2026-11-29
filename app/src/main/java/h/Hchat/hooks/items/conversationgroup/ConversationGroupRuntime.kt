@@ -2397,7 +2397,7 @@ object ConversationGroupRuntime {
                     override fun after(param: HookParam) {
                         val storage = param.thisObject ?: return
                         conversationStorage = storage
-                        HLog.e("$TAG 构造捕获 ConversationStorage: ${storage.javaClass.name}")
+                        HLog.i("$TAG 构造捕获 ConversationStorage: ${storage.javaClass.name}")
                     }
                 })
             }

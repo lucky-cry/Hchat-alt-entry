@@ -550,11 +550,11 @@ internal object ConversationTabsRuntime {
             itemAnimatorRestoreTasks.remove(list)
             val original = originalItemAnimators.remove(list)
             setItemAnimator(list, original)
-            HLog.e("$TAG 恢复列表动画 tab=$selectedId original=${original?.javaClass?.name}")
+            HLog.d("$TAG 恢复列表动画 tab=$selectedId original=${original?.javaClass?.name}")
         }
         itemAnimatorRestoreTasks[list] = restore
         main.postDelayed(restore, 600L)
-        HLog.e("$TAG 临时禁用列表动画 tab=$selectedId")
+        HLog.d("$TAG 临时禁用列表动画 tab=$selectedId")
     }
 
     private fun refreshHostAdapters() {

@@ -470,7 +470,11 @@ context: Context,
                 "插件仓库网络请求失败: ${error.message ?: "网络不可用"}"
             }
             val wrapped = PluginMarketException(message, cause = error)
-            HLog.e("$TAG 网络请求失败 method=${method.name} path=/${path.joinToString("/")}", wrapped)
+            HLog.wRateLimited(
+                "pluginMarket.network",
+                "$TAG 网络请求失败 method=${method.name} path=/${path.joinToString("/")}: ${wrapped.message}",
+                null
+            )
             throw wrapped
         } catch (error: Throwable) {
             val wrapped = PluginMarketException("插件仓库请求失败: ${error.message ?: error.javaClass.simpleName}", cause = error)
