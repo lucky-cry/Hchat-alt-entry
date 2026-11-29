@@ -52,7 +52,7 @@
 - 新功能在 `h.Hchat.hooks.core.FeatureRegistry` 注册，设置页通过 `FeatureSettingsProvider` 暴露入口。
 - 设置页路由和分组入口：
   - 分组入口在 `MiuixSettingsPage.kt`；
-  - 页面实现在 `MiuixSettingsPagePages.kt` / `MiuixSettingsPageSections.kt`。
+  - 页面实现按功能拆分在 `MiuixSettingsPagePages.kt` 和 `ui/miuix` 下的 `*MiuixPage.kt` / `*MiuixPages.kt`；不要再往单个巨型设置页文件里堆新页面。
 - 新功能开关必须真正控制运行时行为，不能只改设置页状态。
 - 模块运行在微信进程时，宿主 `Context` 与模块自身 Context 不同；配置读写统一走 `HchatStorage.preferences(hostContext, ...)`。
 - 宿主 ClassLoader 加载的 AndroidX 类与模块内依赖类不是同一个类：不要用模块内的 `is androidx.recyclerview.widget.RecyclerView` 判断宿主对象；优先用反射/DexKit 或宿主方法。
