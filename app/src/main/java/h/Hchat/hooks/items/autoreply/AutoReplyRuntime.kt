@@ -744,7 +744,16 @@ object AutoReplyRuntime {
                 .addHeader("Client-Id", xiaozhiDeviceUuid(context))
                 .addHeader("Protocol-Version", "1")
                 .build()
-            val next = XiaozhiSocketSession(sessionKey, signature, config, mcpEnabledForRequest)
+            val next = XiaozhiSocketSession(
+                sessionKey,
+                signature,
+                config,
+                mcpEnabledForRequest,
+                httpClient,
+                scheduler,
+                XIAOZHI_SOCKET_IDLE_MS,
+                xiaozhiHelloPayload(config, mcpEnabledForRequest)
+            ) { closedSession -> xiaozhiSockets.remove(sessionKey, closedSession) }
             val installed = if (current == null) {
                 xiaozhiSockets.putIfAbsent(sessionKey, next) == null
             } else {
@@ -754,131 +763,6 @@ object AutoReplyRuntime {
                 current?.close("replaced")
                 next.connect(request)
                 return next
-            }
-        }
-    }
-
-    private class XiaozhiSocketRequest(
-        val onReady: (WebSocket, JSONObject?) -> Unit,
-        val onText: (WebSocket, JSONObject) -> Unit,
-        val onBytes: (ByteString) -> Unit,
-        val onFailure: (Throwable, Response?) -> Unit,
-        val onClosed: () -> Unit,
-        val onCancel: () -> Unit
-    ) {
-        private val started = AtomicBoolean(false)
-
-        fun start(webSocket: WebSocket, audioParams: JSONObject?) {
-            if (started.compareAndSet(false, true)) {
-                onReady(webSocket, audioParams)
-            }
-        }
-    }
-
-    private class XiaozhiSocketSession(
-        private val sessionKey: String,
-        val signature: String,
-        private val config: AutoReplyXiaozhiConfig,
-        private val mcpEnabledForRequest: Boolean
-    ) {
-        private val socketRef = AtomicReference<WebSocket?>()
-        private val activeRequest = AtomicReference<XiaozhiSocketRequest?>()
-        private val closed = AtomicBoolean(false)
-        private val ready = AtomicBoolean(false)
-        private val lastActiveAt = AtomicLong(System.currentTimeMillis())
-        private val audioParamsRef = AtomicReference<JSONObject?>()
-        private val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                touch()
-                webSocket.send(xiaozhiHelloPayload(config, mcpEnabledForRequest).toString())
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                touch()
-                runCatching {
-                    val obj = JSONObject(text)
-                    if (obj.optString("type") == "hello") {
-                        val audioParams = obj.optJSONObject("audio_params")
-                        audioParamsRef.set(audioParams)
-                        ready.set(true)
-                        activeRequest.get()?.start(webSocket, audioParams)
-                    } else {
-                        activeRequest.get()?.onText?.invoke(webSocket, obj)
-                    }
-                }.onFailure {
-                    HLog.e("$TAG 小智AI 数据解析失败: ${it.message}", it)
-                }
-            }
-
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                touch()
-                activeRequest.get()?.onBytes?.invoke(bytes)
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                markClosed(webSocket)
-                activeRequest.getAndSet(null)?.onFailure?.invoke(t, response)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                markClosed(webSocket)
-                activeRequest.getAndSet(null)?.onClosed?.invoke()
-            }
-        }
-
-        fun connect(request: Request) {
-            socketRef.set(httpClient.newWebSocket(request, listener))
-            scheduleIdleClose()
-        }
-
-        fun submit(request: XiaozhiSocketRequest) {
-            activeRequest.getAndSet(request)?.onCancel?.invoke()
-            touch()
-            val socket = socketRef.get()
-            if (socket != null && ready.get()) {
-                request.start(socket, audioParamsRef.get())
-            }
-        }
-
-        fun complete(request: XiaozhiSocketRequest) {
-            activeRequest.compareAndSet(request, null)
-            scheduleIdleClose()
-        }
-
-        fun touch() {
-            lastActiveAt.set(System.currentTimeMillis())
-        }
-
-        fun isClosed(): Boolean {
-            return closed.get() || socketRef.get() == null
-        }
-
-        fun isBusy(): Boolean {
-            return activeRequest.get() != null
-        }
-
-        fun scheduleIdleClose() {
-            touch()
-            scheduler.schedule({
-                if (closed.get()) return@schedule
-                if (activeRequest.get() != null) return@schedule
-                if (System.currentTimeMillis() - lastActiveAt.get() < XIAOZHI_SOCKET_IDLE_MS) return@schedule
-                close("idle timeout")
-            }, XIAOZHI_SOCKET_IDLE_MS, TimeUnit.MILLISECONDS)
-        }
-
-        fun markClosed(webSocket: WebSocket) {
-            if (socketRef.compareAndSet(webSocket, null)) {
-                closed.set(true)
-                ready.set(false)
-                xiaozhiSockets.remove(sessionKey, this)
-            }
-        }
-
-        fun close(reason: String) {
-            if (closed.compareAndSet(false, true)) {
-                xiaozhiSockets.remove(sessionKey, this)
-                socketRef.getAndSet(null)?.close(1000, reason)
             }
         }
     }
