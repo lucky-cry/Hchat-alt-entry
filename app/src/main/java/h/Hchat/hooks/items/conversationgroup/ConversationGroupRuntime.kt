@@ -432,7 +432,7 @@ object ConversationGroupRuntime {
             }
             method.isAccessible = true
             method.invoke(storage, eventType, storage, "")
-            HLog.e("$TAG 会话列表刷新已通知 event=$eventType")
+            HLog.d("$TAG 会话列表刷新已通知 event=$eventType")
             true
         } catch (error: Throwable) {
             HLog.e("$TAG 会话列表刷新失败: ${error.message}", error)
