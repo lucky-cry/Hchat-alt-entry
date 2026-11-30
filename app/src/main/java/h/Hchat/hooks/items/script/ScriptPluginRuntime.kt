@@ -79,9 +79,6 @@ object ScriptPluginRuntime {
     private const val SNS_PREPARE_QUEUE_CAPACITY = 32
     private const val PROCESS_MAIN = "main"
     private const val PROCESS_APPBRAND = "appbrand"
-    private val AGENT_TRANSACTION_DIRECTORY = Regex(
-        "^\\..+\\.agent-(?:new|old|copy)-[A-Za-z0-9]+$"
-    )
     private val nativeLoadLock = Any()
     private val loadedNativeLibraries = ArrayList<LoadedNativeLibrary>()
     private val nativeLoadSequence = AtomicLong(0L)
@@ -1386,22 +1383,9 @@ object ScriptPluginRuntime {
         }
     }
 
-    fun scriptDir(context: Context): File {
-        val appContext = context.applicationContext ?: context
-        val mediaRoot = try {
-            appContext.externalMediaDirs?.firstOrNull { it != null }
-        } catch (_: Throwable) {
-            null
-        }
-        val root = mediaRoot ?: File("/storage/emulated/0/Android/media/${appContext.packageName}")
-        return File(root, "Hchat/脚本插件")
-    }
+    fun scriptDir(context: Context): File = ScriptPluginStorage.scriptDir(context)
 
-    fun ensureDirs(context: Context): File {
-        val dir = scriptDir(context)
-        if (!dir.isDirectory) dir.mkdirs()
-        return dir
-    }
+    fun ensureDirs(context: Context): File = ScriptPluginStorage.ensureDirs(context)
 
     fun subscribePluginCatalog(context: Context, listener: () -> Unit): PluginCatalogSubscription {
         val appContext = context.applicationContext ?: context
@@ -2063,17 +2047,8 @@ object ScriptPluginRuntime {
         }
     }
 
-    private fun readPluginMeta(pluginDir: File): Properties {
-        val properties = Properties()
-        val info = File(pluginDir, "info.prop")
-        if (!info.isFile) return properties
-        runCatching {
-            info.reader(Charsets.UTF_8).use { properties.load(it) }
-        }.onFailure {
-            h.Hchat.utils.HLog.e("$TAG 读取插件信息失败: ${pluginDir.name} ${it.message}", it)
-        }
-        return properties
-    }
+    private fun readPluginMeta(pluginDir: File): Properties =
+        ScriptPluginMetadata.readMeta(pluginDir)
 
     private fun parseProcessScope(pluginId: String, rawValue: String?): Set<String> {
         if (rawValue.isNullOrBlank()) return setOf(PROCESS_MAIN)
@@ -2324,9 +2299,8 @@ object ScriptPluginRuntime {
             }
     }
 
-    private fun isPluginDirectory(file: File): Boolean {
-        return file.isDirectory && !AGENT_TRANSACTION_DIRECTORY.matches(file.name)
-    }
+    private fun isPluginDirectory(file: File): Boolean =
+        ScriptPluginMetadata.isPluginDirectory(file)
 
     private fun schedulePluginReload(pluginId: String) {
         if (!loadedPlugins.containsKey(pluginId)) return
