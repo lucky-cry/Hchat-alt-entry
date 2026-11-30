@@ -699,26 +699,6 @@ object AutoReplyRuntime {
         }
     }
 
-    private fun xiaozhiHelloPayload(config: AutoReplyXiaozhiConfig, mcpEnabledForRequest: Boolean): JSONObject {
-        return JSONObject().apply {
-            put("type", "hello")
-            put("version", 1)
-            if (mcpEnabledForRequest && config.mcpEndpointUrl.trim().isBlank()) {
-                put("features", JSONObject().apply {
-                    put("mcp", true)
-                })
-            }
-            put("transport", "websocket")
-            put("audio_params", JSONObject().apply {
-                put("format", "opus")
-                put("sample_rate", 16000)
-                put("channels", 1)
-                put("frame_duration", 60)
-            })
-            putXiaozhiVoiceRole(config)
-        }
-    }
-
     private fun xiaozhiSessionId(sessionKey: String, talker: String): String {
         return xiaozhiSessions.getOrPut(sessionKey) { XiaozhiSessionKeys.newSessionId(talker) }
     }
@@ -752,7 +732,7 @@ object AutoReplyRuntime {
                 httpClient,
                 scheduler,
                 XIAOZHI_SOCKET_IDLE_MS,
-                xiaozhiHelloPayload(config, mcpEnabledForRequest)
+                XiaozhiPayloads.hello(config, mcpEnabledForRequest)
             ) { closedSession -> xiaozhiSockets.remove(sessionKey, closedSession) }
             val installed = if (current == null) {
                 xiaozhiSockets.putIfAbsent(sessionKey, next) == null
@@ -764,42 +744,6 @@ object AutoReplyRuntime {
                 next.connect(request)
                 return next
             }
-        }
-    }
-
-    private fun xiaozhiDetectPayload(
-        sessionId: String,
-        question: String,
-        config: AutoReplyXiaozhiConfig
-    ): JSONObject {
-        return JSONObject().apply {
-            put("session_id", sessionId)
-            put("type", "listen")
-            put("state", "detect")
-            put("mode", "manual")
-            put("text", question)
-            putXiaozhiVoiceRole(config)
-        }
-    }
-
-    private fun xiaozhiListenStatePayload(
-        sessionId: String,
-        state: String,
-        config: AutoReplyXiaozhiConfig
-    ): JSONObject {
-        return JSONObject().apply {
-            put("session_id", sessionId)
-            put("type", "listen")
-            put("state", state)
-            put("mode", "manual")
-            putXiaozhiVoiceRole(config)
-        }
-    }
-
-    private fun JSONObject.putXiaozhiVoiceRole(config: AutoReplyXiaozhiConfig) {
-        config.voiceRole.trim().takeIf { it.isNotBlank() }?.let {
-            put("tts_voice", it)
-            put("voice", it)
         }
     }
 
@@ -816,7 +760,7 @@ object AutoReplyRuntime {
         fallbackRef.getAndSet(null)?.cancel(false)
         if (finished.get() || ttsStarted.get()) return
         if (question.length <= XIAOZHI_WAKE_TEXT_MAX_LENGTH) {
-            webSocket.send(xiaozhiDetectPayload(sessionId, question, config).toString())
+            webSocket.send(XiaozhiPayloads.detect(sessionId, question, config).toString())
             return
         }
         val future = scheduler.schedule({
@@ -826,9 +770,9 @@ object AutoReplyRuntime {
                 HLog.e("$TAG 小智AI长文本输入音频为空: questionLen=${question.length}")
                 return@schedule
             }
-            webSocket.send(xiaozhiListenStatePayload(sessionId, "start", config).toString())
+            webSocket.send(XiaozhiPayloads.listenState(sessionId, "start", config).toString())
             frames.forEach { frame -> webSocket.send(ByteString.of(*frame)) }
-            webSocket.send(xiaozhiListenStatePayload(sessionId, "stop", config).toString())
+            webSocket.send(XiaozhiPayloads.listenState(sessionId, "stop", config).toString())
         }, 0L, TimeUnit.MILLISECONDS)
         fallbackRef.set(future)
     }
