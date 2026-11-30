@@ -140,22 +140,6 @@ private class HchatExtraHooker(
         val hidden: Boolean
     )
 
-    private data class MessageDetailsConfig(
-        val enabled: Boolean,
-        val format: String,
-        val tokens: Set<String>,
-        val timeFormatter: DateTimeFormatter,
-        val textSizeSp: Float,
-        val marginLeftDp: Int,
-        val marginTopDp: Int,
-        val marginRightDp: Int,
-        val marginBottomDp: Int,
-        val lightTextColor: Int,
-        val darkTextColor: Int,
-        val lightBgColor: Int,
-        val darkBgColor: Int
-    )
-
     private data class MessageAccessorKey(
         val type: Class<*>,
         val getter: String,
@@ -199,7 +183,7 @@ private class HchatExtraHooker(
     private val messageDetailsColorListeners = MessageDetailsPreDrawQueue()
     private val messageDetailsBindStates = ThreadLocal<ArrayDeque<MessageDetailsBindState>>()
     private val messageDetailsBindTokens = WeakHashMap<View, Any>()
-    @Volatile private var messageDetailsConfig = readMessageDetailsConfig()
+    @Volatile private var messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
     @Volatile private var hideSelfAvatar = hideAvatarPrefs.getBoolean(
         HideChatAvatarSettings.KEY_HIDE_SELF,
         HideChatAvatarSettings.DEFAULT_HIDE_SELF
@@ -215,13 +199,13 @@ private class HchatExtraHooker(
         logger = logger
     )
     private val messageDetailsPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in MESSAGE_DETAILS_CONFIG_KEYS) {
-            messageDetailsConfig = readMessageDetailsConfig()
+        if (key in MessageDetailsConfigStore.configKeys) {
+            messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
             forwardedRecordTypes.refresh()
         }
         when {
-            key in MESSAGE_DETAILS_COLOR_KEYS -> refreshAttachedMessageDetailsLabels()
-            key in MESSAGE_DETAILS_REBIND_KEYS -> refreshAttachedMessageDetailsLayouts()
+            key in MessageDetailsConfigStore.colorKeys -> refreshAttachedMessageDetailsLabels()
+            key in MessageDetailsConfigStore.rebindKeys -> refreshAttachedMessageDetailsLayouts()
         }
     }
     private val hideAvatarPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -241,113 +225,10 @@ private class HchatExtraHooker(
     @Volatile private var injectingGroupHistory = false
 
     init {
-        migrateMessageDetailsDefaultFormat()
-        messageDetailsConfig = readMessageDetailsConfig()
+        MessageDetailsConfigStore.migrate(prefs)
+        messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
         prefs.registerOnSharedPreferenceChangeListener(messageDetailsPrefsListener)
         hideAvatarPrefs.registerOnSharedPreferenceChangeListener(hideAvatarPrefsListener)
-    }
-
-    private fun migrateMessageDetailsDefaultFormat() {
-        if (!prefs.contains(HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT)) return
-        val stored = prefs.getString(HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT, null)
-        if (stored == HchatExtraSettings.LEGACY_MESSAGE_DETAILS_FORMAT) {
-            prefs.edit()
-                .putString(
-                    HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT,
-                    HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT
-                )
-                .apply()
-        }
-    }
-
-    private fun readMessageDetailsConfig(): MessageDetailsConfig {
-        val format = prefs.getString(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT
-        ).orEmpty().ifBlank { HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT }
-        val timePattern = prefs.getString(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_TIME_FORMAT,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT
-        ).orEmpty().ifBlank { HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT }
-        val timeFormatter = runCatching { DateTimeFormatter.ofPattern(timePattern) }
-            .getOrDefault(DEFAULT_MESSAGE_DETAILS_TIME_FORMATTER)
-        val marginLeftDp = messageDetailsMargin(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_LEFT,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_MARGIN_HORIZONTAL
-        )
-        val marginTopDp = messageDetailsMargin(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_TOP,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_MARGIN_VERTICAL
-        )
-        val marginRightDp = messageDetailsMargin(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_RIGHT,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_MARGIN_HORIZONTAL
-        )
-        val marginBottomDp = messageDetailsMargin(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_BOTTOM,
-            HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_MARGIN_VERTICAL
-        )
-        val lightText = messageDetailsTextColor(false)
-        val darkText = messageDetailsTextColor(true)
-        val lightBg = messageDetailsBgColor(false)
-        val darkBg = messageDetailsBgColor(true)
-        return MessageDetailsConfig(
-            enabled = prefs.getBoolean(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS
-            ),
-            format = format,
-            tokens = MESSAGE_DETAILS_TOKEN_PATTERN.findAll(format)
-                .map { match -> match.groups[1]?.value ?: match.groups[2]?.value.orEmpty() }
-                .toSet(),
-            timeFormatter = timeFormatter,
-            textSizeSp = prefs.getInt(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS_TEXT_SIZE,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TEXT_SIZE
-            ).coerceIn(
-                HchatExtraSettings.MESSAGE_DETAILS_TEXT_SIZE_MIN,
-                HchatExtraSettings.MESSAGE_DETAILS_TEXT_SIZE_MAX
-            ).toFloat(),
-            marginLeftDp = marginLeftDp,
-            marginTopDp = marginTopDp,
-            marginRightDp = marginRightDp,
-            marginBottomDp = marginBottomDp,
-            lightTextColor = resolveMessageDetailsColor(
-                lightText,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_TEXT,
-                darkText,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_TEXT,
-                Color.RED
-            ),
-            darkTextColor = resolveMessageDetailsColor(
-                darkText,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_TEXT,
-                lightText,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_TEXT,
-                Color.RED
-            ),
-            lightBgColor = resolveMessageDetailsColor(
-                lightBg,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_BG,
-                darkBg,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_BG,
-                Color.TRANSPARENT
-            ),
-            darkBgColor = resolveMessageDetailsColor(
-                darkBg,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_BG,
-                lightBg,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_BG,
-                Color.TRANSPARENT
-            )
-        )
-    }
-
-    private fun messageDetailsMargin(key: String, default: Int): Int {
-        return prefs.getInt(key, default).coerceIn(
-            HchatExtraSettings.MESSAGE_DETAILS_MARGIN_MIN,
-            HchatExtraSettings.MESSAGE_DETAILS_MARGIN_MAX
-        )
     }
 
     fun destroy() {
@@ -2415,7 +2296,7 @@ private class HchatExtraHooker(
     }
 
     private fun replaceMessageDetailsTokens(source: String, valueFor: (String) -> String?): String {
-        return MESSAGE_DETAILS_TOKEN_PATTERN.replace(source) { match ->
+        return MessageDetailsConfigStore.tokenPattern.replace(source) { match ->
             val name = match.groups[1]?.value ?: match.groups[2]?.value.orEmpty()
             valueFor(name) ?: match.value
         }
@@ -2565,66 +2446,8 @@ private class HchatExtraHooker(
         return if (isNightMode(context)) config.darkBgColor else config.lightBgColor
     }
 
-    private fun resolveMessageDetailsColor(
-        currentValue: String,
-        currentDefault: String,
-        alternateValue: String,
-        alternateDefault: String,
-        fallback: Int
-    ): Int {
-        val currentColor = parseColorSettingOrNull(currentValue)
-        val alternateColor = parseColorSettingOrNull(alternateValue)
-        val currentIsDefault = isSameColor(currentValue, currentDefault)
-        val alternateIsDefault = isSameColor(alternateValue, alternateDefault)
-        return when {
-            currentColor != null && !currentIsDefault -> currentColor
-            alternateColor != null && !alternateIsDefault -> alternateColor
-            currentColor != null -> currentColor
-            alternateColor != null -> alternateColor
-            else -> fallback
-        }
-    }
-
-    private fun isSameColor(value: String, other: String): Boolean {
-        val color = parseColorSettingOrNull(value)
-        val otherColor = parseColorSettingOrNull(other)
-        return color != null && otherColor != null && color == otherColor
-    }
-
-    private fun messageDetailsTextColor(night: Boolean): String {
-        return if (night) {
-            prefs.getString(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS_DARK_TEXT,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_TEXT
-            ).orEmpty()
-        } else {
-            prefs.getString(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS_LIGHT_TEXT,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_TEXT
-            ).orEmpty()
-        }
-    }
-
-    private fun messageDetailsBgColor(night: Boolean): String {
-        return if (night) {
-            prefs.getString(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS_DARK_BG,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_DARK_BG
-            ).orEmpty()
-        } else {
-            prefs.getString(
-                HchatExtraSettings.KEY_MESSAGE_DETAILS_LIGHT_BG,
-                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_LIGHT_BG
-            ).orEmpty()
-        }
-    }
-
     private fun isNightMode(context: Context): Boolean {
         return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    }
-
-    private fun parseColorSettingOrNull(value: String): Int? {
-        return runCatching { Color.parseColor(value.trim()) }.getOrNull()
     }
 
     private fun formatXmlLikeContent(raw: String): String {
