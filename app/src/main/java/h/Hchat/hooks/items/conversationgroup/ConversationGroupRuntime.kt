@@ -416,7 +416,7 @@ object ConversationGroupRuntime {
      */
     fun reloadConversationList(eventType: Int = 5): Boolean {
         val storage = conversationStorage ?: run {
-            HLog.e("$TAG 会话列表刷新跳过: conversationStorage=null")
+            HLog.d("$TAG 会话列表刷新跳过: conversationStorage=null")
             return false
         }
         return try {

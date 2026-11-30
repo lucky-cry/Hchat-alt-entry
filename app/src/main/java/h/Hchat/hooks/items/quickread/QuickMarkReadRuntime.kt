@@ -347,9 +347,9 @@ object QuickMarkReadRuntime {
     }
 
     private fun prepareNativeMarkRead(context: FeatureContext, allowDexSearch: Boolean): Boolean {
-        val method = locateNativeMarkReadMethod(context, allowDexSearch) ?: return false
-        val database = WeChatApis.database() ?: return false
-        return nativeMarkReadStorage(database, method) != null
+        // 启动早期 ConversationStorage 可能还没构造，存储对象在真正执行已读时再取。
+        // 这里只要求原生已读方法已定位，避免调度器因存储未就绪误判安装失败并停止重试。
+        return locateNativeMarkReadMethod(context, allowDexSearch) != null
     }
 
     private fun nativeMarkReadStorage(database: WeChatDatabaseApi, method: Method): Any? {
