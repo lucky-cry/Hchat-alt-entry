@@ -467,7 +467,7 @@ object AutoReplyRuntime {
             return XiaozhiReply()
         }
         val requestStartAt = System.currentTimeMillis()
-        val sessionKey = xiaozhiSessionKey(config, talker)
+        val sessionKey = XiaozhiSessionKeys.sessionKey(config, talker)
         val sessionId = xiaozhiSessionId(sessionKey, talker)
         val actualQuestion = xiaozhiToolAwareQuestion(question, config)
         val mergeVoiceSegments = shouldMergeXiaozhiVoiceSegments(question, config)
@@ -719,20 +719,8 @@ object AutoReplyRuntime {
         }
     }
 
-    private fun xiaozhiSessionKey(config: AutoReplyXiaozhiConfig, talker: String): String {
-        return "${config.serveUrl.trim()}|${config.consoleAgentId.trim()}|$talker"
-    }
-
     private fun xiaozhiSessionId(sessionKey: String, talker: String): String {
-        return xiaozhiSessions.getOrPut(sessionKey) { newXiaozhiSessionId(talker) }
-    }
-
-    private fun newXiaozhiSessionId(talker: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$talker:${System.currentTimeMillis()}:${Random.nextLong()}".toByteArray())
-            .joinToString("") { "%02x".format(it) }
-            .take(16)
-        return "hchat_$digest"
+        return xiaozhiSessions.getOrPut(sessionKey) { XiaozhiSessionKeys.newSessionId(talker) }
     }
 
     private fun xiaozhiSocketSession(
@@ -742,7 +730,7 @@ object AutoReplyRuntime {
         config: AutoReplyXiaozhiConfig,
         mcpEnabledForRequest: Boolean
     ): XiaozhiSocketSession {
-        val signature = xiaozhiSocketSignature(config, mcpEnabledForRequest)
+        val signature = XiaozhiSessionKeys.socketSignature(config, mcpEnabledForRequest)
         while (true) {
             val current = xiaozhiSockets[sessionKey]
             if (current != null && !current.isClosed() && !current.isBusy() && current.signature == signature) {
@@ -768,16 +756,6 @@ object AutoReplyRuntime {
                 return next
             }
         }
-    }
-
-    private fun xiaozhiSocketSignature(config: AutoReplyXiaozhiConfig, mcpEnabledForRequest: Boolean): String {
-        return listOf(
-            config.serveUrl.trim(),
-            config.consoleAgentId.trim(),
-            config.voiceRole.trim(),
-            mcpEnabledForRequest.toString(),
-            config.mcpEndpointUrl.trim().isBlank().toString()
-        ).joinToString("|")
     }
 
     private class XiaozhiSocketRequest(
