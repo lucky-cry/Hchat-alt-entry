@@ -201,7 +201,7 @@ object AutoReplyRuntime {
     fun handleMessage(context: Context, message: WeChatMessageObserveApi.ObservedMessage) {
         val settings = AutoReplySettings(context)
         if (!settings.isEnabled()) return
-        if (shouldSkipMessage(message)) return
+        if (AutoReplyRuleMatcher.shouldSkipMessage(message)) return
         val talker = message.talker.ifBlank { message.getTalker() }
         if (settings.shouldExcludeTalker(talker)) return
         executor.execute {
@@ -285,9 +285,9 @@ object AutoReplyRuntime {
         for (rule in settings.rules()) {
             if (!rule.enabled || rule.steps.isEmpty()) continue
             if (!inTimeRange(rule.startTime, rule.endTime)) continue
-            if (!targetMatches(rule, ctx, message)) continue
-            if (!triggerMatches(rule, ctx, isPat)) continue
-            if (!keywordMatches(rule, content, isText, isPat)) continue
+            if (!AutoReplyRuleMatcher.targetMatches(rule, ctx, message)) continue
+            if (!AutoReplyRuleMatcher.triggerMatches(rule, ctx, isPat)) continue
+            if (!AutoReplyRuleMatcher.keywordMatches(rule, content, isText, isPat)) continue
             if (isReplyCoolingDown(rule, ctx.talker)) continue
             if (!countAndCheck(rule, ctx)) continue
             if (executeSteps(context, talker, rule.steps, ctx, 0L, rule.replyAsQuote)) {
@@ -1827,95 +1827,6 @@ object AutoReplyRuntime {
         }
     }
 
-    private fun targetMatches(
-        rule: AutoReplyRule,
-        ctx: MessageContext,
-        message: WeChatMessageObserveApi.ObservedMessage
-    ): Boolean {
-        if (rule.excludedIds.contains(ctx.talker) ||
-            rule.excludedIds.contains(ctx.sender) ||
-            (ctx.group && rule.excludedIds.contains("${ctx.talker}/${ctx.sender}"))
-        ) return false
-        if (ctx.group && (
-                rule.excludedGroupMembers.contains(ctx.sender) ||
-                    rule.excludedGroupMembers.contains("${ctx.talker}/${ctx.sender}")
-                )
-        ) return false
-        if (rule.targetMode == AutoReplySettings.TARGET_SPECIFIC) {
-            return includedTargetMatches(rule, ctx)
-        }
-        return when (rule.targetMode) {
-            AutoReplySettings.TARGET_PRIVATE -> !ctx.group && !isOfficialTalker(message, ctx.talker)
-            AutoReplySettings.TARGET_GROUP -> ctx.group
-            AutoReplySettings.TARGET_OFFICIAL -> isOfficialTalker(message, ctx.talker)
-            else -> true
-        }
-    }
-
-    private fun isOfficialTalker(
-        message: WeChatMessageObserveApi.ObservedMessage,
-        talker: String
-    ): Boolean {
-        return message.isOfficialAccount() ||
-            talker.startsWith("gh_", ignoreCase = true) ||
-            talker.endsWith("@app", ignoreCase = true) ||
-            talker.equals("newsapp", ignoreCase = true)
-    }
-
-    private fun shouldSkipMessage(message: WeChatMessageObserveApi.ObservedMessage): Boolean {
-        if (message.isSend()) return true
-        val selfWxId = WeChatApis.contact().account()?.selfWxId().orEmpty()
-        if (selfWxId.isBlank()) return message.source != "message_db"
-        return message.sender.equals(selfWxId, ignoreCase = true) ||
-            message.getSendTalker().equals(selfWxId, ignoreCase = true)
-    }
-
-    private fun includedTargetMatches(rule: AutoReplyRule, ctx: MessageContext): Boolean {
-        val targetIds = rule.targetIds.filter { isValidTargetId(it) }.toSet()
-        val includedMembers = rule.includedGroupMembers.filter { isValidTargetId(it) }.toSet()
-        return targetIds.contains(ctx.talker) ||
-            (!ctx.group && targetIds.contains(ctx.sender)) ||
-            (ctx.group && targetIds.contains("${ctx.talker}/${ctx.sender}")) ||
-            (ctx.group && includedMembers.contains("${ctx.talker}/${ctx.sender}")) ||
-            (ctx.group && includedMembers.contains(ctx.sender))
-    }
-
-    private fun isValidTargetId(value: String): Boolean {
-        return value.split('/').all { part ->
-            val id = part.trim()
-            id.isNotEmpty() && !id.contains("@@")
-        }
-    }
-
-    private fun triggerMatches(rule: AutoReplyRule, ctx: MessageContext, isPat: Boolean): Boolean {
-        if (ctx.group) {
-            if (rule.atTrigger == AutoReplySettings.AT_ME && !ctx.atMe) return false
-            if (rule.atTrigger == AutoReplySettings.AT_ALL && !ctx.atAll) return false
-        } else if (rule.atTrigger != AutoReplySettings.AT_NONE) {
-            return false
-        }
-        if (rule.patTrigger == AutoReplySettings.PAT_ME && !ctx.patMe) return false
-        return rule.patTrigger != AutoReplySettings.PAT_ME || isPat
-    }
-
-    private fun keywordMatches(
-        rule: AutoReplyRule,
-        content: String,
-        isText: Boolean,
-        isPat: Boolean
-    ): Boolean {
-        if (isPat && rule.patTrigger == AutoReplySettings.PAT_ME) return true
-        val keyword = rule.keyword
-        return when (rule.matchType) {
-            AutoReplySettings.MATCH_ANY -> !isText ||
-                splitKeywords(rule.excludedKeywords).none { content.contains(it) }
-            AutoReplySettings.MATCH_EXACT -> isText && splitKeywords(keyword).any { content == it }
-            AutoReplySettings.MATCH_REGEX -> isText &&
-                runCatching { Pattern.compile(keyword).matcher(content).find() }.getOrDefault(false)
-            else -> isText && splitKeywords(keyword).any { content.contains(it) || it.isBlank() }
-        }
-    }
-
     private fun countAndCheck(rule: AutoReplyRule, ctx: MessageContext): Boolean {
         if (rule.maxReplyCount <= 0) return true
         val key = "${rule.id}|${ctx.talker}|${ctx.sender}"
@@ -2037,8 +1948,7 @@ object AutoReplyRuntime {
     private fun splitReplies(value: String): List<String> =
         value.split('|').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(value).filter { it.isNotBlank() } }
 
-    private fun splitKeywords(value: String): List<String> =
-        value.split('|', '，', ',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+
 
     private fun splitMulti(value: String): List<String> =
         value.split(";;;")
@@ -2161,16 +2071,7 @@ object AutoReplyRuntime {
         .replace(Regex("(?i)null$"), "")
         .trim()
 
-    private data class MessageContext(
-        val talker: String,
-        val sender: String,
-        val content: String = "",
-        val msgId: Long = 0L,
-        val group: Boolean = false,
-        val atMe: Boolean = false,
-        val atAll: Boolean = false,
-        val patMe: Boolean = false
-    )
+
 
 
     private data class XiaozhiReply(
