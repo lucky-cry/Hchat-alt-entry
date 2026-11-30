@@ -67,12 +67,11 @@ object AutoReplyRuntime {
         .build()
     private val replyCounts = ConcurrentHashMap<String, Int>()
     private val lastReplyTimes = ConcurrentHashMap<String, Long>()
-    private val aiHistories = ConcurrentHashMap<String, MutableList<AiMessage>>()
     private const val XIAOZHI_MCP_SESSION_TTL_MS = 10 * 60 * 1000L
     private const val XIAOZHI_MCP_RECONNECT_MS = 30_000L
     private const val XIAOZHI_MAX_VOICE_SEGMENTS_BEFORE_MERGE = 3
     fun clearAiHistories() {
-        aiHistories.clear()
+        AutoReplyAiConversation.clear()
         XiaozhiReplyEngine.clear()
     }
 
@@ -83,49 +82,11 @@ object AutoReplyRuntime {
     fun bindXiaozhiDevice(context: Context, config: AutoReplyXiaozhiConfig): String =
         XiaozhiDeviceIdentity.bind(context, config, httpClient)
 
-    fun fetchAiModels(apiBaseUrl: String, apiKey: String): List<String> {
-        val urls = AutoReplyAiProtocol.candidateModelUrls(apiBaseUrl)
-        for (url in urls) {
-            val models = runCatching {
-                val request = Request.Builder()
-                    .url(url)
-                    .addHeader("Content-Type", "application/json")
-                    .apply {
-                        if (apiKey.isNotBlank()) addHeader("Authorization", "Bearer $apiKey")
-                    }
-                    .get()
-                    .build()
-                httpClient.newCall(request).execute().use { response ->
-                    val text = response.body?.string().orEmpty()
-                    if (!response.isSuccessful || text.isBlank()) return@use emptyList<String>()
-                    AutoReplyAiProtocol.parseModelList(text)
-                }
-            }.getOrElse {
-                HLog.e("$TAG 拉取模型列表失败: ${it.message}", it)
-                emptyList()
-            }
-            if (models.isNotEmpty()) return models
-        }
-        return emptyList()
-    }
+    fun fetchAiModels(apiBaseUrl: String, apiKey: String): List<String> =
+        AutoReplyAiConversation.fetchModels(apiBaseUrl, apiKey)
 
-    fun testAiConnectivity(config: AutoReplyAiConfig): String {
-        if (config.apiKey.isBlank() || config.apiBaseUrl.isBlank() || config.model.isBlank()) {
-            return "请先填写 API Key、API 地址和模型"
-        }
-        val history = listOf(
-            AiMessage("system", config.systemPrompt.ifBlank { AutoReplySettings.DEFAULT_AI_SYSTEM_PROMPT }),
-            AiMessage("user", "请只回复 OK")
-        )
-        val nonStreamOk = AutoReplyAiClient.callOnce(httpClient, config.copy(stream = false), history).orEmpty().isNotBlank()
-        val streamOk = AutoReplyAiClient.callStream(httpClient, config.copy(stream = true), history).orEmpty().isNotBlank()
-        return when {
-            nonStreamOk && streamOk -> "流式、非流式都可用"
-            nonStreamOk -> "非流式可用，流式不可用"
-            streamOk -> "流式可用，非流式不可用"
-            else -> "流式、非流式都不可用"
-        }
-    }
+    fun testAiConnectivity(config: AutoReplyAiConfig): String =
+        AutoReplyAiConversation.testConnectivity(config)
 
     fun handleMessage(context: Context, message: WeChatMessageObserveApi.ObservedMessage) {
         val settings = AutoReplySettings(context)
@@ -312,9 +273,9 @@ object AutoReplyRuntime {
             showToast(context, "请先配置自动回复 AI Key")
             return false
         }
-        val question = aiQuestion(message)
+        val question = AutoReplyAiConversation.question(message)
         if (question.isBlank()) return false
-        val answer = requestAi(target, config, question)
+        val answer = AutoReplyAiConversation.request(target, config, question)
         if (answer.isBlank()) return false
         val sender = WeChatApis.message().sender() ?: return false
         return if (replyAsQuote && message.msgId > 0L) {
@@ -330,7 +291,7 @@ object AutoReplyRuntime {
         message: MessageContext,
         replyAsQuote: Boolean
     ): Boolean {
-        val question = aiQuestion(message)
+        val question = AutoReplyAiConversation.question(message)
         if (question.isBlank()) return false
         val reply = XiaozhiReplyEngine.reply(context, target, question)
         val answer = reply.text
@@ -374,7 +335,7 @@ object AutoReplyRuntime {
         target: String,
         message: MessageContext
     ): Boolean {
-        val question = aiQuestion(message)
+        val question = AutoReplyAiConversation.question(message)
         if (question.isBlank()) return false
         val reply = XiaozhiReplyEngine.reply(context, target, question, forceVoice = true)
         val voiceSegments = reply.voiceSegments.ifEmpty {
@@ -402,9 +363,6 @@ object AutoReplyRuntime {
         }
     }
 
-    private fun aiQuestion(message: MessageContext): String =
-        message.content.replace(Regex("""@[^\s]+\s+"""), "").trim()
-
     private fun isXiaozhiVoiceSendable(path: String): Boolean {
         val file = File(path)
         if (!file.isFile || file.length() < 512L) return false
@@ -417,33 +375,6 @@ object AutoReplyRuntime {
             false
         } finally {
             runCatching { retriever.release() }
-        }
-    }
-
-    private fun requestAi(talker: String, config: AutoReplyAiConfig, question: String): String {
-        val history = aiHistories.getOrPut(talker) {
-            mutableListOf<AiMessage>().also {
-                if (config.systemPrompt.isNotBlank()) it += AiMessage("system", config.systemPrompt)
-            }
-        }
-        synchronized(history) {
-            if (history.firstOrNull()?.role == "system" && history.first().content != config.systemPrompt) {
-                if (config.systemPrompt.isBlank()) history.removeAt(0) else history[0] = AiMessage("system", config.systemPrompt)
-            } else if (history.none { it.role == "system" } && config.systemPrompt.isNotBlank()) {
-                history.add(0, AiMessage("system", config.systemPrompt))
-            }
-            history += AiMessage("user", question)
-            trimHistory(history, config.contextLimit)
-            val answer = if (config.stream) {
-                AutoReplyAiClient.callStream(httpClient, config, history) ?: AutoReplyAiClient.callOnce(httpClient, config, history)
-            } else {
-                AutoReplyAiClient.callOnce(httpClient, config, history) ?: AutoReplyAiClient.callStream(httpClient, config, history)
-            }.orEmpty().cleanAiText()
-            if (answer.isNotBlank()) {
-                history += AiMessage("assistant", answer)
-                trimHistory(history, config.contextLimit)
-            }
-            return answer
         }
     }
 
