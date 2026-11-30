@@ -65,11 +65,37 @@ object AutoReplyRuntime {
     private val httpClient = OkHttpClient.Builder()
         .pingInterval(30, TimeUnit.SECONDS)
         .build()
-    private val replyCounts = ConcurrentHashMap<String, Int>()
-    private val lastReplyTimes = ConcurrentHashMap<String, Long>()
     private const val XIAOZHI_MCP_SESSION_TTL_MS = 10 * 60 * 1000L
     private const val XIAOZHI_MCP_RECONNECT_MS = 30_000L
     private const val XIAOZHI_MAX_VOICE_SEGMENTS_BEFORE_MERGE = 3
+    private val autoAcceptAutomationKeys = FriendAutomationKeys(
+        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_NEW_FRIEND_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_FORMAT,
+        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_EXISTING_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_SELECTED_NAMES,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NEW_FRIEND_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NICKNAME_SUFFIX_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_FORMAT,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_ENABLE,
+        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_TEXT
+    )
+
+    private val greetAcceptedAutomationKeys = FriendAutomationKeys(
+        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_NEW_FRIEND_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_FORMAT,
+        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_EXISTING_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_SELECTED_NAMES,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NEW_FRIEND_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NICKNAME_SUFFIX_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_FORMAT,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_ENABLE,
+        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_TEXT
+    )
+
     fun clearAiHistories() {
         AutoReplyAiConversation.clear()
         XiaozhiReplyEngine.clear()
@@ -178,10 +204,10 @@ object AutoReplyRuntime {
             if (!AutoReplyRuleMatcher.targetMatches(rule, ctx, message)) continue
             if (!AutoReplyRuleMatcher.triggerMatches(rule, ctx, isPat)) continue
             if (!AutoReplyRuleMatcher.keywordMatches(rule, content, isText, isPat)) continue
-            if (isReplyCoolingDown(rule, ctx.talker)) continue
-            if (!countAndCheck(rule, ctx)) continue
+            if (AutoReplyReplyLimiter.isCoolingDown(rule, ctx.talker)) continue
+            if (!AutoReplyReplyLimiter.countAndCheck(rule, ctx)) continue
             if (executeSteps(context, talker, rule.steps, ctx, 0L, rule.replyAsQuote)) {
-                markReplyCooldown(rule, ctx.talker)
+                AutoReplyReplyLimiter.markCooldown(rule, ctx.talker)
             }
         }
     }
@@ -206,63 +232,7 @@ object AutoReplyRuntime {
         return sent
     }
 
-    private fun countAndCheck(rule: AutoReplyRule, ctx: MessageContext): Boolean {
-        if (rule.maxReplyCount <= 0) return true
-        val key = "${rule.id}|${ctx.talker}|${ctx.sender}"
-        val current = replyCounts[key] ?: 0
-        if (current >= rule.maxReplyCount) return false
-        replyCounts[key] = current + 1
-        return true
-    }
 
-    private fun isReplyCoolingDown(rule: AutoReplyRule, talker: String): Boolean {
-        if (rule.cooldownSeconds <= 0L) return false
-        val key = replyCooldownKey(rule, talker)
-        val lastReplyAt = lastReplyTimes[key] ?: return false
-        val now = SystemClock.elapsedRealtime()
-        if (now >= lastReplyAt && now - lastReplyAt < replyCooldownMillis(rule)) return true
-        lastReplyTimes.remove(key, lastReplyAt)
-        return false
-    }
-
-    private fun markReplyCooldown(rule: AutoReplyRule, talker: String) {
-        if (rule.cooldownSeconds <= 0L) return
-        lastReplyTimes[replyCooldownKey(rule, talker)] = SystemClock.elapsedRealtime()
-    }
-
-    private fun replyCooldownKey(rule: AutoReplyRule, talker: String): String =
-        "${rule.id}|$talker"
-
-    private fun replyCooldownMillis(rule: AutoReplyRule): Long =
-        rule.cooldownSeconds.coerceAtMost(Long.MAX_VALUE / 1000L) * 1000L
-
-    private val autoAcceptAutomationKeys = FriendAutomationKeys(
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_FORMAT,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_EXISTING_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_SELECTED_NAMES,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NICKNAME_SUFFIX_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_FORMAT,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_TEXT
-    )
-
-    private val greetAcceptedAutomationKeys = FriendAutomationKeys(
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_FORMAT,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_EXISTING_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_SELECTED_NAMES,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NICKNAME_SUFFIX_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_FORMAT,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_TEXT
-    )
 }
 
 data class XiaozhiMcpStatus(
