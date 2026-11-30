@@ -56,45 +56,9 @@ object AutoReplyRuntime {
     private const val XIAOZHI_SOCKET_IDLE_MS = 90_000L
     private const val XIAOZHI_OPUS_PCM_SAMPLE_RATE = 48000
     private const val XIAOZHI_SILK_SAMPLE_RATE = 24000
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "Hchat-AutoReply").apply { isDaemon = true }
-    }
-    private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "Hchat-AutoReply-Timer").apply { isDaemon = true }
-    }
     private val httpClient = OkHttpClient.Builder()
         .pingInterval(30, TimeUnit.SECONDS)
         .build()
-    private const val XIAOZHI_MCP_SESSION_TTL_MS = 10 * 60 * 1000L
-    private const val XIAOZHI_MCP_RECONNECT_MS = 30_000L
-    private const val XIAOZHI_MAX_VOICE_SEGMENTS_BEFORE_MERGE = 3
-    private val autoAcceptAutomationKeys = FriendAutomationKeys(
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_DATE_FORMAT,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_EXISTING_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_LABEL_SELECTED_NAMES,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_NICKNAME_SUFFIX_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_DATE_FORMAT,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_ENABLE,
-        AutoReplySettings.KEY_AUTO_ACCEPT_REMARK_CUSTOM_TEXT
-    )
-
-    private val greetAcceptedAutomationKeys = FriendAutomationKeys(
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_DATE_FORMAT,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_EXISTING_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_LABEL_SELECTED_NAMES,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NEW_FRIEND_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_NICKNAME_SUFFIX_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_DATE_FORMAT,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_ENABLE,
-        AutoReplySettings.KEY_GREET_ACCEPTED_REMARK_CUSTOM_TEXT
-    )
 
     fun clearAiHistories() {
         AutoReplyAiConversation.clear()
@@ -114,124 +78,12 @@ object AutoReplyRuntime {
     fun testAiConnectivity(config: AutoReplyAiConfig): String =
         AutoReplyAiConversation.testConnectivity(config)
 
-    fun handleMessage(context: Context, message: WeChatMessageObserveApi.ObservedMessage) {
-        val settings = AutoReplySettings(context)
-        if (!settings.isEnabled()) return
-        if (AutoReplyRuleMatcher.shouldSkipMessage(message)) return
-        val talker = message.talker.ifBlank { message.getTalker() }
-        if (settings.shouldExcludeTalker(talker)) return
-        executor.execute {
-            runCatching {
-                handleFriendAccepted(context, settings, message)
-                handleAutoReply(context, settings, message)
-            }.onFailure {
-                HLog.e("$TAG 处理消息失败: ${it.message}", it)
-            }
-        }
-    }
 
-    fun handleNewFriend(context: Context, wxid: String, ticket: String, scene: Int) {
-        val settings = AutoReplySettings(context)
-        if (!settings.getBoolean(AutoReplySettings.KEY_AUTO_ACCEPT_ENABLE, false)) return
-        executor.execute {
-            runCatching {
-                val verifyWxid = h.Hchat.hooks.items.script.ScriptNewFriendHook.resolveVerifyUsername(wxid, ticket, scene)
-                WeChatApis.contact().verifyUser()?.verifyUser(verifyWxid, ticket, scene)
-                modifyLabelIfNeeded(
-                    wxid,
-                    settings.getBoolean(AutoReplySettings.KEY_AUTO_ACCEPT_TAG_ENABLE, false),
-                    settings.getString(AutoReplySettings.KEY_AUTO_ACCEPT_TAG_NAME, "")
-                )
-                applyFriendLabels(settings, wxid, autoAcceptAutomationKeys)
-                applyFriendRemark(settings, wxid, autoAcceptAutomationKeys)
-                val delay = settings.getLong(AutoReplySettings.KEY_AUTO_ACCEPT_DELAY_MS, 2000L).coerceAtLeast(0L)
-                executeSteps(context, wxid, settings.autoAcceptSteps(), MessageContext(talker = wxid, sender = wxid), delay)
-            }.onFailure {
-                HLog.e("$TAG 好友申请处理失败: ${it.message}", it)
-            }
-        }
-    }
+    fun handleMessage(context: Context, message: WeChatMessageObserveApi.ObservedMessage) =
+        AutoReplyDispatcher.handleMessage(context, message)
 
-    private fun handleFriendAccepted(
-        context: Context,
-        settings: AutoReplySettings,
-        message: WeChatMessageObserveApi.ObservedMessage
-    ) {
-        if (!settings.getBoolean(AutoReplySettings.KEY_GREET_ACCEPTED_ENABLE, false)) return
-        val talker = message.talker.ifBlank { message.getTalker() }
-        val content = plainContent(message).trim()
-        if (talker.isBlank() || message.group || talker.endsWith("@chatroom")) return
-        if (content != AutoReplySettings.FRIEND_ACCEPTED_KEYWORD) return
-        modifyLabelIfNeeded(
-            talker,
-            settings.getBoolean(AutoReplySettings.KEY_GREET_ACCEPTED_TAG_ENABLE, false),
-            settings.getString(AutoReplySettings.KEY_GREET_ACCEPTED_TAG_NAME, "")
-        )
-        applyFriendLabels(settings, talker, greetAcceptedAutomationKeys)
-        applyFriendRemark(settings, talker, greetAcceptedAutomationKeys)
-        val delay = settings.getLong(AutoReplySettings.KEY_GREET_ACCEPTED_DELAY_MS, 2000L).coerceAtLeast(0L)
-        executeSteps(context, talker, settings.greetAcceptedSteps(), MessageContext(talker = talker, sender = talker, content = content), delay)
-    }
-
-    private fun handleAutoReply(
-        context: Context,
-        settings: AutoReplySettings,
-        message: WeChatMessageObserveApi.ObservedMessage
-    ) {
-        val talker = message.talker.ifBlank { message.getTalker() }
-        if (talker.isBlank()) return
-        val group = message.group || message.isGroupChat() || talker.endsWith("@chatroom") || talker.endsWith("@im.chatroom")
-        val sender = resolveSender(message, talker, group)
-        val content = plainContent(message)
-        val isPat = message.isPat()
-        val isText = message.isText()
-        if (message.isSystem() && !isPat) return
-        if (isText && content.isBlank() && !isPat) return
-
-        val ctx = MessageContext(
-            talker = talker,
-            sender = sender,
-            content = content,
-            msgId = message.getMsgId(),
-            group = group,
-            atMe = message.isAtMe(),
-            atAll = message.isNotifyAll(),
-            patMe = isPat && message.getPatMsg()?.pattedUser == WeChatApis.contact().account()?.selfWxId()
-        )
-        for (rule in settings.rules()) {
-            if (!rule.enabled || rule.steps.isEmpty()) continue
-            if (!inTimeRange(rule.startTime, rule.endTime)) continue
-            if (!AutoReplyRuleMatcher.targetMatches(rule, ctx, message)) continue
-            if (!AutoReplyRuleMatcher.triggerMatches(rule, ctx, isPat)) continue
-            if (!AutoReplyRuleMatcher.keywordMatches(rule, content, isText, isPat)) continue
-            if (AutoReplyReplyLimiter.isCoolingDown(rule, ctx.talker)) continue
-            if (!AutoReplyReplyLimiter.countAndCheck(rule, ctx)) continue
-            if (executeSteps(context, talker, rule.steps, ctx, 0L, rule.replyAsQuote)) {
-                AutoReplyReplyLimiter.markCooldown(rule, ctx.talker)
-            }
-        }
-    }
-
-    private fun executeSteps(
-        context: Context,
-        target: String,
-        steps: List<AutoReplyStep>,
-        message: MessageContext,
-        initialDelayMs: Long = 0L,
-        replyAsQuote: Boolean = false
-    ): Boolean {
-        if (steps.isEmpty()) return false
-        if (initialDelayMs > 0) sleep(initialDelayMs)
-        var sent = false
-        for ((index, step) in steps.withIndex()) {
-            val delay = step.delayMs + if (step.randomDelay) Random.nextLong(0L, 2001L) else 0L
-            if (delay > 0) sleep(delay)
-            sent = AutoReplyReplySender.sendStep(context, target, step, message, replyAsQuote) || sent
-            if (index < steps.lastIndex && step.delayMs <= 0L) sleep(300L)
-        }
-        return sent
-    }
-
+    fun handleNewFriend(context: Context, wxid: String, ticket: String, scene: Int) =
+        AutoReplyDispatcher.handleNewFriend(context, wxid, ticket, scene)
 
 }
 
