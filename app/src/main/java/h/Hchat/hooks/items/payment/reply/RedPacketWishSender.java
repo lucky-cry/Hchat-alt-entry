@@ -1,5 +1,6 @@
 package h.Hchat.hooks.items.payment.reply;
 
+import android.net.Uri;
 import android.text.TextUtils;
 
 import h.Hchat.dexkit.DexFinder;
@@ -12,6 +13,7 @@ import h.Hchat.utils.KavaReflector;
  * 抢到红包后的祝福语网络请求。
  */
 public final class RedPacketWishSender {
+    private static final String TAG = "[Hchat:RedPacketWish]";
     public interface Logger {
         void log(String message);
     }
@@ -45,12 +47,44 @@ public final class RedPacketWishSender {
         send(sendId, receiveId, ver);
     }
 
+    /** UI 抢红包路径没有打开结果 JSON，只能从 nativeUrl 取 sendid。 */
+    public void sendFromNativeUrl(String nativeUrl) {
+        if (TextUtils.isEmpty(nativeUrl)) return;
+        String sendId = "";
+        String receiveId = "";
+        String ver = "";
+        try {
+            Uri uri = Uri.parse(nativeUrl);
+            sendId = uri.getQueryParameter("sendid");
+            if (TextUtils.isEmpty(sendId)) sendId = uri.getQueryParameter("send_id");
+            receiveId = uri.getQueryParameter("receiveid");
+            if (TextUtils.isEmpty(receiveId)) receiveId = uri.getQueryParameter("receive_id");
+            ver = uri.getQueryParameter("ver");
+            if (TextUtils.isEmpty(ver)) ver = uri.getQueryParameter("hbver");
+        } catch (Throwable e) {
+            h.Hchat.utils.HLog.i(TAG + " 解析 nativeUrl 失败: " + e.getMessage());
+        }
+        send(sendId, receiveId, ver);
+    }
+
     private void send(String sendId, String receiveId, String ver) {
-        if (!settings.getBoolean(RedPacketSettings.KEY_WISH_ENABLE, false)) return;
-        if (TextUtils.isEmpty(sendId)) return;
+        boolean enabled = settings.getBoolean(RedPacketSettings.KEY_WISH_ENABLE, false);
+        h.Hchat.utils.HLog.i(TAG + " 请求: enabled=" + enabled + " sendId=" + sendId
+                + " receiveId=" + receiveId + " ver=" + ver);
+        if (!enabled) {
+            h.Hchat.utils.HLog.i(TAG + " 跳过: 自动祝福开关未开启");
+            return;
+        }
+        if (TextUtils.isEmpty(sendId)) {
+            h.Hchat.utils.HLog.i(TAG + " 跳过: sendId 为空");
+            return;
+        }
 
         String wishText = chooseWishText();
-        if (TextUtils.isEmpty(wishText)) return;
+        if (TextUtils.isEmpty(wishText)) {
+            h.Hchat.utils.HLog.i(TAG + " 跳过: 祝福语为空");
+            return;
+        }
 
         try {
             if (dexFinder.wishWxHbClass != null && dexFinder.wishWxHbCtor != null) {
@@ -60,11 +94,16 @@ public final class RedPacketWishSender {
                         TextUtils.isEmpty(receiveId) ? "" : receiveId,
                         TextUtils.isEmpty(ver) ? "v1.0" : ver);
                 if (networkDispatcher.send(request)) {
+                    h.Hchat.utils.HLog.i(TAG + " 已发送: " + wishText);
                     log("自动祝福已发送: " + wishText);
                 } else {
+                    h.Hchat.utils.HLog.e(TAG + " 发送失败: " + wishText);
                     log("自动祝福发送失败");
                 }
             } else {
+                h.Hchat.utils.HLog.e(TAG + " 祝福功能不可用: class=" + (dexFinder.wishWxHbClass != null)
+                        + " ctor=" + (dexFinder.wishWxHbCtor != null)
+                        + " dispatcher=" + networkDispatcher.isReady());
                 log("祝福功能不可用: class=" + (dexFinder.wishWxHbClass != null)
                         + " ctor=" + (dexFinder.wishWxHbCtor != null)
                         + " dispatcher=" + networkDispatcher.isReady());

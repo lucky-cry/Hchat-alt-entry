@@ -373,6 +373,7 @@ public class RedPacketHooker {
             notificationCenter.notifyReceived(amount, talker, nativeUrl, rule);
             announcer.announceReceived(amount, talker, nativeUrl, rule);
             autoReply.replyAfterGrabbed(nativeUrl, talker, amount, selfSent);
+            wishSender.sendFromNativeUrl(nativeUrl);
         } finally {
             state.finishDetectedPacket(nativeUrl);
         }

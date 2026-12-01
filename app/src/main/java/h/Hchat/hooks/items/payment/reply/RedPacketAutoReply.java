@@ -23,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 抢到红包后的自动回复。
  */
 public final class RedPacketAutoReply {
+    private static final String TAG = "[Hchat:RedPacketReply]";
+
     public interface Logger {
         void log(String message);
     }
@@ -59,21 +61,37 @@ public final class RedPacketAutoReply {
     public void replyAfterGrabbed(String nativeUrl, String fallbackTalker,
                                   String amount, boolean selfSent) {
         try {
-            if (!isReplyEnabled()) return;
+            h.Hchat.utils.HLog.i(TAG + " 请求: enabled=" + isReplyEnabled()
+                    + " selfSent=" + selfSent + " talker=" + fallbackTalker
+                    + " nu=" + (nativeUrl != null && nativeUrl.length() > 40 ? nativeUrl.substring(0, 40) : nativeUrl));
+            if (!isReplyEnabled()) {
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 自动回复开关未开启");
+                return;
+            }
             RedPacketEffectiveRule rule = !TextUtils.isEmpty(nativeUrl) ? state.ruleMap.get(nativeUrl) : null;
-            if (rule != null && !rule.getEnabled()) return;
+            if (rule != null && !rule.getEnabled()) {
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 红包规则未启用");
+                return;
+            }
             if (selfSent || isSelfSender(nativeUrl)) {
-                log("自动回复跳过: 自己发的红包");
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 自己发的红包");
                 return;
             }
 
             String talker = !TextUtils.isEmpty(nativeUrl) ? state.talkerMap.get(nativeUrl) : null;
             if (TextUtils.isEmpty(talker)) talker = fallbackTalker;
-            if (TextUtils.isEmpty(talker)) return;
+            if (TextUtils.isEmpty(talker)) {
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 会话为空");
+                return;
+            }
 
             List<ReplyPlan> plans = buildReplyPlans(
                     replySteps(rule, isGroupTalker(talker)), amount, talker, nativeUrl);
-            if (plans.isEmpty()) return;
+            if (plans.isEmpty()) {
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 回复步骤为空 talker=" + talker);
+                return;
+            }
+            h.Hchat.utils.HLog.i(TAG + " 计划: steps=" + plans.size() + " talker=" + talker);
 
             final String finalTalker = talker;
             final String sender = formatter.resolveSenderId(nativeUrl);
@@ -87,7 +105,7 @@ public final class RedPacketAutoReply {
             if (!tasks.runOnce(replyKey, () -> {
                 // runOnce 只标记本红包，实际发送交给回复队列。
             })) {
-                log("自动回复跳过: 已处理 " + replyKey);
+                h.Hchat.utils.HLog.i(TAG + " 跳过: 已处理 " + replyKey);
                 return;
             }
             scheduleReplyStep(tasks, replyKey, finalTalker, sender, plans, 0);
@@ -147,6 +165,8 @@ public final class RedPacketAutoReply {
                 return;
             }
             boolean sent = sendByMode(talker, content, sender, atSender, replyMode);
+            h.Hchat.utils.HLog.i(TAG + " 发送" + (sent ? "成功" : "失败")
+                    + ": mode=" + replyMode + " content=" + content + " talker=" + talker);
             log("自动回复" + replyModeName(replyMode) + (sent ? "已发送" : "发送失败")
                     + ": " + content + " -> " + talker
                     + (atSender ? " at=" + sender : "")
