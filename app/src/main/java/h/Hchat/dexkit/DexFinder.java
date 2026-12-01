@@ -888,7 +888,7 @@ public class DexFinder {
             // 已知队列类（8.0.80 的 modelbase.s1）命中后直接结束，
             // 不再跑 15 个 DexKit 锚点查询。
             for (Class<?> candidate : netQueueCandidateClasses) {
-                if (isVerifiedQueueClassCandidate(candidate)) {
+                if (DexFinderQueue.isVerifiedQueueClassCandidate(candidate, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                     netQueueClass = candidate;
                     h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
                     logNetworkQueueResolution();
@@ -899,7 +899,7 @@ public class DexFinder {
             // 先按真实红包请求类型筛选，避免 doSceneImp 的普通业务类抢到首位。
             collectNetworkQueueClassesByAnchors();
             for (Class<?> candidate : netQueueCandidateClasses) {
-                if (isVerifiedQueueClassCandidate(candidate)) {
+                if (DexFinderQueue.isVerifiedQueueClassCandidate(candidate, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                     netQueueClass = candidate;
                     h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
                     logNetworkQueueResolution();
@@ -915,7 +915,7 @@ public class DexFinder {
                     try {
                         Class<?> cl = KavaReflector.loadClass(m.getClassName(), classLoader);
                         addNetQueueCandidate(cl);
-                        if (isQueueClassCandidate(cl)) {
+                        if (DexFinderQueue.isQueueClassCandidate(cl, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                             netQueueClass = cl;
                             break;
                         }
@@ -933,14 +933,14 @@ public class DexFinder {
                 }
             }
 
-            if (netQueueClass == null || !isQueueClassCandidate(netQueueClass)) {
-                Class<?> sendClass = findFirstLikelyQueueClass();
+            if (netQueueClass == null || !DexFinderQueue.isQueueClassCandidate(netQueueClass, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
+                Class<?> sendClass = DexFinderQueue.findFirstLikelyQueueClass(netQueueCandidateClasses, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass);
                 if (sendClass != null) netQueueClass = sendClass;
             }
             if (netQueueClass == null) {
                 // 8.0.80 兜底1：按常见方法名 + 形状找队列类。
                 for (Class<?> candidate : netQueueCandidateClasses) {
-                    if (hasQueueLikeDispatchMethod(candidate)) {
+                    if (DexFinderQueue.hasQueueLikeDispatchMethod(candidate)) {
                         netQueueClass = candidate;
                         h.Hchat.utils.HLog.e(TAG + " 网络队列兜底1命中: " + candidate.getName());
                         break;
@@ -953,7 +953,7 @@ public class DexFinder {
                 Class<?> best = null;
                 int bestScore = 0;
                 for (Class<?> candidate : netQueueCandidateClasses) {
-                    int score = countQueueShapedMethods(candidate);
+                    int score = DexFinderQueue.countQueueShapedMethods(candidate);
                     if (score > bestScore) {
                         bestScore = score;
                         best = candidate;
@@ -974,7 +974,7 @@ public class DexFinder {
 
     private void logNetworkQueueResolution() {
         networkQueueLocatorResolved = netQueueClass != null
-                && isVerifiedQueueClassCandidate(netQueueClass);
+                && DexFinderQueue.isVerifiedQueueClassCandidate(netQueueClass, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass);
         DexFinderLog.detail(VERBOSE, "网络队列类: " +
                 (netQueueClass != null ? netQueueClass.getName() : "null")
                 + " candidates=" + netQueueCandidateClasses.size());
@@ -5817,163 +5817,6 @@ public class DexFinder {
     private void addNetQueueCandidate(Class<?> cl) {
         if (cl != null && !netQueueCandidateClasses.contains(cl)) {
             netQueueCandidateClasses.add(cl);
-        }
-    }
-
-    private Class<?> findFirstLikelyQueueClass() {
-        for (Class<?> cl : netQueueCandidateClasses) {
-            if (isQueueClassCandidate(cl)) return cl;
-        }
-        return null;
-    }
-
-    /**
-     * 队列类判定：优先用红包请求类精确匹配；8.0.80 的普通红包请求类已消失，
-     * 再用「g/h/i/j + 请求类型（带 getType()）+ boolean/int/void 返回」兜底。
-     */
-    private boolean isQueueClassCandidate(Class<?> cl) {
-        if (cl != null && "com.tencent.mm.modelbase.s1".equals(cl.getName())) return true;
-        return cl != null && isVerifiedQueueClassCandidate(cl);
-    }
-
-    /** 真正按方法形状验证，避免未来 s1 被复用成其它类时误判。 */
-    private boolean isVerifiedQueueClassCandidate(Class<?> cl) {
-        return cl != null && (hasQueueSendMethodForRequests(cl) || hasQueueLikeDispatchMethod(cl));
-    }
-
-    private boolean hasLikelyQueueSendMethod(Class<?> cl) {
-        if (cl == null) return false;
-        try {
-            for (Method method : KavaReflector.declaredMethods(cl)) {
-                String name = method.getName();
-                if ("equals".equals(name) || "hashCode".equals(name) || "toString".equals(name)
-                        || "wait".equals(name) || "notify".equals(name) || "notifyAll".equals(name)
-                        || "cancel".equals(name)) {
-                    continue;
-                }
-                Class<?>[] params = method.getParameterTypes();
-                if (params == null || (params.length != 1 && params.length != 2)) continue;
-                if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) {
-                    continue;
-                }
-                Class<?> first = params[0];
-                if (first == null || first.isPrimitive() || first == String.class || first == Object.class) {
-                    continue;
-                }
-                Class<?> rt = method.getReturnType();
-                if (rt == boolean.class || rt == Boolean.class
-                        || rt == int.class || rt == Integer.class
-                        || rt == void.class) {
-                    return true;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private boolean hasQueueSendMethodForRequests(Class<?> cl) {
-        return hasQueueSendMethodForRequest(cl, receiveLuckyMoneyClass)
-                || hasQueueSendMethodForRequest(cl, receiveLuckyMoneyUnionClass)
-                || hasQueueSendMethodForRequest(cl, openLuckyMoneyClass)
-                || hasQueueSendMethodForRequest(cl, openLuckyMoneyUnionClass);
-    }
-
-    private boolean hasQueueSendMethodForRequest(Class<?> cl, Class<?> requestClass) {
-        if (cl == null || requestClass == null) return false;
-        try {
-            for (Method method : KavaReflector.declaredMethods(cl)) {
-                String name = method.getName();
-                if ("equals".equals(name) || "hashCode".equals(name) || "toString".equals(name)
-                        || "wait".equals(name) || "notify".equals(name) || "notifyAll".equals(name)
-                        || "cancel".equals(name)) continue;
-                Class<?>[] params = method.getParameterTypes();
-                if (params == null || (params.length != 1 && params.length != 2)) continue;
-                if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) continue;
-                Class<?> first = params[0];
-                if (first == null || first.isPrimitive() || first == String.class || first == Object.class) continue;
-                if (!first.isAssignableFrom(requestClass) && !requestClass.isAssignableFrom(first)) continue;
-                Class<?> rt = method.getReturnType();
-                if (rt == boolean.class || rt == Boolean.class || rt == int.class
-                        || rt == Integer.class || rt == void.class) return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-
-    /**
-     * 兜底：队列类通常有 dispatch/add(XxxReq, int) 或 dispatch(XxxReq) 且返回 boolean/int。
-     * 8.0.80 的 NetSceneQueue（com.tencent.mm.modelbase.s1）混淆后方法名是 g/h/i/j，
-     * 所以这里也接受这些短名；要求首参是带 getType() 的请求类型，避免误伤普通工具类。
-     */
-    private boolean hasQueueLikeDispatchMethod(Class<?> cl) {
-        if (cl == null) return false;
-        try {
-            for (Method method : KavaReflector.declaredMethods(cl)) {
-                String name = method.getName();
-                if (!"dispatch".equals(name) && !"add".equals(name) && !"send".equals(name)
-                        && !"g".equals(name) && !"h".equals(name)
-                        && !"i".equals(name) && !"j".equals(name)) continue;
-                Class<?>[] params = method.getParameterTypes();
-                if (params == null || (params.length != 1 && params.length != 2)) continue;
-                if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) continue;
-                Class<?> first = params[0];
-                if (first == null || first.isPrimitive() || first == String.class || first == Object.class) continue;
-                if (!isNetworkRequestType(first)
-                        && !"com.tencent.mm.modelbase.n1".equals(first.getName())) continue;
-                Class<?> rt = method.getReturnType();
-                if (rt == boolean.class || rt == Boolean.class || rt == int.class
-                        || rt == Integer.class || rt == void.class) return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
-
-    /** 统计类中「(非基本类型请求[, int]) -> boolean/int/void」形状的方法数，用于兜底挑队列类。 */
-    private int countQueueShapedMethods(Class<?> cl) {
-        if (cl == null) return 0;
-        int score = 0;
-        try {
-            Class<?> cur = cl;
-            while (cur != null && cur != Object.class) {
-                for (Method method : KavaReflector.declaredMethods(cur)) {
-                    String name = method.getName();
-                    if ("equals".equals(name) || "hashCode".equals(name) || "toString".equals(name)
-                            || "wait".equals(name) || "notify".equals(name) || "notifyAll".equals(name)
-                            || "cancel".equals(name) || "<init>".equals(name)) continue;
-                    Class<?>[] params = method.getParameterTypes();
-                    if (params == null || (params.length != 1 && params.length != 2)) continue;
-                    if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) continue;
-                    Class<?> first = params[0];
-                    if (first == null || first.isPrimitive() || first == String.class
-                            || first == Object.class || first.isArray()) continue;
-                    Class<?> rt = method.getReturnType();
-                    if (rt == boolean.class || rt == Boolean.class || rt == int.class
-                            || rt == Integer.class) score++;
-                }
-                cur = cur.getSuperclass();
-            }
-        } catch (Throwable ignored) {
-        }
-        return score;
-    }
-
-    /** 微信网络请求基类（NetScene 请求）通常带 getType() -> int。 */
-    private boolean isNetworkRequestType(Class<?> type) {
-        if (type == null || type.isPrimitive()) return false;
-        try {
-            Method getType = KavaReflector.findMethodRecursive(type, "getType");
-            if (getType != null && getType.getParameterTypes().length == 0) {
-                return getType.getReturnType() == int.class || getType.getReturnType() == Integer.class;
-            }
-            // KavaRef 的 declared 查找在部分抽象方法上可能拿不到，直接补一次反射。
-            getType = type.getDeclaredMethod("getType");
-            return getType.getParameterTypes().length == 0
-                    && (getType.getReturnType() == int.class
-                    || getType.getReturnType() == Integer.class);
-        } catch (Throwable ignored) {
-            return false;
         }
     }
 
