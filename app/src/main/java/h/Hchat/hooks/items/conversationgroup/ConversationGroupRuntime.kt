@@ -513,7 +513,7 @@ object ConversationGroupRuntime {
     }
 
     @JvmStatic
-    fun virtualTalker(groupId: String): String = VIRTUAL_PREFIX + stableGroupKey(groupId)
+    fun virtualTalker(groupId: String): String = VIRTUAL_PREFIX + ConversationGroupUtils.stableGroupKey(groupId)
 
     @JvmStatic
     fun isVirtualTalker(value: String?): Boolean = value?.startsWith(VIRTUAL_PREFIX) == true
@@ -688,10 +688,10 @@ object ConversationGroupRuntime {
                 val adapter = rv.adapter ?: return false
                 val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return false
                 val item = data.getOrNull(position) ?: return false
-                val talker = virtualTalkerFromItem(item) ?: return false
+                val talker = ConversationGroupUtils.virtualTalkerFromItem(item, ::isVirtualTalker) ?: return false
                 val group = ConversationGroupStore.load(rv.context)
                     .firstOrNull { virtualTalker(it.id) == talker } ?: return false
-                val activity = findActivity(rv.context) ?: return false
+                val activity = ConversationGroupUtils.findActivity(rv.context) ?: return false
                 main.post { showGroup(activity, group.id) }
                 return true
             }
@@ -705,8 +705,8 @@ object ConversationGroupRuntime {
                 val view = param.args?.getOrNull(1) as? View ?: return
                 val position = param.args?.getOrNull(2) as? Int ?: return
                 val item = runCatching { adapter.getItemAtPosition(position) }.getOrNull() ?: return
-                val talker = virtualTalkerFromItem(item) ?: return
-                val activity = findActivity(view.context) ?: return
+                val talker = ConversationGroupUtils.virtualTalkerFromItem(item, ::isVirtualTalker) ?: return
+                val activity = ConversationGroupUtils.findActivity(view.context) ?: return
                 param.result = null
                 main.post {
                     val groupId = ConversationGroupStore.load(activity)
@@ -763,7 +763,7 @@ object ConversationGroupRuntime {
     private fun addConversationGroupMenuItem(param: HookParam) {
         val menu = param.args?.getOrNull(0) as? ContextMenu ?: return
         val view = param.args?.getOrNull(1) as? View ?: return
-        val activity = findActivity(view.context) ?: return
+        val activity = ConversationGroupUtils.findActivity(view.context) ?: return
         if (!ConversationGroupStore.isEnabled(activity)) return
         if (!installConversationMenuClickHook(param.thisObject)) return
         val talker = conversationMenuTalker(param.thisObject) ?: return
@@ -871,8 +871,8 @@ object ConversationGroupRuntime {
                 val view = param.args?.getOrNull(1) as? View ?: return
                 val position = param.args?.getOrNull(2) as? Int ?: return
                 val item = runCatching { adapter.getItemAtPosition(position) }.getOrNull() ?: return
-                val talker = conversationTalkerFromItem(item)
-                val activity = findActivity(view.context) ?: return
+                val talker = ConversationGroupUtils.conversationTalkerFromItem(item)
+                val activity = ConversationGroupUtils.findActivity(view.context) ?: return
                 param.result = null
                 if (talker.isNullOrBlank()) {
                     HLog.e("$TAG 微信原生分组列表无法解析会话: item=${item.javaClass.name}")
@@ -1047,9 +1047,9 @@ object ConversationGroupRuntime {
                 return@OnItemLongClickListener original?.onItemLongClick(parent, view, position, id) ?: false
             }
             val item = runCatching { parent.getItemAtPosition(position) }.getOrNull()
-            val talker = item?.let(::conversationTalkerFromItem)
+            val talker = item?.let(ConversationGroupUtils::conversationTalkerFromItem)
             if (!isVirtualTalker(talker)) {
-                val activity = findActivity(view.context)
+                val activity = ConversationGroupUtils.findActivity(view.context)
                     ?: return@OnItemLongClickListener false
                 nativeGroupLongClickTarget.set(
                     NativeGroupLongClickTarget(activity, talker.orEmpty(), groupId, fragment)
@@ -1060,7 +1060,7 @@ object ConversationGroupRuntime {
                     nativeGroupLongClickTarget.remove()
                 }
             }
-            val activity = findActivity(view.context) ?: return@OnItemLongClickListener false
+            val activity = ConversationGroupUtils.findActivity(view.context) ?: return@OnItemLongClickListener false
             main.post {
                 if (!activity.isFinishing && !activity.isDestroyed) {
                     ConversationGroupQuickDialog.show(
@@ -1485,7 +1485,7 @@ object ConversationGroupRuntime {
             "SELECT username FROM rconversation WHERE parentRef LIKE ?",
             arrayOf("$VIRTUAL_PREFIX%")
         ).orEmpty().asSequence()
-            .map { row -> value(row, "username") }
+            .map { row -> ConversationGroupUtils.value(row, "username") }
             .filter { it.isNotBlank() && !isVirtualTalker(it) }
             .toSet()
         return persisted + configured
@@ -1693,10 +1693,10 @@ object ConversationGroupRuntime {
                     val row = cursor.columnNames.mapIndexedNotNull { index, column ->
                         cursorValue(cursor, index)?.let { column to it }
                     }.toMap()
-                    val username = value(row, "username")
+                    val username = ConversationGroupUtils.value(row, "username")
                     if (username.isBlank()) continue
-                    val unreadCount = intValue(row, "unReadCount").coerceAtLeast(0)
-                    val unreadMuteCount = intValue(row, "unReadMuteCount").coerceAtLeast(0)
+                    val unreadCount = ConversationGroupUtils.intValue(row, "unReadCount").coerceAtLeast(0)
+                    val unreadMuteCount = ConversationGroupUtils.intValue(row, "unReadMuteCount").coerceAtLeast(0)
                     val totalUnreadCount = maxOf(unreadCount, unreadMuteCount)
                     val wechatMuted = if (totalUnreadCount > 0) {
                         runCatching { conversationApi?.getWechatDoNotDisturbState(username) }
@@ -1708,14 +1708,14 @@ object ConversationGroupRuntime {
                         username = username,
                         unreadCount = totalUnreadCount,
                         wechatMuted = wechatMuted,
-                        status = intValue(row, "status"),
-                        isSend = intValue(row, "isSend"),
-                        conversationTime = longValue(row, "conversationTime"),
-                        content = value(row, "content"),
-                        messageType = intValue(row, "msgType"),
-                        flag = longValue(row, "flag"),
-                        digest = value(row, "digest"),
-                        digestUser = value(row, "digestUser")
+                        status = ConversationGroupUtils.intValue(row, "status"),
+                        isSend = ConversationGroupUtils.intValue(row, "isSend"),
+                        conversationTime = ConversationGroupUtils.longValue(row, "conversationTime"),
+                        content = ConversationGroupUtils.value(row, "content"),
+                        messageType = ConversationGroupUtils.intValue(row, "msgType"),
+                        flag = ConversationGroupUtils.longValue(row, "flag"),
+                        digest = ConversationGroupUtils.value(row, "digest"),
+                        digestUser = ConversationGroupUtils.value(row, "digestUser")
                     )
                     result[record.username] = record
                 }
@@ -2118,7 +2118,7 @@ object ConversationGroupRuntime {
                     (state.unreadCount - state.mutedUnreadCount).coerceAtLeast(0)
                 ConversationGroupUnreadMode.HIDDEN -> 0
             }
-            val fallbackPreview = groupSummary(state.totalConversations, displayedUnread)
+            val fallbackPreview = ConversationGroupUtils.groupSummary(state.totalConversations, displayedUnread)
             val hasNativePreview = group.previewLatestMessage && latest?.let {
                 it.content.isNotBlank() || it.digest.isNotBlank()
             } == true
@@ -2310,7 +2310,7 @@ object ConversationGroupRuntime {
                 "SELECT username FROM $table WHERE username LIKE ?",
                 arrayOf("$VIRTUAL_PREFIX%")
             ).forEach { row ->
-                value(row, "username").takeIf(::isVirtualTalker)?.let(existing::add)
+                ConversationGroupUtils.value(row, "username").takeIf(::isVirtualTalker)?.let(existing::add)
             }
         }
         (existing - desiredTalkers).forEach { talker ->
@@ -2471,64 +2471,6 @@ object ConversationGroupRuntime {
             false
         }
     }
-
-    private fun virtualTalkerFromItem(item: Any): String? {
-        val direct = conversationTalkerFromItem(item)?.takeIf(::isVirtualTalker)
-        if (direct != null) return direct
-        var current: Class<*>? = item.javaClass
-        while (current != null && current != Any::class.java) {
-            KavaReflector.declaredFields(current).forEach { field ->
-                if (field.type == String::class.java) {
-                    val value = KavaReflector.readField(field, item) as? String
-                    if (isVirtualTalker(value)) return value
-                }
-            }
-            current = current.superclass
-        }
-        return null
-    }
-
-    private fun conversationTalkerFromItem(item: Any): String? {
-        return sequenceOf("field_username", "username", "userName")
-            .mapNotNull { KavaReflector.readField(item, it)?.toString() }
-            .firstOrNull { it.isNotBlank() }
-    }
-
-    private fun findActivity(context: Context?): Activity? {
-        var current = context
-        repeat(8) {
-            when (current) {
-                is Activity -> return current as Activity
-                is ContextWrapper -> current = (current as ContextWrapper).baseContext
-                else -> return null
-            }
-        }
-        return null
-    }
-
-    private fun groupSummary(count: Int, unread: Int): String {
-        return if (unread > 0) "$count 个会话 · $unread 条未读" else "$count 个会话"
-    }
-
-    private fun stableGroupKey(groupId: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(groupId.toByteArray(Charsets.UTF_8))
-        val hex = CharArray(32)
-        val digits = "0123456789abcdef"
-        repeat(16) { index ->
-            val value = bytes[index].toInt() and 0xff
-            hex[index * 2] = digits[value ushr 4]
-            hex[index * 2 + 1] = digits[value and 0x0f]
-        }
-        return String(hex)
-    }
-
-    private fun value(row: Map<String, Any>, key: String): String = row[key]?.toString().orEmpty()
-
-    private fun intValue(row: Map<String, Any>, key: String): Int =
-        (row[key] as? Number)?.toInt() ?: value(row, key).toIntOrNull() ?: 0
-
-    private fun longValue(row: Map<String, Any>, key: String): Long =
-        (row[key] as? Number)?.toLong() ?: value(row, key).toLongOrNull() ?: 0L
 
     private class ConversationMenuTarget(activity: Activity, val talker: String) {
         val activity = WeakReference(activity)
