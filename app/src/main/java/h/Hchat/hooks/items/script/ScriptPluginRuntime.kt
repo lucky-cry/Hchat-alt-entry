@@ -60,9 +60,7 @@ object ScriptPluginRuntime {
     private const val INITIAL_LOAD_POLL_MIN_MS = 250L
     private const val INITIAL_LOAD_POLL_MAX_MS = 2_000L
     private const val SEND_BUTTON_SLOW_CALLBACK_MS = 50L
-    private const val SEND_BUTTON_DIAGNOSTIC_LOG_COOLDOWN_MS = 10_000L
     private const val PROTOBUF_CALLBACK_QUEUE_CAPACITY = 128
-    private const val PROTOBUF_DROP_LOG_COOLDOWN_MS = 10_000L
     private const val SNS_PREPARE_QUEUE_CAPACITY = 32
     private const val PROCESS_MAIN = "main"
     private const val PROCESS_APPBRAND = "appbrand"
@@ -81,12 +79,9 @@ object ScriptPluginRuntime {
     private val pluginDirObservers = ConcurrentHashMap<String, FileObserver>()
     private val pluginCatalogListeners = CopyOnWriteArrayList<() -> Unit>()
     private val reloadTasks = ConcurrentHashMap<String, Runnable>()
-    private val sendButtonDiagnosticLogAt = ConcurrentHashMap<String, Long>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val protobufListenerLock = Any()
     private val protobufListenerRegistered = AtomicBoolean(false)
-    private val protobufDroppedPacketCount = AtomicLong(0L)
-    private val protobufDropLogAt = AtomicLong(0L)
     private val snsPrepareSequence = AtomicLong(0L)
     private val snsPrepareCancellations = ConcurrentHashMap<String, AtomicBoolean>()
     private val snsPrepareExecutor = ThreadPoolExecutor(
@@ -753,7 +748,7 @@ object ScriptPluginRuntime {
                 if (duration >= SEND_BUTTON_SLOW_CALLBACK_MS) {
                     val diagnosticKey = if (longClick) "slow_long" else "slow"
                     val label = if (longClick) "长按发送按钮" else "发送按钮"
-                    logSendButtonDiagnostic(
+                    ScriptPluginDiagnostics.logSendButtonDiagnostic(
                         "$diagnosticKey:${loaded.plugin.id}",
                         "${label}回调耗时: ${loaded.plugin.name} ${duration}ms"
                     )
@@ -907,7 +902,7 @@ object ScriptPluginRuntime {
                 }
             }
         } catch (_: RejectedExecutionException) {
-            logDroppedProtobufPacket()
+            ScriptPluginDiagnostics.logDroppedProtobufPacket()
         }
     }
 
@@ -1147,7 +1142,7 @@ object ScriptPluginRuntime {
             updateProtobufPacketListener()
             currentBridge.unhookPlugin(plugin.id)
             h.Hchat.utils.HLog.e("$TAG 插件加载失败: ${plugin.name} ${it.message}", it)
-            writePluginLoadError(plugin, it)
+            ScriptPluginDiagnostics.writePluginLoadError(plugin, it)
             notifyPluginCatalogChanged()
         }
     }
@@ -1665,53 +1660,13 @@ object ScriptPluginRuntime {
         }
     }
 
-    private fun logDroppedProtobufPacket() {
-        protobufDroppedPacketCount.incrementAndGet()
-        val now = SystemClock.elapsedRealtime()
-        val previous = protobufDropLogAt.get()
-        if (previous != 0L && now - previous < PROTOBUF_DROP_LOG_COOLDOWN_MS) return
-        if (!protobufDropLogAt.compareAndSet(previous, now)) return
-        val dropped = protobufDroppedPacketCount.getAndSet(0L)
-        h.Hchat.utils.HLog.e("$TAG 数据包回调队列已满，已丢弃 $dropped 个事件")
-    }
-
     private fun logBusySendButtonPlugin(loaded: LoadedPlugin, longClick: Boolean) {
         val diagnosticKey = if (longClick) "busy_long" else "busy"
         val label = if (longClick) "长按发送按钮" else "发送按钮"
-        logSendButtonDiagnostic(
+        ScriptPluginDiagnostics.logSendButtonDiagnostic(
             "$diagnosticKey:${loaded.plugin.id}",
             "${label}跳过忙碌插件: ${loaded.plugin.name}"
         )
-    }
-
-    private fun logSendButtonDiagnostic(key: String, message: String) {
-        val now = SystemClock.elapsedRealtime()
-        var shouldLog = false
-        sendButtonDiagnosticLogAt.compute(key) { _, previous ->
-            if (previous == null || now - previous >= SEND_BUTTON_DIAGNOSTIC_LOG_COOLDOWN_MS) {
-                shouldLog = true
-                now
-            } else {
-                previous
-            }
-        }
-        if (shouldLog) h.Hchat.utils.HLog.e("$TAG $message")
-    }
-
-    private fun writePluginLoadError(plugin: ScriptPlugin, throwable: Throwable) {
-        runCatching {
-            if (!plugin.dir.isDirectory) plugin.dir.mkdirs()
-            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-            File(plugin.dir, "log.txt").appendText(
-                buildString {
-                    append('[').append(time).append("] ERROR 插件加载失败")
-                    append('\n').append(throwable::class.java.name).append(": ").append(throwable.message.orEmpty())
-                    append('\n')
-                }
-            )
-        }.onFailure {
-            h.Hchat.utils.HLog.e("$TAG 写入插件加载错误日志失败: ${plugin.name} ${it.message}", it)
-        }
     }
 
     @Synchronized
