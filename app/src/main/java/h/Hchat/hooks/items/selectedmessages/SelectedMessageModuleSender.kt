@@ -7,6 +7,7 @@ import android.os.Looper
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.model.WeChatMessage
 import h.Hchat.hooks.api.media.WeChatVideoApi
+import h.Hchat.hooks.api.media.WeChatModernVideoSender
 import h.Hchat.hooks.core.FeatureContext
 import java.io.File
 import java.util.ArrayDeque
@@ -267,7 +268,7 @@ class SelectedMessageModuleSender(
                 1 -> messageApi?.sendText(target, content) == true
                 34 -> mediaApi?.voices()?.send(target, plan.source, snapshot.voiceDurationMillis) == true
                 42 -> messageApi?.sendRaw(target, content, 42) == true
-                43, 62 -> mediaApi?.videos()?.send(target, plan.source) == true
+                43, 62 -> sendVideo(target, plan.source)
                 47 -> mediaApi?.sendEmoji(target, plan.source) == true
                 48 -> messageApi?.sendRaw(target, content, 48) == true
                 49 -> messageApi?.sendXml(target, content) == true
@@ -278,6 +279,17 @@ class SelectedMessageModuleSender(
         }.getOrDefault(false)
         if (sent) batch.success++
         advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+    }
+
+    private fun sendVideo(target: String, path: String): Boolean {
+        val legacy = WeChatApis.media()?.videos() ?: return false
+        if (runCatching { legacy.send(target, path) }.getOrDefault(false)) return true
+        // 8.0.80 旧 CopyVideoTask 定位已失效，改用新的 SendVideoTask 管线。
+        return runCatching {
+            WeChatModernVideoSender(context, legacy).send(target, path)
+        }.onFailure {
+            logger("视频转发新管线发送失败: target=$target", it)
+        }.getOrDefault(false)
     }
 
     private fun resolveVideoPath(snapshot: SelectedMessageSnapshot): String {
@@ -339,17 +351,12 @@ class SelectedMessageModuleSender(
                     main.post {
                         if (activeBatch !== batch || activeToken != token) return@post
                         val sent = runCatching {
-                            WeChatApis.media()?.videos()?.send(target, file.absolutePath) == true
+                            sendVideo(target, file.absolutePath)
                         }.onFailure {
                             logger("视频转发发送失败: target=$target", it)
                         }.getOrDefault(false)
-                        if (sent) {
-                            batch.success++
-                            advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
-                        } else {
-                            // 静默发送 API 不可用时，用已下载文件走微信原生转发页。
-                            launchRetransmit(batch, snapshot, target, file.absolutePath)
-                        }
+                        if (sent) batch.success++
+                        advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
                     }
                 }
 
