@@ -397,4 +397,19 @@ final class DexFinderPredicates {
                 && params[2] == boolean.class;
     }
 
+    static boolean isKotlinFlowReturn(Method method) {
+        if (method == null || method.getReturnType() == null) return false;
+        String name = method.getReturnType().getName();
+        return name != null && name.startsWith("kotlinx.coroutines.flow.");
+    }
+
+    static boolean isContactCardXmlMethod(Method method) {
+        if (method == null || !KavaReflector.isStatic(method)) return false;
+        if (method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && params[0] == String.class
+                && !params[1].isPrimitive();
+    }
+
 }

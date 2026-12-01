@@ -1609,7 +1609,7 @@ public class DexFinder {
                     Method method = methodData.getMethodInstance(classLoader);
                     if (!isSendImageAsyncSubmitMethod(method)) continue;
                     KavaReflector.accessible(method);
-                    if (isKotlinFlowReturn(method)) return method;
+                    if (DexFinderPredicates.isKotlinFlowReturn(method)) return method;
                     if (fallback == null) fallback = method;
                 } catch (Throwable ignored) {}
             }
@@ -2803,14 +2803,14 @@ public class DexFinder {
     public void resolveContactCardApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isContactCardXmlMethod(contactCardXmlMethod)) return;
+            if (DexFinderPredicates.isContactCardXmlMethod(contactCardXmlMethod)) return;
 
             List<MethodData> methods = dexKit.findMethod(
                     mkMethodUsingStrings("MicroMsg.SendContactCardHelper", "getBizNameCardString"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isContactCardXmlMethod(method)) continue;
+                    if (!DexFinderPredicates.isContactCardXmlMethod(method)) continue;
                     contactCardXmlMethod = KavaReflector.accessible(method);
                     break;
                 } catch (Throwable ignored) {}
@@ -2821,7 +2821,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isContactCardXmlMethod(method)) continue;
+                        if (!DexFinderPredicates.isContactCardXmlMethod(method)) continue;
                         contactCardXmlMethod = KavaReflector.accessible(method);
                         break;
                     } catch (Throwable ignored) {}
@@ -4491,12 +4491,6 @@ public class DexFinder {
                 && params[0] == sendImageAsyncParamsClass;
     }
 
-    private boolean isKotlinFlowReturn(Method method) {
-        if (method == null || method.getReturnType() == null) return false;
-        String name = method.getReturnType().getName();
-        return name != null && name.startsWith("kotlinx.coroutines.flow.");
-    }
-
     private boolean isImageCdnTaskClass(Class<?> clazz) {
         if (clazz == null) return false;
         return KavaReflector.findFieldRecursive(clazz, "field_mediaId") != null
@@ -4541,15 +4535,6 @@ public class DexFinder {
                 && marsCdnDownloadRequestClass != null
                 && marsCdnDownloadCallbackClass != null
                 && marsCdnStartDownloadMethod != null;
-    }
-
-    private boolean isContactCardXmlMethod(Method method) {
-        if (method == null || !KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && params[0] == String.class
-                && !params[1].isPrimitive();
     }
 
     private Method findPatCreatePairMethod(Class<?> owner) {
