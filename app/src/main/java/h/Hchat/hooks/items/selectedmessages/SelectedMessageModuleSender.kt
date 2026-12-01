@@ -293,13 +293,28 @@ class SelectedMessageModuleSender(
         target: String
     ): Boolean {
         val payload = snapshot.retransmit ?: return false
-        val content = payload.content.ifBlank { snapshot.content }
-        val cdnUrl = WeChatMessage.xmlAttr(content, "cdnvideourl")
-        val aesKey = WeChatMessage.xmlAttr(content, "aeskey")
-        if (cdnUrl.isBlank() || aesKey.isBlank()) return false
         val videoApi = WeChatApis.media()?.videos() ?: return false
-        val md5 = WeChatMessage.xmlAttr(content, "md5")
+        val content = payload.content.ifBlank { snapshot.content }
+        var cdnUrl = WeChatMessage.xmlAttr(content, "cdnvideourl")
+        var aesKey = WeChatMessage.xmlAttr(content, "aeskey")
+        var md5 = WeChatMessage.xmlAttr(content, "md5")
             .ifBlank { WeChatMessage.xmlAttr(content, "newmd5") }
+        if (cdnUrl.isBlank() || aesKey.isBlank()) {
+            val tokens = listOf(payload.fileName, snapshot.imagePath)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val info = tokens.firstNotNullOfOrNull { token ->
+                runCatching { videoApi.resolveDownloadInfo(token) }.getOrNull()
+                    ?.takeIf { it.cdnUrl.isNotBlank() && it.aesKey.isNotBlank() }
+            }
+            if (info != null) {
+                cdnUrl = info.cdnUrl
+                aesKey = info.aesKey
+                if (md5.isBlank()) md5 = info.md5
+            }
+        }
+        if (cdnUrl.isBlank() || aesKey.isBlank()) return false
         val dir = File(context.hostContext().cacheDir, "hchat_forward_video").apply { mkdirs() }
         val output = File(dir, "${md5.ifBlank { snapshot.msgId.toString() }}.mp4")
         val token = UUID.randomUUID().toString()
