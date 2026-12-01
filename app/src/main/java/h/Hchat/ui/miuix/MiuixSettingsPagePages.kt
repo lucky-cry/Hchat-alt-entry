@@ -713,6 +713,7 @@ fun ScriptPluginSettingsContent(
                         showSettings = ScriptPluginRuntime.canOpenSettings(plugin),
                         onOpenReadme = { onOpenReadme(plugin) },
                         onOpenSettings = {
+                            ScriptPluginRuntime.bindSettingsHost(context)
                             val result = ScriptPluginRuntime.callOpenSettings(plugin.id)
                             if (result.isFailure) {
                                 Toast.makeText(

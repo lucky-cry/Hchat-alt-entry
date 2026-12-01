@@ -1,6 +1,8 @@
 package h.Hchat.hooks.items.script
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.os.FileObserver
 import android.os.Handler
@@ -704,6 +706,19 @@ object ScriptPluginRuntime {
         return runCatching {
             ScriptPluginCallbackDetector.detect(plugin.mainFile.readText(Charsets.UTF_8)).hasOpenSettings
         }.getOrDefault(false)
+    }
+
+    fun bindSettingsHost(context: Context) {
+        var current: Context? = context
+        var guard = 0
+        while (current != null && guard < 32) {
+            guard++
+            if (current is Activity) {
+                ScriptPluginBridge.bindSettingsHost(current)
+                return
+            }
+            current = (current as? ContextWrapper)?.baseContext
+        }
     }
 
     fun callOpenSettings(pluginId: String): Result<Unit> {
