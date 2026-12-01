@@ -140,10 +140,18 @@ class SelectedMessageModuleSender(
             return
         }
         val nativeType = snapshot.type and 0xffff
-        if ((nativeType == 43 || nativeType == 62) &&
-            batch.targetIndex < batch.targets.size &&
-            tryDownloadVideoDirect(batch, snapshot, batch.targets[batch.targetIndex])
-        ) {
+        if ((nativeType == 43 || nativeType == 62) && batch.targetIndex < batch.targets.size) {
+            if (tryDownloadVideoDirect(batch, snapshot, batch.targets[batch.targetIndex])) {
+                return
+            }
+            // 没有可用文件也没有 CDN 信息时，native MsgRetransmitUI 会拿着空
+            // Retr_File_Name 一直等下载。这里直接结束该目标，让进度框尽快关闭。
+            logger(
+                "视频转发缺少文件/下载信息，跳过: msgId=${snapshot.msgId} " +
+                    "fileName=${payload.fileName}",
+                null
+            )
+            advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
             return
         }
         if (batch.targetIndex >= batch.targets.size) {
