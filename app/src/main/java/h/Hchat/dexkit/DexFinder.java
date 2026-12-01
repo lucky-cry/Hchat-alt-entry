@@ -535,9 +535,9 @@ public class DexFinder {
             issues.add("sendXml/appMsgParse");
         }
         if (!isSendTextRequestApiValid()) issues.add("sendText");
-        if (!isSendImageMethod(sendImageMethod)) issues.add("sendImage");
+        if (!DexFinderPredicates.isSendImageMethod(sendImageMethod)) issues.add("sendImage");
         // sendVideo 在 8.0.80 可能缺少独立高层入口（视频走其他链路），不作为整份缓存作废条件。
-        if (serviceGetterMethod == null || !isServiceGetterMethod(serviceGetterMethod)) {
+        if (serviceGetterMethod == null || !DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) {
             issues.add("serviceGetter");
         }
         if (!networkQueueLocatorResolved || netQueueClass == null) issues.add("networkQueue");
@@ -1027,15 +1027,15 @@ public class DexFinder {
     // ============ 文本消息发送 ============
     public void resolveServiceManagerApi() {
         boolean loaded = ensureSnapshotLoaded();
-        if (loaded && isServiceGetterMethod(serviceGetterMethod)) return;
+        if (loaded && DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) return;
         try {
-            if (isServiceGetterMethod(serviceGetterMethod)) return;
+            if (DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) return;
             List<MethodData> methods = dexKit.findMethod(
                     mkMethodUsingStrings("calling getService(...)"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isServiceGetterMethod(method)) continue;
+                    if (!DexFinderPredicates.isServiceGetterMethod(method)) continue;
                     KavaReflector.accessible(method);
                     serviceGetterMethod = method;
                     break;
@@ -1218,7 +1218,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isSendImageMethod(method)) continue;
+                        if (!DexFinderPredicates.isSendImageMethod(method)) continue;
                         KavaReflector.accessible(method);
                         sendImageMethod = method;
                         break;
@@ -3197,7 +3197,7 @@ public class DexFinder {
         // 命中旧快照时默认跳过；缓存修复必须用 force=true 真正重跑。
         if (!force && ensureSnapshotLoaded()) return;
         try {
-            if (!isServiceGetterMethod(serviceGetterMethod)) {
+            if (!DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) {
                 resolveServiceManagerApi();
             }
             if (!isContactMuteMethod(contactMuteEnableMethod)) {
@@ -4396,18 +4396,6 @@ public class DexFinder {
         }
     }
 
-    private boolean isSendImageMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length < 8) return false;
-        return params[0] == Context.class
-                && params[1] == String.class
-                && params[2] == String.class
-                && (params[3] == int.class || params[3] == Integer.class)
-                && params[4] == String.class
-                && params[5] == String.class;
-    }
-
     private boolean isImageBestPathMethod(Method method) {
         if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != String.class) {
             return false;
@@ -4482,7 +4470,7 @@ public class DexFinder {
     }
 
     private boolean isSendImageAppInfoMethod(Method method) {
-        if (!isSendImageMethod(method)) return false;
+        if (!DexFinderPredicates.isSendImageMethod(method)) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 8
                 && params[5] == String.class
@@ -4635,16 +4623,6 @@ public class DexFinder {
         return params.length == 2
                 && params[0] == String.class
                 && !params[1].isPrimitive();
-    }
-
-    private boolean isServiceGetterMethod(Method method) {
-        if (method == null || !KavaReflector.isStatic(method)) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && params[0] == Class.class
-                && method.getReturnType() != void.class;
     }
 
     private Method findPatCreatePairMethod(Class<?> owner) {

@@ -302,4 +302,26 @@ final class DexFinderPredicates {
         return false;
     }
 
+    static boolean isSendImageMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length < 8) return false;
+        return params[0] == Context.class
+                && params[1] == String.class
+                && params[2] == String.class
+                && (params[3] == int.class || params[3] == Integer.class)
+                && params[4] == String.class
+                && params[5] == String.class;
+    }
+
+    static boolean isServiceGetterMethod(Method method) {
+        if (method == null || !KavaReflector.isStatic(method)) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && params[0] == Class.class
+                && method.getReturnType() != void.class;
+    }
+
 }
