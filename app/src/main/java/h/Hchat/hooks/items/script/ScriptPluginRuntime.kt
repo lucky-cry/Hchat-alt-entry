@@ -63,9 +63,6 @@ object ScriptPluginRuntime {
     private const val SEND_BUTTON_DIAGNOSTIC_LOG_COOLDOWN_MS = 10_000L
     private const val PROTOBUF_CALLBACK_QUEUE_CAPACITY = 128
     private const val PROTOBUF_DROP_LOG_COOLDOWN_MS = 10_000L
-    private const val VIDEO_DOWNLOAD_CALLBACK_QUEUE_CAPACITY = 32
-    private const val VIDEO_DOWNLOAD_DROP_LOG_COOLDOWN_MS = 10_000L
-    private const val VIDEO_DOWNLOAD_TASK_DEDUP_WINDOW_MS = 10 * 60_000L
     private const val FINDER_MEDIA_DOWNLOAD_CALLBACK_QUEUE_CAPACITY = 32
     private const val FINDER_MEDIA_DOWNLOAD_DROP_LOG_COOLDOWN_MS = 10_000L
     private const val FINDER_MEDIA_DOWNLOAD_TASK_DEDUP_WINDOW_MS = 10 * 60_000L
@@ -95,9 +92,6 @@ object ScriptPluginRuntime {
     private val protobufListenerRegistered = AtomicBoolean(false)
     private val protobufDroppedPacketCount = AtomicLong(0L)
     private val protobufDropLogAt = AtomicLong(0L)
-    private val videoDownloadDroppedCount = AtomicLong(0L)
-    private val videoDownloadDropLogAt = AtomicLong(0L)
-    private val videoDownloadTasks = ConcurrentHashMap<String, Long>()
     private val finderMediaDownloadDroppedCount = AtomicLong(0L)
     private val finderMediaDownloadDropLogAt = AtomicLong(0L)
     private val finderMediaDownloadTasks = ConcurrentHashMap<String, Long>()
@@ -122,17 +116,6 @@ object ScriptPluginRuntime {
         ArrayBlockingQueue(PROTOBUF_CALLBACK_QUEUE_CAPACITY),
         { runnable ->
             Thread(runnable, "Hchat-Script-Protobuf").apply { isDaemon = true }
-        },
-        ThreadPoolExecutor.AbortPolicy()
-    )
-    private val videoDownloadCallbackExecutor = ThreadPoolExecutor(
-        2,
-        2,
-        0L,
-        TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue(VIDEO_DOWNLOAD_CALLBACK_QUEUE_CAPACITY),
-        { runnable ->
-            Thread(runnable, "Hchat-Script-VideoDownload").apply { isDaemon = true }
         },
         ThreadPoolExecutor.AbortPolicy()
     )
@@ -866,96 +849,24 @@ object ScriptPluginRuntime {
     }
 
     fun dispatchOnVideoDownload(msgInfoBean: ScriptMessageBean) {
-        if (!msgInfoBean.isVideo()) return
         val targets = loadedPlugins.values
-            .asSequence()
             .filter { it.hasVideoDownloadCallback }
-            .sortedBy { it.plugin.id.lowercase(Locale.US) }
-            .toList()
+            .map {
+                ScriptPluginVideoDownloadCallbacks.Target(
+                    id = it.plugin.id,
+                    name = it.plugin.name,
+                    dir = it.plugin.dir,
+                    interpreter = it.interpreter
+                )
+            }
         if (targets.isEmpty()) return
-        val currentBridge = bridge ?: return
-        val taskKey = videoDownloadTaskKey(msgInfoBean)
-        if (!acquireVideoDownloadTask(taskKey)) return
-        try {
-            videoDownloadCallbackExecutor.execute {
-                try {
-                    if (targets.none { loadedPlugins[it.plugin.id] === it }) {
-                        videoDownloadTasks.remove(taskKey)
-                        return@execute
-                    }
-                    val path = downloadCallbackVideo(currentBridge, msgInfoBean)
-                    if (path == null) {
-                        videoDownloadTasks.remove(taskKey)
-                        return@execute
-                    }
-                    try {
-                        val talker = msgInfoBean.getTalker()
-                        val senderWxid = msgInfoBean.getSendTalker()
-                        for (loaded in targets) {
-                            if (loadedPlugins[loaded.plugin.id] !== loaded) continue
-                            try {
-                                withInterpreterLock(loaded.interpreter) {
-                                    if (loadedPlugins[loaded.plugin.id] !== loaded) return@withInterpreterLock
-                                    loaded.interpreter.set("__hchat_video_msg_info", msgInfoBean)
-                                    loaded.interpreter.set("__hchat_video_path", path)
-                                    loaded.interpreter.set("__hchat_video_talker", talker)
-                                    loaded.interpreter.set("__hchat_video_sender", senderWxid)
-                                    loaded.interpreter.eval(
-                                        "onVideoDownload(__hchat_video_msg_info, " +
-                                            "__hchat_video_path, " +
-                                            "__hchat_video_talker, " +
-                                            "__hchat_video_sender);"
-                                    )
-                                }
-                            } catch (t: Throwable) {
-                                if (!ScriptPluginCallbackDetector.isMissingCallbackError(t, "onVideoDownload")) {
-                                    h.Hchat.utils.HLog.e(
-                                        "$TAG 视频下载回调失败: ${loaded.plugin.name} ${t.message}",
-                                        t
-                                    )
-                                    bridge?.log(
-                                        loaded.plugin.name,
-                                        loaded.plugin.dir,
-                                        "视频下载回调失败: ${t.message}"
-                                    )
-                                }
-                            }
-                        }
-                    } finally {
-                        runCatching { File(path).delete() }
-                    }
-                } catch (t: Throwable) {
-                    videoDownloadTasks.remove(taskKey)
-                    h.Hchat.utils.HLog.e("$TAG 视频下载监听任务失败: ${t.message}", t)
-                }
-            }
-        } catch (_: RejectedExecutionException) {
-            videoDownloadTasks.remove(taskKey)
-            logDroppedVideoDownload()
-        }
-    }
-
-    private fun videoDownloadTaskKey(msgInfoBean: ScriptMessageBean): String {
-        val talker = msgInfoBean.getTalker()
-        val stableId = msgInfoBean.getMsgId().takeIf { it > 0L }
-            ?.let { "msg:$it" }
-            ?: msgInfoBean.getMsgSvrId().takeIf { it > 0L }?.let { "svr:$it" }
-            ?: "time:${msgInfoBean.getCreateTime()}:${msgInfoBean.getContent().hashCode()}"
-        return "$talker|$stableId"
-    }
-
-    private fun acquireVideoDownloadTask(taskKey: String): Boolean {
-        val now = System.currentTimeMillis()
-        videoDownloadTasks.entries.forEach { (key, timestamp) ->
-            if (now - timestamp >= VIDEO_DOWNLOAD_TASK_DEDUP_WINDOW_MS) {
-                videoDownloadTasks.remove(key, timestamp)
-            }
-        }
-        while (true) {
-            val previous = videoDownloadTasks.putIfAbsent(taskKey, now) ?: return true
-            if (now - previous < VIDEO_DOWNLOAD_TASK_DEDUP_WINDOW_MS) return false
-            if (videoDownloadTasks.replace(taskKey, previous, now)) return true
-        }
+        ScriptPluginVideoDownloadCallbacks.dispatch(
+            msgInfoBean = msgInfoBean,
+            targets = targets,
+            bridge = bridge,
+            isLoaded = { id -> loadedPlugins[id]?.hasVideoDownloadCallback == true },
+            lock = { interpreter, block -> withInterpreterLock(interpreter) { block() } }
+        )
     }
 
     fun hasFinderMediaDownloadCallback(): Boolean {
@@ -1078,28 +989,6 @@ object ScriptPluginRuntime {
                 return true
             }
         }
-    }
-
-    private fun downloadCallbackVideo(
-        currentBridge: ScriptPluginBridge,
-        msgInfoBean: ScriptMessageBean
-    ): String? {
-        val cacheDir = File(currentBridge.scriptDir.parentFile ?: currentBridge.scriptDir, "Cache")
-            .apply { if (!isDirectory) mkdirs() }
-        val messageId = msgInfoBean.getMsgId().takeIf { it > 0L }
-            ?: msgInfoBean.getMsgSvrId().takeIf { it > 0L }
-            ?: msgInfoBean.getCreateTime().takeIf { it > 0L }
-            ?: System.currentTimeMillis()
-        val sender = safeCallbackFilePart(
-            msgInfoBean.getSendTalker().ifBlank { msgInfoBean.getSender() }
-        )
-        val file = File(
-            cacheDir,
-            "Hchat_VideoCallback_${sender}_${messageId}_${System.currentTimeMillis()}.mp4"
-        )
-        return ScriptWaBridge(currentBridge)
-            .downloadVideoForListener(msgInfoBean, file.absolutePath)
-            ?.absolutePath
     }
 
     private fun downloadCallbackFinderMedia(
@@ -1973,16 +1862,6 @@ object ScriptPluginRuntime {
         if (!protobufDropLogAt.compareAndSet(previous, now)) return
         val dropped = protobufDroppedPacketCount.getAndSet(0L)
         h.Hchat.utils.HLog.e("$TAG 数据包回调队列已满，已丢弃 $dropped 个事件")
-    }
-
-    private fun logDroppedVideoDownload() {
-        videoDownloadDroppedCount.incrementAndGet()
-        val now = SystemClock.elapsedRealtime()
-        val previous = videoDownloadDropLogAt.get()
-        if (previous != 0L && now - previous < VIDEO_DOWNLOAD_DROP_LOG_COOLDOWN_MS) return
-        if (!videoDownloadDropLogAt.compareAndSet(previous, now)) return
-        val dropped = videoDownloadDroppedCount.getAndSet(0L)
-        h.Hchat.utils.HLog.e("$TAG 视频下载回调队列已满，已丢弃 $dropped 个事件")
     }
 
     private fun logDroppedFinderMediaDownload() {
