@@ -19,7 +19,9 @@ final class DexCacheGroups {
             {"cache.protobuf.version", "1", "protobuf"},
             {"cache.sendtext.version", "2", "sendText"},
             {"cache.voice.version", "1", "voice"},
-            {"cache.image.version", "1", "image"}
+            {"cache.image.version", "1", "image"},
+            {"cache.sns.version", "1", "sns"},
+            {"cache.contact.version", "1", "getContact"}
     };
 
     private DexCacheGroups() {
