@@ -2327,7 +2327,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiFilePathMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiFilePathMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiFilePathMethod = method;
                         break;
@@ -2343,8 +2343,8 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiDecodeDataMethod(method)) continue;
-                        Method getter = findEmojiDecodeManagerGetter(method.getDeclaringClass());
+                        if (!DexFinderPredicates.isEmojiDecodeDataMethod(method)) continue;
+                        Method getter = DexFinderPredicates.findEmojiDecodeManagerGetter(method.getDeclaringClass());
                         if (getter == null) continue;
                         emojiDecodeDataMethod = KavaReflector.accessible(method);
                         emojiDecodeManagerGetterMethod = KavaReflector.accessible(getter);
@@ -2739,8 +2739,8 @@ public class DexFinder {
     public void resolveTransferQueryApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isTransferQueryClass(transferQueryClass)
-                    && isTransferQueryResponseMethod(transferQueryResponseMethod, transferQueryClass)) return;
+            if (DexFinderPredicates.isTransferQueryClass(transferQueryClass)
+                    && DexFinderPredicates.isTransferQueryResponseMethod(transferQueryResponseMethod, transferQueryClass)) return;
 
             List<ClassData> classes = dexKit.findClass(
                     mkClassUsingStrings("Micromsg.NetSceneTenpayRemittanceQuery",
@@ -2748,8 +2748,8 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                    Method response = findTransferQueryResponseMethod(cl);
-                    if (!isTransferQueryClass(cl) || response == null) continue;
+                    Method response = DexFinderPredicates.findTransferQueryResponseMethod(cl);
+                    if (!DexFinderPredicates.isTransferQueryClass(cl) || response == null) continue;
                     transferQueryClass = cl;
                     transferQueryResponseMethod = response;
                     break;
@@ -4791,7 +4791,7 @@ public class DexFinder {
         Class<?>[] params = method.getParameterTypes();
         if (params.length < 4) return false;
         return params[0] == String.class
-                && isEmojiInfoClass(params[1]);
+                && DexFinderPredicates.isEmojiInfoClass(params[1]);
     }
 
     private boolean isEmojiManagerSendMethod(Method method) {
@@ -4806,13 +4806,13 @@ public class DexFinder {
     }
 
     private boolean isEmojiGetByMd5Method(Method method) {
-        if (method == null || !isEmojiInfoClass(method.getReturnType())) return false;
+        if (method == null || !DexFinderPredicates.isEmojiInfoClass(method.getReturnType())) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && params[0] == String.class;
     }
 
     private boolean isEmojiCreateInfoMethod(Method method) {
-        if (method == null || !isEmojiInfoClass(method.getReturnType())) return false;
+        if (method == null || !DexFinderPredicates.isEmojiInfoClass(method.getReturnType())) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 4
                 && params[0] == String.class
@@ -4824,7 +4824,7 @@ public class DexFinder {
     private boolean isEmojiUpdateInfoMethod(Method method) {
         if (method == null || method.getReturnType() != void.class) return false;
         Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && isEmojiInfoClass(params[0]);
+        return params.length == 1 && DexFinderPredicates.isEmojiInfoClass(params[0]);
     }
 
     private boolean isNoArgStringMethod(Method method) {
@@ -4837,41 +4837,6 @@ public class DexFinder {
         if (method == null || method.getReturnType() != boolean.class) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && params[0] == String.class;
-    }
-
-    private boolean isEmojiFilePathMethod(Method method) {
-        if (method == null || method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return KavaReflector.isStatic(method)
-                && params.length == 3
-                && params[0] == String.class
-                && params[1] == String.class
-                && params[2] == String.class;
-    }
-
-    private boolean isEmojiDecodeDataMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != byte[].class) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && "com.tencent.mm.api.IEmojiInfo".equals(params[0].getName());
-    }
-
-    private Method findEmojiDecodeManagerGetter(Class<?> managerClass) {
-        if (managerClass == null) return null;
-        for (Method method : KavaReflector.declaredMethods(managerClass)) {
-            if (KavaReflector.isStatic(method)
-                    && method.getParameterTypes().length == 0
-                    && method.getReturnType() == managerClass) {
-                return method;
-            }
-        }
-        return null;
-    }
-
-    private boolean isEmojiInfoClass(Class<?> clazz) {
-        return clazz != null && "com.tencent.mm.storage.emotion.EmojiInfo".equals(clazz.getName());
     }
 
     private boolean isTransferOperationClass(Class<?> clazz) {
@@ -4887,35 +4852,6 @@ public class DexFinder {
         } catch (Throwable ignored) {
             return "com.tencent.mm.plugin.remittance.model.n0".equals(clazz.getName());
         }
-    }
-
-    private boolean isTransferQueryClass(Class<?> clazz) {
-        if (clazz == null) return false;
-        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
-            Class<?>[] p = ctor.getParameterTypes();
-            if ((p.length == 5 || p.length == 6)
-                    && p[0] == int.class && p[1] == String.class && p[2] == String.class
-                    && p[3] == int.class && p[4] == String.class
-                    && (p.length == 5 || p[5] == String.class)) return true;
-        }
-        return false;
-    }
-
-    private Method findTransferQueryResponseMethod(Class<?> clazz) {
-        if (clazz == null) return null;
-        for (Method method : KavaReflector.declaredMethods(clazz)) {
-            if (isTransferQueryResponseMethod(method, clazz)) return method;
-        }
-        return null;
-    }
-
-    private boolean isTransferQueryResponseMethod(Method method, Class<?> owner) {
-        if (method == null || owner == null || method.getDeclaringClass() != owner
-                || java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                || method.getReturnType() != void.class) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return p.length == 3 && p[0] == int.class && p[1] == String.class
-                && "org.json.JSONObject".equals(p[2].getName());
     }
 
     private boolean isVerifyUserClass(Class<?> clazz) {
@@ -5311,8 +5247,8 @@ public class DexFinder {
     }
 
     public boolean hasTransferQueryApi() {
-        return isTransferQueryClass(transferQueryClass)
-                && isTransferQueryResponseMethod(transferQueryResponseMethod, transferQueryClass);
+        return DexFinderPredicates.isTransferQueryClass(transferQueryClass)
+                && DexFinderPredicates.isTransferQueryResponseMethod(transferQueryResponseMethod, transferQueryClass);
     }
 
     public boolean hasVerifyUserApi() {

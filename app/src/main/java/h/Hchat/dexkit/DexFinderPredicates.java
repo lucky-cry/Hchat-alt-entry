@@ -2,6 +2,7 @@ package h.Hchat.dexkit;
 
 import android.content.Context;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
 import h.Hchat.utils.KavaReflector;
@@ -68,6 +69,70 @@ final class DexFinderPredicates {
         if (method.getReturnType() != appMsgClass) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && params[0] == String.class;
+    }
+
+    static boolean isEmojiFilePathMethod(Method method) {
+        if (method == null || method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return KavaReflector.isStatic(method)
+                && params.length == 3
+                && params[0] == String.class
+                && params[1] == String.class
+                && params[2] == String.class;
+    }
+
+    static boolean isEmojiDecodeDataMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != byte[].class) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && "com.tencent.mm.api.IEmojiInfo".equals(params[0].getName());
+    }
+
+    static Method findEmojiDecodeManagerGetter(Class<?> managerClass) {
+        if (managerClass == null) return null;
+        for (Method method : KavaReflector.declaredMethods(managerClass)) {
+            if (KavaReflector.isStatic(method)
+                    && method.getParameterTypes().length == 0
+                    && method.getReturnType() == managerClass) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    static boolean isEmojiInfoClass(Class<?> clazz) {
+        return clazz != null && "com.tencent.mm.storage.emotion.EmojiInfo".equals(clazz.getName());
+    }
+
+    static boolean isTransferQueryClass(Class<?> clazz) {
+        if (clazz == null) return false;
+        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
+            Class<?>[] p = ctor.getParameterTypes();
+            if ((p.length == 5 || p.length == 6)
+                    && p[0] == int.class && p[1] == String.class && p[2] == String.class
+                    && p[3] == int.class && p[4] == String.class
+                    && (p.length == 5 || p[5] == String.class)) return true;
+        }
+        return false;
+    }
+
+    static Method findTransferQueryResponseMethod(Class<?> clazz) {
+        if (clazz == null) return null;
+        for (Method method : KavaReflector.declaredMethods(clazz)) {
+            if (isTransferQueryResponseMethod(method, clazz)) return method;
+        }
+        return null;
+    }
+
+    static boolean isTransferQueryResponseMethod(Method method, Class<?> owner) {
+        if (method == null || owner == null || method.getDeclaringClass() != owner
+                || java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                || method.getReturnType() != void.class) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return p.length == 3 && p[0] == int.class && p[1] == String.class
+                && "org.json.JSONObject".equals(p[2].getName());
     }
 
 }
