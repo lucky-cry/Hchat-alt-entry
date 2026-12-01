@@ -119,40 +119,6 @@ private class HchatExtraHooker(
     private val context: FeatureContext,
     private val logger: (String, Throwable?) -> Unit
 ) {
-    private data class MessageDetailsBinding(
-        val root: View,
-        val nativeTimeLabel: TextView?,
-        val holder: Any,
-        val container: View?,
-        val nativeMessage: Any?,
-        val details: MessageDetails
-    )
-
-    private data class MessageDetailsBindState(
-        val holder: Any?,
-        val root: View? = null,
-        var message: Any? = null
-    )
-
-    private data class AvatarDetailsAnchor(
-        val parent: RelativeLayout,
-        val positionView: View,
-        val hidden: Boolean
-    )
-
-    private data class MessageAccessorKey(
-        val type: Class<*>,
-        val getter: String,
-        val primaryField: String,
-        val fallbackField: String
-    )
-
-    private data class MessageAccessor(
-        val getter: Method?,
-        val primaryField: Field?,
-        val fallbackField: Field?
-    )
-
     private val prefs = HchatStorage.preferences(context.hostContext(), HchatExtraSettings.PREFS_NAME)
     private val timeFormatterCache = ConcurrentHashMap<String, DateTimeFormatter>()
     private val hideAvatarPrefs = HchatStorage.preferences(
@@ -2889,18 +2855,3 @@ private class HchatExtraHooker(
         )
     }
 }
-
-private data class MessageDetails(
-    val type: Int,
-    val id: Long,
-    val serverId: Long,
-    val talker: String,
-    val sender: String,
-    val content: String,
-    val body: String,
-    val msgSource: String,
-    val atUserList: String,
-    val nativeClassName: String,
-    val createTime: Long,
-    val isSelf: Boolean
-)

@@ -18,7 +18,8 @@ final class DexCacheGroups {
             {"cache.wish.version", "1", "wish"},
             {"cache.protobuf.version", "1", "protobuf"},
             {"cache.sendtext.version", "2", "sendText"},
-            {"cache.voice.version", "1", "voice"}
+            {"cache.voice.version", "1", "voice"},
+            {"cache.image.version", "1", "image"}
     };
 
     private DexCacheGroups() {
