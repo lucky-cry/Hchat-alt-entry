@@ -1773,7 +1773,7 @@ public class DexFinder {
         try {
             if (sendFileAttachDirMethod == null) {
                 for (Method method : KavaReflector.declaredMethods(clazz)) {
-                    if (!isStaticNoArgStringMethod(method)) continue;
+                    if (!DexFinderPredicates.isStaticNoArgStringMethod(method)) continue;
                     KavaReflector.accessible(method);
                     if (looksLikeAttachDir(method)) {
                         sendFileAttachDirMethod = method;
@@ -1783,7 +1783,7 @@ public class DexFinder {
             }
             if (sendFileAttachPathMethod == null) {
                 for (Method method : KavaReflector.declaredMethods(clazz)) {
-                    if (!isSendFileAttachPathMethod(method)) continue;
+                    if (!DexFinderPredicates.isSendFileAttachPathMethod(method)) continue;
                     KavaReflector.accessible(method);
                     sendFileAttachPathMethod = method;
                     break;
@@ -2243,7 +2243,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiManagerSendMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiManagerSendMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiManagerSendMethod = method;
                         break;
@@ -4759,23 +4759,6 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isStaticNoArgStringMethod(Method method) {
-        return method != null
-                && KavaReflector.isStatic(method)
-                && method.getReturnType() == String.class
-                && method.getParameterTypes().length == 0;
-    }
-
-    private boolean isSendFileAttachPathMethod(Method method) {
-        if (method == null || method.getReturnType() != String.class) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 3
-                && params[0] == String.class
-                && params[1] == String.class
-                && params[2] == String.class;
-    }
-
     private Method findSendFileAppMsgMethod(Class<?> clazz) {
         if (clazz == null) return null;
         try {
@@ -4792,17 +4775,6 @@ public class DexFinder {
         if (params.length < 4) return false;
         return params[0] == String.class
                 && DexFinderPredicates.isEmojiInfoClass(params[1]);
-    }
-
-    private boolean isEmojiManagerSendMethod(Method method) {
-        if (method == null || method.getReturnType() != boolean.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 5
-                && Context.class.isAssignableFrom(params[0])
-                && params[1] == String.class
-                && params[2] == String.class
-                && "com.tencent.mm.plugin.msg.MsgIdTalker".equals(params[3].getName())
-                && (params[4] == int.class || params[4] == Integer.class);
     }
 
     private boolean isEmojiGetByMd5Method(Method method) {

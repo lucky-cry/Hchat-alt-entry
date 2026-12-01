@@ -135,4 +135,32 @@ final class DexFinderPredicates {
                 && "org.json.JSONObject".equals(p[2].getName());
     }
 
+    static boolean isStaticNoArgStringMethod(Method method) {
+        return method != null
+                && KavaReflector.isStatic(method)
+                && method.getReturnType() == String.class
+                && method.getParameterTypes().length == 0;
+    }
+
+    static boolean isSendFileAttachPathMethod(Method method) {
+        if (method == null || method.getReturnType() != String.class) return false;
+        if (!KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 3
+                && params[0] == String.class
+                && params[1] == String.class
+                && params[2] == String.class;
+    }
+
+    static boolean isEmojiManagerSendMethod(Method method) {
+        if (method == null || method.getReturnType() != boolean.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 5
+                && Context.class.isAssignableFrom(params[0])
+                && params[1] == String.class
+                && params[2] == String.class
+                && "com.tencent.mm.plugin.msg.MsgIdTalker".equals(params[3].getName())
+                && (params[4] == int.class || params[4] == Integer.class);
+    }
+
 }
