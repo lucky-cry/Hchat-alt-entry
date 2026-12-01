@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.model.WeChatMessage
+import h.Hchat.hooks.api.media.WeChatVideoApi
 import h.Hchat.hooks.core.FeatureContext
 import java.io.File
 import java.util.ArrayDeque
@@ -138,6 +139,13 @@ class SelectedMessageModuleSender(
             completeCurrentMessage(batch)
             return
         }
+        val nativeType = snapshot.type and 0xffff
+        if ((nativeType == 43 || nativeType == 62) &&
+            batch.targetIndex < batch.targets.size &&
+            tryDownloadVideoDirect(batch, snapshot, batch.targets[batch.targetIndex])
+        ) {
+            return
+        }
         if (batch.targetIndex >= batch.targets.size) {
             completeCurrentMessage(batch)
             return
@@ -265,6 +273,67 @@ class SelectedMessageModuleSender(
         return candidates.firstNotNullOfOrNull { token ->
             videos.resolvePathToken(token).takeIf { it.isNotBlank() }
         }.orEmpty()
+    }
+
+    /**
+     * 视频未下载时，MsgRetransmitUI 会因为 fileName 为空一直停在转发中。
+     * 这里直接从消息 XML 取 CDN 信息，先把视频下载到缓存再静默发送。
+     */
+    private fun tryDownloadVideoDirect(
+        batch: SendBatch,
+        snapshot: SelectedMessageSnapshot,
+        target: String
+    ): Boolean {
+        val payload = snapshot.retransmit ?: return false
+        val content = payload.content.ifBlank { snapshot.content }
+        val cdnUrl = WeChatMessage.xmlAttr(content, "cdnvideourl")
+        val aesKey = WeChatMessage.xmlAttr(content, "aeskey")
+        if (cdnUrl.isBlank() || aesKey.isBlank()) return false
+        val videoApi = WeChatApis.media()?.videos() ?: return false
+        val md5 = WeChatMessage.xmlAttr(content, "md5")
+            .ifBlank { WeChatMessage.xmlAttr(content, "newmd5") }
+        val dir = File(context.hostContext().cacheDir, "hchat_forward_video").apply { mkdirs() }
+        val output = File(dir, "${md5.ifBlank { snapshot.msgId.toString() }}.mp4")
+        val token = UUID.randomUUID().toString()
+        activeToken = token
+        activeRetransmitTargets = listOf(target)
+        val submitted = videoApi.downloadCdn(
+            md5,
+            cdnUrl,
+            aesKey,
+            output.absolutePath,
+            object : WeChatVideoApi.DownloadCallback {
+                override fun onSuccess(file: File) {
+                    main.post {
+                        if (activeBatch !== batch || activeToken != token) return@post
+                        val sent = runCatching {
+                            WeChatApis.media()?.videos()?.send(target, file.absolutePath) == true
+                        }.onFailure {
+                            logger("视频转发发送失败: target=$target", it)
+                        }.getOrDefault(false)
+                        if (sent) batch.success++
+                        advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                    }
+                }
+
+                override fun onError(message: String) {
+                    main.post {
+                        if (activeBatch !== batch || activeToken != token) return@post
+                        logger("视频转发下载失败: $message", null)
+                        advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                    }
+                }
+            }
+        )
+        if (!submitted) {
+            activeToken = ""
+            activeRetransmitTargets = emptyList()
+            return false
+        }
+        timeoutRunnable = Runnable { handleTimeout(token) }.also {
+            main.postDelayed(it, SEND_TIMEOUT_MS)
+        }
+        return true
     }
 
     private fun emojiSource(snapshot: SelectedMessageSnapshot): String {
