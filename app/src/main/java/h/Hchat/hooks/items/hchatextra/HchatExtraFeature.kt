@@ -120,7 +120,6 @@ private class HchatExtraHooker(
     private val logger: (String, Throwable?) -> Unit
 ) {
     private val prefs = HchatStorage.preferences(context.hostContext(), HchatExtraSettings.PREFS_NAME)
-    private val timeFormatterCache = ConcurrentHashMap<String, DateTimeFormatter>()
     private val hideAvatarPrefs = HchatStorage.preferences(
         context.hostContext(),
         HideChatAvatarSettings.PREFS_NAME
@@ -265,7 +264,7 @@ private class HchatExtraHooker(
                 val timestamp = (param.args?.getOrNull(1) as? Number)?.toLong()
                     ?.takeIf { it in RED_PACKET_TIME_MILLIS_RANGE }
                     ?: return@hookAfterOnce
-                param.result = formatRedPacketRecordTime(timestamp)
+                param.result = HchatExtraTimeFormatter.formatRecordTime(timestamp)
             } || hooked
         }
         val bindMethod = locateMethod(
@@ -552,7 +551,7 @@ private class HchatExtraHooker(
 
     private fun bindRedPacketRecordTime(holder: Any?, record: Any?) {
         val timestamp = getTimestampFromRecord(record) ?: return
-        val text = formatRedPacketRecordTime(timestamp)
+        val text = HchatExtraTimeFormatter.formatRecordTime(timestamp)
         var applied = setRedPacketRecordTimeByHolder(holder, text)
         val textView = getRedPacketRecordTimeTextView(holder, timestamp)
         if (textView != null) {
@@ -571,21 +570,6 @@ private class HchatExtraHooker(
                 getRedPacketRecordTimeTextView(holder, timestamp)?.text = text
             }
         }
-    }
-
-    /** ofPattern 每次都要解析一遍 pattern，红包列表滚动时不该重复付这个成本。 */
-    private fun timeFormatter(pattern: String): DateTimeFormatter =
-        timeFormatterCache.getOrPut(pattern) { DateTimeFormatter.ofPattern(pattern) }
-
-    private fun formatRedPacketRecordTime(timestamp: Long): String {
-        val localDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
-        val today = LocalDate.now()
-        val pattern = when {
-            localDateTime.toLocalDate() == today -> "HH:mm:ss"
-            localDateTime.year == today.year -> "M月d日 HH:mm:ss"
-            else -> "yyyy年M月d日 HH:mm:ss"
-        }
-        return localDateTime.format(timeFormatter(pattern))
     }
 
     private fun getRedPacketRecordTimeTextView(holder: Any?, timestamp: Long): TextView? {
@@ -656,15 +640,15 @@ private class HchatExtraHooker(
     }
 
     private fun findRedPacketRecordTimeTextViewByText(root: View, timestamp: Long): TextView? {
-        val candidates = redPacketRecordTimeWithoutSecondsCandidates(timestamp)
-            .map { normalizeRedPacketTimeText(it) }
+        val candidates = HchatExtraTimeFormatter.recordTimeWithoutSecondsCandidates(timestamp)
+            .map { HchatExtraTimeFormatter.normalizeTimeText(it) }
             .filter { it.isNotEmpty() }
             .toSet()
         if (candidates.isEmpty()) return null
         val shortTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
-            .format(timeFormatter("HH:mm"))
+            .format(HchatExtraTimeFormatter.timeFormatter("HH:mm"))
         return findTextViewRecursive(root) { textView ->
-            val text = normalizeRedPacketTimeText(textView.text)
+            val text = HchatExtraTimeFormatter.normalizeTimeText(textView.text)
             text in candidates || (
                 text.endsWith(shortTime) &&
                     text.length <= 20 &&
@@ -672,25 +656,6 @@ private class HchatExtraHooker(
                     !text.contains("/")
                 )
         }
-    }
-
-    private fun redPacketRecordTimeWithoutSecondsCandidates(timestamp: Long): Set<String> {
-        val localDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
-        val today = LocalDate.now()
-        val patterns = linkedSetOf("HH:mm")
-        if (localDateTime.toLocalDate() != today) {
-            patterns += "M月d日 HH:mm"
-            if (localDateTime.year != today.year) {
-                patterns += "yyyy年M月d日 HH:mm"
-            }
-        }
-        return patterns.mapTo(linkedSetOf()) {
-            localDateTime.format(timeFormatter(it))
-        }
-    }
-
-    private fun normalizeRedPacketTimeText(text: CharSequence?): String {
-        return text?.toString()?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
     }
 
     private fun findTextViewRecursive(root: View, predicate: (TextView) -> Boolean): TextView? {
@@ -713,56 +678,12 @@ private class HchatExtraHooker(
     }
 
     private fun getTimestampFromRecord(record: Any?): Long? {
-        return findTimestampInObject(record, 0, Collections.newSetFromMap(IdentityHashMap<Any, Boolean>()))
-    }
-
-    private fun findTimestampInObject(value: Any?, depth: Int, visited: MutableSet<Any>): Long? {
-        if (value == null || depth > 4 || !visited.add(value)) return null
-        when (value) {
-            is String -> return timestampFromString(value)
-            is Number -> return timestampFromNumber(value)
-        }
-        val clazz = value.javaClass
-        if (clazz.isPrimitive ||
-            clazz.isArray ||
-            clazz.name.startsWith("android.") ||
-            clazz.name.startsWith("java.") ||
-            clazz.name.startsWith("kotlin.")
-        ) {
-            return null
-        }
-        fieldsRecursive(clazz).forEach { field ->
-            val fieldValue = KavaReflector.readField(field, value) ?: return@forEach
-            when (fieldValue) {
-                is String -> timestampFromString(fieldValue)?.let { return it }
-                is Number -> timestampFromNumber(fieldValue)?.let { return it }
-                else -> findTimestampInObject(fieldValue, depth + 1, visited)?.let { return it }
-            }
-        }
-        return null
-    }
-
-    private fun timestampFromString(value: String): Long? {
-        val clean = value.trim()
-        if (clean.length == 10 && clean.all { it.isDigit() }) {
-            return timestampFromSeconds(clean.toLongOrNull())
-        }
-        if (clean.length == 13 && clean.all { it.isDigit() }) {
-            return clean.toLongOrNull()?.takeIf { it in RED_PACKET_TIME_MILLIS_RANGE }
-        }
-        return null
-    }
-
-    private fun timestampFromNumber(value: Number): Long? {
-        val raw = value.toLong()
-        if (raw in RED_PACKET_TIME_SECONDS_RANGE) return raw * 1000L
-        if (raw in RED_PACKET_TIME_MILLIS_RANGE) return raw
-        return null
-    }
-
-    private fun timestampFromSeconds(value: Long?): Long? {
-        val seconds = value ?: return null
-        return seconds.takeIf { it in RED_PACKET_TIME_SECONDS_RANGE }?.times(1000L)
+        return HchatExtraTimeFormatter.findTimestampInObject(
+            record,
+            0,
+            HchatExtraTimeFormatter.newVisitedSet(),
+            ::fieldsRecursive
+        )
     }
 
     private fun processRedPacketJson(json: JSONObject) {
