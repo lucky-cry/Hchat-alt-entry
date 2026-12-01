@@ -5,6 +5,9 @@ import android.text.TextUtils;
 
 import h.Hchat.dexkit.DexFinder;
 import h.Hchat.hooks.api.net.WeChatNetworkDispatcher;
+import h.Hchat.hooks.core.HookCallback;
+import h.Hchat.hooks.core.HookParam;
+import h.Hchat.hooks.core.HookRegistry;
 import h.Hchat.hooks.items.payment.core.RedPacketSettings;
 import h.Hchat.hooks.items.payment.detect.RedPacketReflector;
 import h.Hchat.utils.KavaReflector;
@@ -22,6 +25,7 @@ public final class RedPacketWishSender {
     private final RedPacketSettings settings;
     private final WeChatNetworkDispatcher networkDispatcher;
     private final Logger logger;
+    private volatile Object responseHook;
 
     public RedPacketWishSender(DexFinder dexFinder,
                                RedPacketSettings settings,
@@ -67,6 +71,28 @@ public final class RedPacketWishSender {
         send(sendId, receiveId, ver);
     }
 
+    private void ensureResponseHook() {
+        if (responseHook != null || dexFinder == null || dexFinder.wishWxHbClass == null) return;
+        try {
+            java.lang.reflect.Method method = KavaReflector.findMethodRecursive(
+                    dexFinder.wishWxHbClass, "onGYNetEnd");
+            if (method == null) return;
+            responseHook = HookRegistry.get().hook(method, new HookCallback() {
+                @Override
+                public void after(HookParam param) {
+                    try {
+                        h.Hchat.utils.HLog.i(TAG + " 网络响应: method=" + param.getExecutable().getName()
+                                + " args=" + java.util.Arrays.toString(param.getArgs()));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            h.Hchat.utils.HLog.i(TAG + " 已注册祝福响应监听");
+        } catch (Throwable e) {
+            h.Hchat.utils.HLog.e(TAG + " 注册祝福响应监听失败: " + e.getMessage(), e);
+        }
+    }
+
     private void send(String sendId, String receiveId, String ver) {
         boolean enabled = settings.getBoolean(RedPacketSettings.KEY_WISH_ENABLE, false);
         h.Hchat.utils.HLog.i(TAG + " 请求: enabled=" + enabled + " sendId=" + sendId
@@ -87,6 +113,7 @@ public final class RedPacketWishSender {
         }
 
         try {
+            ensureResponseHook();
             if (dexFinder.wishWxHbClass != null && dexFinder.wishWxHbCtor != null) {
                 Object request = KavaReflector.newInstance(dexFinder.wishWxHbCtor,
                         sendId,
