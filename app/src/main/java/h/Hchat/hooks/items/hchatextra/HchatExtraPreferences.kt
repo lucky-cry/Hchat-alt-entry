@@ -175,7 +175,7 @@ internal object HchatExtraPreferences {
         return null
     }
 
-    private fun methodsRecursive(clazz: Class<*>?): List<Method> {
+    fun methodsRecursive(clazz: Class<*>?): List<Method> {
         val methods = ArrayList<Method>()
         var current = clazz
         while (current != null && current != Any::class.java) {
