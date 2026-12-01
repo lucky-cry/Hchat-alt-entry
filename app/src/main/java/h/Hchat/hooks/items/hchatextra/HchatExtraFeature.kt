@@ -1184,85 +1184,12 @@ private class HchatExtraHooker(
         message: Any,
         knownType: Int? = null,
         includeContent: Boolean = false
-    ): MessageDetails {
-        val config = messageDetailsConfig
-        val tokens = config.tokens
-        val needsAtUsers = includeContent || tokens.any {
-            it == "atUserList" || it == "rawAtUserList" || it == "mentionedUsers"
-        }
-        val needsContent = includeContent || needsAtUsers || "type" in tokens || "appType" in tokens
-        val content = if (needsContent) {
-            HchatExtraReflection.readMessageString(message, "getContent", "field_content", "content")
-        } else {
-            ""
-        }
-        val talker = if (includeContent || "talker" in tokens) {
-            HchatExtraReflection.readMessageString(message, "getTalker", "field_talker", "talker")
-        } else {
-            ""
-        }
-        val msgSource = if (needsAtUsers) {
-            HchatExtraReflection.readMessageString(message, "getMsgSource", "field_msgSource", "msgSource")
-                .ifBlank { readMessageSourceFromLvBuffer(message) }
-        } else {
-            ""
-        }
-        val body = if (needsContent) HchatExtraReflection.stripGroupSenderPrefix(content) else ""
-        val serverId = if (includeContent || "msgSvrId" in tokens) {
-            HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgSvrId", "field_msgSvrId", "msgSvrId")) ?: 0L
-        } else {
-            0L
-        }
-        val messageId = if ("msgId" in tokens) HchatExtraMessageResolver.messageId(message) else 0L
-        val createTime = if ("time" in tokens || "relativeTime" in tokens || "createTime" in tokens) {
-            HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getCreateTime", "field_createTime", "createTime")) ?: 0L
-        } else {
-            0L
-        }
-        return MessageDetails(
-            type = knownType ?: HchatExtraMessageResolver.messageType(message),
-            id = messageId,
-            serverId = serverId,
-            talker = talker,
-            sender = HchatExtraReflection.senderOf(talker, content),
-            content = content,
-            body = body,
-            msgSource = msgSource,
-            atUserList = if (needsAtUsers) HchatExtraMessageLabelFormatter.atUserList(msgSource, content) else "",
-            nativeClassName = message.javaClass.simpleName,
-            createTime = createTime,
-            isSelf = (HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "isSend", "field_isSend", "isSend"))
-                ?: HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "getIsSend", "field_isSend", "isSend"))
-                ?: HchatExtraReflection.readInt(message, "field_isSend", "isSend")) == 1
-        )
-    }
-
-    private fun readMessageSourceFromLvBuffer(message: Any): String {
-        val buffer = HchatExtraReflection.readMessageValue(message, "getLvBuffer", "field_lvbuffer", "lvbuffer") as? ByteArray
-            ?: return ""
-        if (buffer.size < 9 || buffer.first() != '{'.code.toByte() || buffer.last() != '}'.code.toByte()) {
-            return ""
-        }
-        return runCatching {
-            val bytes = ByteBuffer.wrap(buffer).apply { position(1) }
-            val firstLength = readLvBufferLength(bytes) ?: return@runCatching ""
-            if (bytes.remaining() < firstLength) return@runCatching ""
-            bytes.position(bytes.position() + firstLength)
-            if (bytes.remaining() < 4) return@runCatching ""
-            bytes.position(bytes.position() + 4)
-            val sourceLength = readLvBufferLength(bytes) ?: return@runCatching ""
-            if (sourceLength == 0 || bytes.remaining() < sourceLength) return@runCatching ""
-            val sourceBytes = ByteArray(sourceLength)
-            bytes.get(sourceBytes)
-            sourceBytes.toString(Charsets.UTF_8)
-        }.getOrDefault("")
-    }
-
-    private fun readLvBufferLength(buffer: ByteBuffer): Int? {
-        if (buffer.remaining() < 2) return null
-        val length = buffer.short.toInt() and 0xffff
-        return length.takeIf { it <= LV_BUFFER_STRING_MAX_LENGTH }
-    }
+    ): MessageDetails = HchatExtraMessageDetailsFactory.create(
+        message,
+        knownType,
+        includeContent,
+        messageDetailsConfig.tokens
+    )
 
     private fun configuredAvatarHidden(isSelf: Boolean): Boolean {
         return if (isSelf) hideSelfAvatar else hideOtherAvatar
@@ -1411,8 +1338,7 @@ private class HchatExtraHooker(
 
         /** 记录上次布局参数签名，命中时跳过 setLayoutParams 与同步测量。 */
         private const val TAG_MESSAGE_DETAILS_LAYOUT = 0x4A484354
-        private const val LV_BUFFER_STRING_MAX_LENGTH = 3072
-        private val MESSAGE_DETAILS_TOKEN_PATTERN = Regex("\\$\\{([A-Za-z][A-Za-z0-9]*)\\}|\\$([A-Za-z][A-Za-z0-9]*)")
+            private val MESSAGE_DETAILS_TOKEN_PATTERN = Regex("\\$\\{([A-Za-z][A-Za-z0-9]*)\\}|\\$([A-Za-z][A-Za-z0-9]*)")
         private val DEFAULT_MESSAGE_DETAILS_TIME_FORMATTER =
             DateTimeFormatter.ofPattern(HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT)
         private const val MASK_LAYOUT_CLASS = "com.tencent.mm.ui.base.MaskLayout"
