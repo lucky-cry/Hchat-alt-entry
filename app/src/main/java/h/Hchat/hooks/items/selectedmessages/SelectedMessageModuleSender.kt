@@ -283,15 +283,14 @@ class SelectedMessageModuleSender(
 
     private fun sendVideo(target: String, path: String): Boolean {
         val legacy = WeChatApis.media()?.videos() ?: return false
-        // 8.0.80 旧 CopyVideoTask 定位已失效，优先走新的 SendVideoTask 管线，
-        // 避免每次先触发一次预期内的 "API未就绪" 错误日志。
-        if (runCatching {
-                WeChatModernVideoSender(context, legacy).send(target, path)
-            }.onFailure {
-                logger("视频转发新管线发送失败: target=$target", it)
-            }.getOrDefault(false)
-        ) return true
-        return runCatching { legacy.send(target, path) }.getOrDefault(false)
+        // 旧 CopyVideoTask 在 8.0.80 已失效，但先调用一次旧 API 会触发视频
+        // locator 的初始化；随后新 SendVideoTask 管线才能稳定定位并发送。
+        if (runCatching { legacy.send(target, path) }.getOrDefault(false)) return true
+        return runCatching {
+            WeChatModernVideoSender(context, legacy).send(target, path)
+        }.onFailure {
+            logger("视频转发新管线发送失败: target=$target", it)
+        }.getOrDefault(false)
     }
 
     private fun resolveVideoPath(snapshot: SelectedMessageSnapshot): String {
