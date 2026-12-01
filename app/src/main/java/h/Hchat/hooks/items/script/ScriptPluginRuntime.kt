@@ -12,7 +12,6 @@ import android.os.SystemClock
 import android.system.Os
 import android.widget.Toast
 import bsh.Interpreter
-import dalvik.system.DexClassLoader
 import h.Hchat.BuildConfig
 import h.Hchat.dexkit.DexBridgeHolder
 import h.Hchat.dexkit.DexFinder
@@ -628,19 +627,19 @@ object ScriptPluginRuntime {
     }
 
     fun evalCode(pluginId: String, interpreter: Interpreter, code: String): Any? {
-        return withInterpreterLock(interpreter) {
-            val result = interpreter.eval(code)
-            refreshCallbacks(pluginId, interpreter)
-            result
+        val result = ScriptPluginLoader.evalCode(code, interpreter) { target, block ->
+            withInterpreterLock(target) { block() }
         }
+        refreshCallbacks(pluginId, interpreter)
+        return result
     }
 
     fun loadJava(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String) {
         val file = resolvePluginFile(pluginDir, path)
-        withInterpreterLock(interpreter) {
-            interpreter.source(file.absolutePath)
-            refreshCallbacks(pluginId, interpreter)
+        ScriptPluginLoader.loadJava(file, interpreter) { target, block ->
+            withInterpreterLock(target) { block() }
         }
+        refreshCallbacks(pluginId, interpreter)
     }
 
     fun loadDex(
@@ -654,24 +653,17 @@ object ScriptPluginRuntime {
         require(sourceFile.isFile) { "Dex文件不存在: ${sourceFile.absolutePath}" }
         val context = appContext ?: error("宿主Context不可用")
         val dexRoot = processScopedCacheRoot(context, "hchat_plugin_dex")
-        val pluginDexDir = File(dexRoot, safeFileName(pluginId)).apply { mkdirs() }
-        val optimizedDir = File(pluginDexDir, "opt").apply { mkdirs() }
-        val digest = sha256(sourceFile).take(16)
-        val copiedDex = File(pluginDexDir, "${sourceFile.nameWithoutExtension}_$digest.${sourceFile.extension.ifBlank { "dex" }}")
-        if (!copiedDex.isFile || copiedDex.length() != sourceFile.length()) {
-            sourceFile.copyTo(copiedDex, overwrite = true)
+        return ScriptPluginLoader.loadDex(
+            sourceFile = sourceFile,
+            pluginId = pluginId,
+            interpreter = interpreter,
+            parentClassLoader = parentClassLoader,
+            dexRoot = dexRoot,
+            safeName = ::safeFileName,
+            digest = ::sha256
+        ) { target, block ->
+            withInterpreterLock(target) { block() }
         }
-        copiedDex.setWritable(false, false)
-        val classLoader = DexClassLoader(
-            copiedDex.absolutePath,
-            optimizedDir.absolutePath,
-            null,
-            parentClassLoader
-        )
-        withInterpreterLock(interpreter) {
-            interpreter.addClassLoader(classLoader)
-        }
-        return classLoader
     }
 
     fun loadSo(pluginId: String, pluginDir: File, classLoader: ClassLoader, path: String) {
