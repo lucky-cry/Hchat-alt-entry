@@ -255,7 +255,7 @@ private class MessageForwardHooker(
             toast(activity, "无法读取该消息")
             return
         }
-        HLog.e("Hchat:MessageForward 语音转发: msgId=${snapshot.msgId} type=${snapshot.type} " +
+        HLog.d("Hchat:MessageForward 语音转发: msgId=${snapshot.msgId} type=${snapshot.type} " +
             "voicePath=${snapshot.voicePath} exists=${File(snapshot.voicePath).isFile} " +
             "fileName=${snapshot.voiceFileName} durationMs=${snapshot.voiceDurationMillis} " +
             "retransmit=${snapshot.retransmit != null}")

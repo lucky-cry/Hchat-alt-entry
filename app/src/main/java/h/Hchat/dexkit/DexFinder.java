@@ -356,6 +356,17 @@ public class DexFinder {
                 resolveRevokeMsgApi();
                 repaired = true;
             }
+            if (staleCacheGroups.remove("video")) {
+                h.Hchat.utils.HLog.i(TAG + " 视频缓存版本变化，仅补解析视频路径/信息 API");
+                resolveVideoPathApi();
+                resolveVideoInfoApi();
+                repaired = true;
+            }
+            if (staleCacheGroups.remove("sendVideo")) {
+                h.Hchat.utils.HLog.i(TAG + " 视频发送缓存版本变化，仅补解析视频发送 API");
+                resolveSendVideoTaskApi();
+                repaired = true;
+            }
             if (sqliteDbWrapperClass == null) {
                 // 旧快照可能把「解析失败」也缓存了，这里补一次，避免消息变更监听永久失效。
                 h.Hchat.utils.HLog.e(TAG + " 缓存缺少 sqliteWrapper，补解析一次");
