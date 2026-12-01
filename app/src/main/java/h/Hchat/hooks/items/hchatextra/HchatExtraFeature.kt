@@ -137,7 +137,6 @@ private class HchatExtraHooker(
     private val holderMainContainerMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val holderWithoutMainContainerMethod = ConcurrentHashMap.newKeySet<Class<*>>()
     private val holderContentFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
-    private val messageAccessorCache = ConcurrentHashMap<MessageAccessorKey, MessageAccessor>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val messageNestedFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
     private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
@@ -780,8 +779,8 @@ private class HchatExtraHooker(
         applyMessageDetailsColors(label)
         if (label.alpha != 1f) label.alpha = 1f
         if (!label.includeFontPadding) label.includeFontPadding = true
-        val horizontalPadding = dp(label.context, 4f)
-        val verticalPadding = dp(label.context, 2f)
+        val horizontalPadding = HchatExtraReflection.dp(label.context, 4f)
+        val verticalPadding = HchatExtraReflection.dp(label.context, 2f)
         if (label.paddingLeft != horizontalPadding || label.paddingTop != verticalPadding ||
             label.paddingRight != horizontalPadding || label.paddingBottom != verticalPadding
         ) {
@@ -799,7 +798,7 @@ private class HchatExtraHooker(
         label.alpha = 1f
         label.includeFontPadding = true
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, messageDetailsConfig.textSizeSp)
-        label.setPadding(dp(label.context, 4f), dp(label.context, 2f), dp(label.context, 4f), dp(label.context, 2f))
+        label.setPadding(HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f), HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f))
     }
 
     private fun applyMessageDetailsColors(label: TextView) {
@@ -919,10 +918,10 @@ private class HchatExtraHooker(
             if (isSelf) RelativeLayout.ALIGN_RIGHT else RelativeLayout.ALIGN_LEFT,
             anchorId
         )
-        params.leftMargin = dp(relativeRoot.context, messageDetailsConfig.marginLeftDp.toFloat())
-        params.topMargin = dp(relativeRoot.context, messageDetailsConfig.marginTopDp.toFloat())
-        params.rightMargin = dp(relativeRoot.context, messageDetailsConfig.marginRightDp.toFloat())
-        params.bottomMargin = dp(relativeRoot.context, messageDetailsConfig.marginBottomDp.toFloat())
+        params.leftMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginLeftDp.toFloat())
+        params.topMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginTopDp.toFloat())
+        params.rightMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginRightDp.toFloat())
+        params.bottomMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginBottomDp.toFloat())
         label.layoutParams = params
         label.gravity = Gravity.CENTER
         label.includeFontPadding = false
@@ -962,12 +961,12 @@ private class HchatExtraHooker(
                 )
             }
         }
-        val verticalMargin = dp(
+        val verticalMargin = HchatExtraReflection.dp(
             container.context,
             (messageDetailsConfig.marginTopDp + messageDetailsConfig.marginBottomDp).toFloat()
         )
         val reserved = (
-            labelHeight + verticalMargin - dp(container.context, MESSAGE_DETAILS_PADDING_OVERLAP_DP)
+            labelHeight + verticalMargin - HchatExtraReflection.dp(container.context, MESSAGE_DETAILS_PADDING_OVERLAP_DP)
             ).coerceAtLeast(0)
         val top = maxOf(original[1], reserved)
         if (container.paddingLeft == original[0] && container.paddingTop == top &&
@@ -1370,15 +1369,15 @@ private class HchatExtraHooker(
     }
 
     private fun messageId(message: Any): Long {
-        parseLong(readMessageValue(message, "getMsgId", "field_msgId", "msgId"))
+        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgId", "field_msgId", "msgId"))
             ?.takeIf { it > 0L }?.let { return it }
-        parseLong(readMessageValue(message, "getMsgID", "msgID", "id"))
+        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgID", "msgID", "id"))
             ?.takeIf { it > 0L }?.let { return it }
-        parseLong(readMessageValue(message, "getId", "id", "field_msgId"))
+        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getId", "id", "field_msgId"))
             ?.takeIf { it > 0L }?.let { return it }
-        parseLong(readMessageValue(message, "", "field_msgId", "msgId"))
+        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "", "field_msgId", "msgId"))
             ?.takeIf { it > 0L }?.let { return it }
-        parseLong(readMessageValue(message, "", "msgID", "id"))
+        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "", "msgID", "id"))
             ?.takeIf { it > 0L }?.let { return it }
         return 0L
     }
@@ -1461,8 +1460,8 @@ private class HchatExtraHooker(
     }
 
     private fun messageType(message: Any): Int {
-        return parseInt(readMessageValue(message, "getType", "field_type", "type"))
-            ?: readInt(message, "field_type", "type")
+        return HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "getType", "field_type", "type"))
+            ?: HchatExtraReflection.readInt(message, "field_type", "type")
     }
 
     private fun messageDetails(
@@ -1477,30 +1476,30 @@ private class HchatExtraHooker(
         }
         val needsContent = includeContent || needsAtUsers || "type" in tokens || "appType" in tokens
         val content = if (needsContent) {
-            readMessageString(message, "getContent", "field_content", "content")
+            HchatExtraReflection.readMessageString(message, "getContent", "field_content", "content")
         } else {
             ""
         }
         val talker = if (includeContent || "talker" in tokens) {
-            readMessageString(message, "getTalker", "field_talker", "talker")
+            HchatExtraReflection.readMessageString(message, "getTalker", "field_talker", "talker")
         } else {
             ""
         }
         val msgSource = if (needsAtUsers) {
-            readMessageString(message, "getMsgSource", "field_msgSource", "msgSource")
+            HchatExtraReflection.readMessageString(message, "getMsgSource", "field_msgSource", "msgSource")
                 .ifBlank { readMessageSourceFromLvBuffer(message) }
         } else {
             ""
         }
-        val body = if (needsContent) stripGroupSenderPrefix(content) else ""
+        val body = if (needsContent) HchatExtraReflection.stripGroupSenderPrefix(content) else ""
         val serverId = if (includeContent || "msgSvrId" in tokens) {
-            parseLong(readMessageValue(message, "getMsgSvrId", "field_msgSvrId", "msgSvrId")) ?: 0L
+            HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgSvrId", "field_msgSvrId", "msgSvrId")) ?: 0L
         } else {
             0L
         }
         val messageId = if ("msgId" in tokens) messageId(message) else 0L
         val createTime = if ("time" in tokens || "relativeTime" in tokens || "createTime" in tokens) {
-            parseLong(readMessageValue(message, "getCreateTime", "field_createTime", "createTime")) ?: 0L
+            HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getCreateTime", "field_createTime", "createTime")) ?: 0L
         } else {
             0L
         }
@@ -1509,34 +1508,34 @@ private class HchatExtraHooker(
             id = messageId,
             serverId = serverId,
             talker = talker,
-            sender = senderOf(talker, content),
+            sender = HchatExtraReflection.senderOf(talker, content),
             content = content,
             body = body,
             msgSource = msgSource,
             atUserList = if (needsAtUsers) HchatExtraMessageLabelFormatter.atUserList(msgSource, content) else "",
             nativeClassName = message.javaClass.simpleName,
             createTime = createTime,
-            isSelf = (parseInt(readMessageValue(message, "isSend", "field_isSend", "isSend"))
-                ?: parseInt(readMessageValue(message, "getIsSend", "field_isSend", "isSend"))
-                ?: readInt(message, "field_isSend", "isSend")) == 1
+            isSelf = (HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "isSend", "field_isSend", "isSend"))
+                ?: HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "getIsSend", "field_isSend", "isSend"))
+                ?: HchatExtraReflection.readInt(message, "field_isSend", "isSend")) == 1
         )
     }
 
     private fun showMessageDetailsDialog(context: Context, details: MessageDetails) {
-        val raw = stripGroupSenderPrefix(details.content).ifBlank { details.body }.ifBlank { details.msgSource }
+        val raw = HchatExtraReflection.stripGroupSenderPrefix(details.content).ifBlank { details.body }.ifBlank { details.msgSource }
         val shouldFormat = prefs.getBoolean(
                 HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT_CONTENT,
                 HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT_CONTENT
             ) || looksLikeXml(raw)
         val initialText = if (shouldFormat) {
-            formatXmlLikeContent(raw)
+            HchatExtraReflection.formatXmlLikeContent(raw)
         } else {
             raw
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val padH = dp(context, 8f)
-            val padTop = dp(context, 4f)
+            val padH = HchatExtraReflection.dp(context, 8f)
+            val padTop = HchatExtraReflection.dp(context, 4f)
             setPadding(padH, padTop, padH, 0)
         }
 
@@ -1557,12 +1556,12 @@ private class HchatExtraHooker(
             visibility = View.GONE
         }
         searchStatusRow.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        searchStatusRow.addView(closeSearchButton, LinearLayout.LayoutParams(dp(context, 40f), ViewGroup.LayoutParams.WRAP_CONTENT))
+        searchStatusRow.addView(closeSearchButton, LinearLayout.LayoutParams(HchatExtraReflection.dp(context, 40f), ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val searchPanel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(0, dp(context, 4f), 0, 0)
+            setPadding(0, HchatExtraReflection.dp(context, 4f), 0, 0)
         }
         searchPanel.addView(searchStatusRow)
         val searchRow = LinearLayout(context).apply {
@@ -1591,8 +1590,8 @@ private class HchatExtraHooker(
             textSize = 11f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(33, 150, 243))
-            val padH = dp(context, 8f)
-            val padV = dp(context, 4f)
+            val padH = HchatExtraReflection.dp(context, 8f)
+            val padV = HchatExtraReflection.dp(context, 4f)
             setPadding(padH, padV, padH, padV)
         }
         val prevButton = compactAction("上一个")
@@ -1617,7 +1616,7 @@ private class HchatExtraHooker(
                 textSize = 13f
                 setTextColor(Color.GRAY)
                 includeFontPadding = true
-                setPadding(0, dp(context, 4f), 0, dp(context, 8f))
+                setPadding(0, HchatExtraReflection.dp(context, 4f), 0, HchatExtraReflection.dp(context, 8f))
             }
             root.addView(
                 ScrollView(context).apply {
@@ -1633,13 +1632,13 @@ private class HchatExtraHooker(
                 },
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    minOf(dp(context, 120f), dp(context, 30f + mentionTargets.size * 20f))
+                    minOf(HchatExtraReflection.dp(context, 120f), HchatExtraReflection.dp(context, 30f + mentionTargets.size * 20f))
                 )
             )
         }
 
         val contentHeight = if (initialText.length > 600) {
-            minOf(dp(context, 720f), (context.resources.displayMetrics.heightPixels * 0.78f).toInt())
+            minOf(HchatExtraReflection.dp(context, 720f), (context.resources.displayMetrics.heightPixels * 0.78f).toInt())
         } else {
             ViewGroup.LayoutParams.WRAP_CONTENT
         }
@@ -1703,7 +1702,7 @@ private class HchatExtraHooker(
         }
         fun editedPayload(): String {
             val displayText = editor.text?.toString().orEmpty()
-            return if (displayText == initialText) raw else unformatXmlLikeContent(displayText)
+            return if (displayText == initialText) raw else HchatExtraReflection.unformatXmlLikeContent(displayText)
         }
         fun updateButtons() {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.text = if (editMode) "搜索" else "编辑"
@@ -1752,7 +1751,7 @@ private class HchatExtraHooker(
             if (contentHeight > 0 && editMode) {
                 editor.layoutParams = (editor.layoutParams as LinearLayout.LayoutParams).apply {
                     height = if (show) {
-                        (contentHeight - dp(context, 96f)).coerceAtLeast(dp(context, 420f))
+                        (contentHeight - HchatExtraReflection.dp(context, 96f)).coerceAtLeast(HchatExtraReflection.dp(context, 420f))
                     } else {
                         contentHeight
                     }
@@ -1963,7 +1962,7 @@ private class HchatExtraHooker(
     }
 
     private fun readMessageSourceFromLvBuffer(message: Any): String {
-        val buffer = readMessageValue(message, "getLvBuffer", "field_lvbuffer", "lvbuffer") as? ByteArray
+        val buffer = HchatExtraReflection.readMessageValue(message, "getLvBuffer", "field_lvbuffer", "lvbuffer") as? ByteArray
             ?: return ""
         if (buffer.size < 9 || buffer.first() != '{'.code.toByte() || buffer.last() != '}'.code.toByte()) {
             return ""
@@ -2030,7 +2029,7 @@ private class HchatExtraHooker(
         if (view.width <= 0 || parent.width <= 0 || !isViewWithinRoot(view, parent)) return false
         val bounds = Rect(0, 0, view.width, view.height)
         parent.offsetDescendantRectToMyCoords(view, bounds)
-        val inset = dp(view.context, 8f)
+        val inset = HchatExtraReflection.dp(view.context, 8f)
         return bounds.width() < parent.width - parent.paddingLeft - parent.paddingRight - inset ||
             bounds.left > parent.paddingLeft + inset ||
             bounds.right < parent.width - parent.paddingRight - inset
@@ -2087,12 +2086,12 @@ private class HchatExtraHooker(
             ?: view.measuredHeight.takeIf { it > 0 }
             ?: params?.height?.takeIf { it > 0 }
             ?: 0
-        var score = width.coerceAtMost(dp(view.context, 420f)) + height.coerceAtMost(dp(view.context, 420f))
+        var score = width.coerceAtMost(HchatExtraReflection.dp(view.context, 420f)) + height.coerceAtMost(HchatExtraReflection.dp(view.context, 420f))
         if (view is TextView) score += 80
         if (view is ViewGroup) score += view.childCount.coerceAtMost(8) * 20
         if (params?.width == ViewGroup.LayoutParams.WRAP_CONTENT || params?.width == ViewGroup.LayoutParams.MATCH_PARENT) score += 40
         if (view.contentDescription?.toString().orEmpty().contains("avatar", ignoreCase = true)) score -= 600
-        if (width in 1..dp(view.context, 72f) && height in 1..dp(view.context, 72f)) score -= 500
+        if (width in 1..HchatExtraReflection.dp(view.context, 72f) && height in 1..HchatExtraReflection.dp(view.context, 72f)) score -= 500
         return score
     }
 
@@ -2108,86 +2107,6 @@ private class HchatExtraHooker(
 
     private fun isNightMode(context: Context): Boolean {
         return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    }
-
-    private fun formatXmlLikeContent(raw: String): String {
-        return raw.replace("><", ">\n<")
-    }
-
-    private fun unformatXmlLikeContent(text: String): String {
-        return text.replace(Regex(">\\s+<"), "><")
-    }
-
-    private fun senderOf(talker: String, content: String): String {
-        if (talker.endsWith("@chatroom")) {
-            val idx = content.indexOf(":\n")
-            if (idx > 0) return content.substring(0, idx)
-        }
-        return talker
-    }
-
-    private fun stripGroupSenderPrefix(content: String): String {
-        val idx = content.indexOf(":\n")
-        val prefix = if (idx > 0) content.substring(0, idx) else ""
-        return if (prefix.isNotBlank() && !prefix.contains("<") && !prefix.contains("\n")) {
-            content.substring(idx + 2)
-        } else {
-            content
-        }
-    }
-
-    private fun readMessageString(source: Any, getter: String, fieldName: String, fallbackField: String): String {
-        return readMessageValue(source, getter, fieldName, fallbackField) as? String ?: ""
-    }
-
-    private fun readMessageValue(source: Any, getter: String, fieldName: String, fallbackField: String): Any? {
-        val key = MessageAccessorKey(source.javaClass, getter, fieldName, fallbackField)
-        val accessor = messageAccessorCache[key] ?: MessageAccessor(
-            getter = KavaReflector.findMethod(source.javaClass, getter),
-            primaryField = KavaReflector.findFieldRecursive(source.javaClass, fieldName),
-            fallbackField = KavaReflector.findFieldRecursive(source.javaClass, fallbackField)
-        ).also { messageAccessorCache.putIfAbsent(key, it) }
-        KavaReflector.invoke(accessor.getter, source)?.let { return it }
-        KavaReflector.readField(accessor.primaryField, source)?.let { return it }
-        return KavaReflector.readField(accessor.fallbackField, source)
-    }
-
-    private fun readLong(receiver: Any?, vararg names: String): Long {
-        if (receiver == null) return 0L
-        names.forEach { name ->
-            val value = KavaReflector.readField(receiver, name)
-            if (value is Number) return value.toLong()
-        }
-        return 0L
-    }
-
-    private fun readInt(receiver: Any?, vararg names: String): Int {
-        if (receiver == null) return 0
-        names.forEach { name ->
-            val value = KavaReflector.readField(receiver, name)
-            if (value is Number) return value.toInt()
-        }
-        return 0
-    }
-
-    private fun parseLong(value: Any?): Long? {
-        return when (value) {
-            is Number -> value.toLong()
-            is String -> value.trim().toLongOrNull()
-            else -> null
-        }
-    }
-
-    private fun parseInt(value: Any?): Int? {
-        return when (value) {
-            is Number -> value.toInt()
-            is String -> value.trim().toIntOrNull()
-            else -> null
-        }
-    }
-
-    private fun dp(context: Context, value: Float): Int {
-        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
     }
 
     private fun preferenceKey(pref: Any?): String {
