@@ -41,11 +41,6 @@ object ScriptPluginAgentClient {
     private class PromptCacheFormatUnsupportedException :
         IllegalStateException("服务端不支持显式提示缓存字段")
 
-    private class TransientAgentHttpException(
-        message: String,
-        val retryAfterMillis: Long? = null
-    ) : IOException(message)
-
     private data class NativeToolCall(
         val id: String,
         val name: String,
@@ -627,7 +622,7 @@ object ScriptPluginAgentClient {
                         protocolTranscript = currentRequest.protocolTranscript
                     )
                 } catch (error: Throwable) {
-                    if (!cancellation.isCancellation(error) && isTransientRequestFailure(error) &&
+                    if (!cancellation.isCancellation(error) && ScriptPluginAgentRetry.isTransientRequestFailure(error) &&
                         transientRequestRetries < MAX_TRANSIENT_REQUEST_RETRIES
                     ) {
                         transientRequestRetries++
@@ -637,7 +632,7 @@ object ScriptPluginAgentClient {
                                 progress = "连接中断，正在重试（$transientRequestRetries/$MAX_TRANSIENT_REQUEST_RETRIES）"
                             )
                         )
-                        waitBeforeRetry(cancellation, transientRequestRetries, error)
+                        ScriptPluginAgentRetry.waitBeforeRetry(cancellation, transientRequestRetries, error)
                         continue
                     }
                     publishCheckpoint()
@@ -1752,31 +1747,6 @@ object ScriptPluginAgentClient {
             throw error
         } finally {
             cancellation.unbind(call)
-        }
-    }
-
-    private fun isTransientRequestFailure(error: Throwable): Boolean {
-        return error is IOException || error.cause?.let(::isTransientRequestFailure) == true
-    }
-
-    private fun waitBeforeRetry(
-        cancellation: ScriptPluginAgentCancellation,
-        retryNumber: Int,
-        error: Throwable
-    ) {
-        val retryAfter = generateSequence(error) { it.cause }
-            .filterIsInstance<TransientAgentHttpException>()
-            .firstOrNull()
-            ?.retryAfterMillis
-            ?: 0L
-        val exponential = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 20_000L)
-            .getOrElse((retryNumber - 1).coerceAtLeast(0)) { 20_000L }
-        var remaining = maxOf(exponential, retryAfter)
-        while (remaining > 0L) {
-            cancellation.throwIfCancelled()
-            val sleep = remaining.coerceAtMost(100L)
-            Thread.sleep(sleep)
-            remaining -= sleep
         }
     }
 
