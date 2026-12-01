@@ -434,7 +434,7 @@ object ScriptPluginRuntime {
     }
 
     fun compileSnapshot(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String): String {
-        val sourceFile = resolvePluginFile(pluginDir, path)
+        val sourceFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         require(sourceFile.isFile) { "源脚本不存在: ${sourceFile.absolutePath}" }
         return ScriptPluginSnapshot.compile(sourceFile, pluginId, interpreter) { target, block ->
             withInterpreterLock(target) { block() }
@@ -447,7 +447,7 @@ object ScriptPluginRuntime {
     }
 
     fun evalSnapshot(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String): Any? {
-        val snapshotFile = resolvePluginFile(pluginDir, path)
+        val snapshotFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         require(snapshotFile.isFile) { "快照文件不存在: ${snapshotFile.absolutePath}" }
         val result = ScriptPluginSnapshot.evalFile(snapshotFile, pluginId, interpreter) { target, block ->
             withInterpreterLock(target) { block() }
@@ -582,7 +582,7 @@ object ScriptPluginRuntime {
     }
 
     fun loadJava(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String) {
-        val file = resolvePluginFile(pluginDir, path)
+        val file = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         ScriptPluginLoader.loadJava(file, interpreter) { target, block ->
             withInterpreterLock(target) { block() }
         }
@@ -596,38 +596,38 @@ object ScriptPluginRuntime {
         parentClassLoader: ClassLoader,
         path: String
     ): ClassLoader {
-        val sourceFile = resolvePluginFile(pluginDir, path)
+        val sourceFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         require(sourceFile.isFile) { "Dex文件不存在: ${sourceFile.absolutePath}" }
         val context = appContext ?: error("宿主Context不可用")
-        val dexRoot = processScopedCacheRoot(context, "hchat_plugin_dex")
+        val dexRoot = ScriptPluginPaths.processScopedCacheRoot(context, "hchat_plugin_dex", runtimeProcess, runtimeProcessName, PROCESS_APPBRAND)
         return ScriptPluginLoader.loadDex(
             sourceFile = sourceFile,
             pluginId = pluginId,
             interpreter = interpreter,
             parentClassLoader = parentClassLoader,
             dexRoot = dexRoot,
-            safeName = ::safeFileName,
-            digest = ::sha256
+            safeName = ScriptPluginPaths::safeFileName,
+            digest = ScriptPluginPaths::sha256
         ) { target, block ->
             withInterpreterLock(target) { block() }
         }
     }
 
     fun loadSo(pluginId: String, pluginDir: File, classLoader: ClassLoader, path: String) {
-        val sourceFile = resolvePluginFile(pluginDir, path).canonicalFile
+        val sourceFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path).canonicalFile
         require(sourceFile.isFile) { "SO文件不存在: ${sourceFile.absolutePath}" }
         require(sourceFile.extension.equals("so", ignoreCase = true)) {
             "SO文件扩展名必须是 .so: ${sourceFile.name}"
         }
         val context = appContext ?: error("宿主Context不可用")
-        val nativeRoot = processScopedCacheRoot(context, "hchat_plugin_native")
+        val nativeRoot = ScriptPluginPaths.processScopedCacheRoot(context, "hchat_plugin_native", runtimeProcess, runtimeProcessName, PROCESS_APPBRAND)
         ScriptPluginNativeLoader.load(
             pluginId = pluginId,
             sourceFile = sourceFile,
             classLoader = classLoader,
             nativeRoot = nativeRoot,
-            safeName = ::safeFileName,
-            sha256 = ::sha256
+            safeName = ScriptPluginPaths::safeFileName,
+            sha256 = ScriptPluginPaths::sha256
         )
     }
 
@@ -1630,13 +1630,6 @@ object ScriptPluginRuntime {
         return process in plugin.processScope
     }
 
-    private fun processScopedCacheRoot(context: Context, name: String): File {
-        val root = File(context.codeCacheDir, name)
-        if (runtimeProcess != PROCESS_APPBRAND) return root
-        val processKey = safeFileName(runtimeProcessName.ifBlank { PROCESS_APPBRAND })
-        return File(root, processKey)
-    }
-
     private fun callLifecycle(interpreter: Interpreter, name: String) {
         runCatching {
             withInterpreterLock(interpreter) {
@@ -1852,33 +1845,5 @@ object ScriptPluginRuntime {
         }
     }
 
-    private fun resolvePluginFile(pluginDir: File, path: String): File {
-        require(path.isNotBlank()) { "路径不能为空" }
-        val file = File(path)
-        return if (file.isAbsolute) file else File(pluginDir, path)
-    }
-
-    private fun safeFileName(name: String): String {
-        return name.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "plugin" }
-    }
-
-    private fun safeCallbackFilePart(name: String?): String {
-        return name.orEmpty()
-            .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
-            .ifBlank { "unknown" }
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 
 }
