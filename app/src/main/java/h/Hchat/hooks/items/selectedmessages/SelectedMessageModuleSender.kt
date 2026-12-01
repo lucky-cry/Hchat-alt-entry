@@ -158,10 +158,20 @@ class SelectedMessageModuleSender(
             completeCurrentMessage(batch)
             return
         }
+        launchRetransmit(batch, snapshot, batch.targets[batch.targetIndex], null)
+    }
+
+    private fun launchRetransmit(
+        batch: SendBatch,
+        snapshot: SelectedMessageSnapshot,
+        target: String,
+        fileNameOverride: String?
+    ) {
+        val payload = snapshot.retransmit ?: return
         // MsgRetransmitUI treats Select_Conv_User as one talker and does not
         // split comma-separated values. Keep the native fallback single-target
         // so group-expanded recipients are sent one by one.
-        val retransmitTargets = listOf(batch.targets[batch.targetIndex])
+        val retransmitTargets = listOf(target)
         val token = UUID.randomUUID().toString()
         activeToken = token
         activeRetransmitTargets = retransmitTargets
@@ -177,7 +187,7 @@ class SelectedMessageModuleSender(
             putExtra("Retr_Msg_Id", payload.msgId)
             putExtra("Retr_MsgTalker", payload.sourceTalker)
             putExtra("Retr_Msg_content", payload.content)
-            putExtra("Retr_File_Name", payload.fileName)
+            putExtra("Retr_File_Name", fileNameOverride ?: payload.fileName)
             putExtra("Edit_Mode_Sigle_Msg", true)
             putExtra("Retr_MsgFromScene", payload.msgFromScene)
             putExtra("Retr_show_success_tips", false)
@@ -202,7 +212,6 @@ class SelectedMessageModuleSender(
                 )
             }
     }
-
     private fun handleTimeout(token: String) {
         if (token != activeToken) return
         logger("群发助手等待微信重发完成超时", null)
@@ -334,8 +343,13 @@ class SelectedMessageModuleSender(
                         }.onFailure {
                             logger("视频转发发送失败: target=$target", it)
                         }.getOrDefault(false)
-                        if (sent) batch.success++
-                        advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                        if (sent) {
+                            batch.success++
+                            advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                        } else {
+                            // 静默发送 API 不可用时，用已下载文件走微信原生转发页。
+                            launchRetransmit(batch, snapshot, target, file.absolutePath)
+                        }
                     }
                 }
 
