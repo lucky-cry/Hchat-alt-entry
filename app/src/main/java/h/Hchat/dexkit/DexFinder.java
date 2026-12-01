@@ -724,7 +724,7 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                    Constructor<?> ctor = findFirstCtorByArgCounts(cl, 7, 10, 8);
+                    Constructor<?> ctor = DexFinderCtors.findFirstByArgCounts(cl, 7, 10, 8);
                     if (ctor != null) {
                         receiveLuckyMoneyClass = cl;
                         receiveCtor = ctor;
@@ -740,7 +740,7 @@ public class DexFinder {
                 for (ClassData cd : classes2) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                        Constructor<?> ctor = findCtorByArgCount(cl, 7);
+                        Constructor<?> ctor = DexFinderCtors.findByArgCount(cl, 7);
                         if (ctor != null) {
                             receiveLuckyMoneyClass = cl;
                             receiveCtor = ctor;
@@ -771,7 +771,7 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> clazz = KavaReflector.loadClass(cd.getName(), classLoader);
-                    Constructor<?> ctor = findCtorByArgCount(clazz, 6);
+                    Constructor<?> ctor = DexFinderCtors.findByArgCount(clazz, 6);
                     if (ctor == null) continue;
                     receiveLuckyMoneyUnionClass = clazz;
                     unionReceiveCtor = ctor;
@@ -799,9 +799,9 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                    Constructor<?> c10 = findCtorByArgCount(cl, 10);
-                    Constructor<?> c9 = findCtorByArgCount(cl, 9);
-                    Constructor<?> c8 = findCtorByArgCount(cl, 8);
+                    Constructor<?> c10 = DexFinderCtors.findByArgCount(cl, 10);
+                    Constructor<?> c9 = DexFinderCtors.findByArgCount(cl, 9);
+                    Constructor<?> c8 = DexFinderCtors.findByArgCount(cl, 8);
                     if (c10 != null || c9 != null || c8 != null) {
                         openLuckyMoneyClass = cl;
                         openCtor10 = c10;
@@ -819,9 +819,9 @@ public class DexFinder {
                 for (ClassData cd : classes2) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                        Constructor<?> c10 = findCtorByArgCount(cl, 10);
-                        Constructor<?> c9 = findCtorByArgCount(cl, 9);
-                        Constructor<?> c8 = findCtorByArgCount(cl, 8);
+                        Constructor<?> c10 = DexFinderCtors.findByArgCount(cl, 10);
+                        Constructor<?> c9 = DexFinderCtors.findByArgCount(cl, 9);
+                        Constructor<?> c8 = DexFinderCtors.findByArgCount(cl, 8);
                         if (c10 != null || c9 != null || c8 != null) {
                             openLuckyMoneyClass = cl;
                             openCtor10 = c10;
@@ -855,8 +855,8 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> clazz = KavaReflector.loadClass(cd.getName(), classLoader);
-                    Constructor<?> ctor10 = findCtorByArgCount(clazz, 10);
-                    Constructor<?> ctor9 = findCtorByArgCount(clazz, 9);
+                    Constructor<?> ctor10 = DexFinderCtors.findByArgCount(clazz, 10);
+                    Constructor<?> ctor9 = DexFinderCtors.findByArgCount(clazz, 9);
                     if (ctor10 == null && ctor9 == null) continue;
                     openLuckyMoneyUnionClass = clazz;
                     unionOpenCtor10 = ctor10;
@@ -1006,7 +1006,7 @@ public class DexFinder {
                 for (ClassData cd : classes) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                        Constructor<?> ctor = findCtorByArgCount(cl, 4);
+                        Constructor<?> ctor = DexFinderCtors.findByArgCount(cl, 4);
                         if (ctor != null) {
                             wishWxHbClass = cl;
                             wishWxHbCtor = ctor;
@@ -1095,10 +1095,10 @@ public class DexFinder {
 
     private Constructor<?> findSendTextConstructor(Class<?> owner, Class<?> sourceArgsType) {
         if (owner == null || (sourceArgsType != long.class && sourceArgsType != Object.class)) return null;
-        Constructor<?> six = findCtorByExactTypes(owner, String.class, String.class,
+        Constructor<?> six = DexFinderCtors.findByExactTypes(owner, String.class, String.class,
                 int.class, int.class, sourceArgsType, String.class);
         if (six != null) return six;
-        return findCtorByExactTypes(owner, String.class, String.class,
+        return DexFinderCtors.findByExactTypes(owner, String.class, String.class,
                 int.class, int.class, sourceArgsType);
     }
 
@@ -2051,8 +2051,8 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Class<?> clazz = KavaReflector.loadClass(methodData.getClassName(), classLoader);
-                        Constructor<?> ctor = findCtorByExactTypes(clazz, String.class, int.class);
-                        Constructor<?> cdnCtor = findCtorByExactTypes(clazz, String.class, boolean.class);
+                        Constructor<?> ctor = DexFinderCtors.findByExactTypes(clazz, String.class, int.class);
+                        Constructor<?> cdnCtor = DexFinderCtors.findByExactTypes(clazz, String.class, boolean.class);
                         if (ctor == null && cdnCtor == null) continue;
                         voiceUploadClass = clazz;
                         voiceUploadCtor = ctor;
@@ -2062,7 +2062,7 @@ public class DexFinder {
                 }
             }
             if (voiceUploadClass != null && voiceUploadCdnCtor == null) {
-                voiceUploadCdnCtor = findCtorByExactTypes(voiceUploadClass, String.class, boolean.class);
+                voiceUploadCdnCtor = DexFinderCtors.findByExactTypes(voiceUploadClass, String.class, boolean.class);
             }
 
             resolveVoicePlaybackApi();
@@ -2138,7 +2138,7 @@ public class DexFinder {
                         method.getDeclaringClass(),
                         boolean.class,
                         String.class, boolean.class, boolean.class, int.class)
-                && findCtorByExactTypes(method.getDeclaringClass(), Context.class, int.class) != null;
+                && DexFinderCtors.findByExactTypes(method.getDeclaringClass(), Context.class, int.class) != null;
     }
 
     private boolean isExactInstanceMethod(Method method,
@@ -3521,7 +3521,7 @@ public class DexFinder {
         KavaReflector.accessible(method);
         localMessageInsertMethod = method;
         localMessageClass = method.getParameterTypes()[0];
-        localMessageCtor = findLocalMessageConstructor(localMessageClass);
+        localMessageCtor = DexFinderCtors.findLocalMessageConstructor(localMessageClass);
         localMessageCreateTimeMethod = findLocalMessageCreateTimeMethod(method.getDeclaringClass());
     }
 
@@ -3751,13 +3751,13 @@ public class DexFinder {
         if (ensureSnapshotLoaded()) return;
         try {
             if (addContactLabelCtorString == null) {
-                addContactLabelCtorString = findCtorByExactTypes(addContactLabelClass, String.class);
+                addContactLabelCtorString = DexFinderCtors.findByExactTypes(addContactLabelClass, String.class);
             }
             if (addContactLabelCtorList == null) {
-                addContactLabelCtorList = findCtorByExactTypes(addContactLabelClass, List.class);
+                addContactLabelCtorList = DexFinderCtors.findByExactTypes(addContactLabelClass, List.class);
             }
             if (modifyContactLabelListCtor == null) {
-                modifyContactLabelListCtor = findCtorByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class);
+                modifyContactLabelListCtor = DexFinderCtors.findByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class);
             }
             if (addContactLabelCtorString == null || addContactLabelCtorList == null) {
                 List<Class<?>> candidates = new ArrayList<>();
@@ -3773,8 +3773,8 @@ public class DexFinder {
                                 {"NetSceneAddContactLabel"}
                         });
                 for (Class<?> candidate : candidates) {
-                    Constructor<?> stringCtor = findCtorByExactTypes(candidate, String.class);
-                    Constructor<?> listCtor = findCtorByExactTypes(candidate, List.class);
+                    Constructor<?> stringCtor = DexFinderCtors.findByExactTypes(candidate, String.class);
+                    Constructor<?> listCtor = DexFinderCtors.findByExactTypes(candidate, List.class);
                     if (stringCtor == null && listCtor == null) continue;
                     addContactLabelClass = candidate;
                     if (stringCtor != null) addContactLabelCtorString = stringCtor;
@@ -3796,7 +3796,7 @@ public class DexFinder {
                                 {"NetSceneModifyContactLabelList"}
                         });
                 for (Class<?> candidate : candidates) {
-                    Constructor<?> ctor = findCtorByExactTypes(candidate, java.util.LinkedList.class);
+                    Constructor<?> ctor = DexFinderCtors.findByExactTypes(candidate, java.util.LinkedList.class);
                     if (ctor == null) continue;
                     modifyContactLabelListClass = candidate;
                     modifyContactLabelListCtor = ctor;
@@ -4164,9 +4164,9 @@ public class DexFinder {
             openLuckyMoneyUnionClass = cacheSerializer.loadClass("openLuckyMoneyUnionClass");
             String savedUnionLocatorVersion = cachePrefs.getString(
                     RED_PACKET_UNION_LOCATOR_VERSION_KEY, "");
-            unionReceiveCtor = findCtorByArgCount(receiveLuckyMoneyUnionClass, 6);
-            unionOpenCtor10 = findCtorByArgCount(openLuckyMoneyUnionClass, 10);
-            unionOpenCtor9 = findCtorByArgCount(openLuckyMoneyUnionClass, 9);
+            unionReceiveCtor = DexFinderCtors.findByArgCount(receiveLuckyMoneyUnionClass, 6);
+            unionOpenCtor10 = DexFinderCtors.findByArgCount(openLuckyMoneyUnionClass, 10);
+            unionOpenCtor9 = DexFinderCtors.findByArgCount(openLuckyMoneyUnionClass, 9);
             receiveUnionLocatorResolved = RED_PACKET_UNION_LOCATOR_VERSION.equals(savedUnionLocatorVersion)
                     && receiveLuckyMoneyUnionClass != null && unionReceiveCtor != null;
             openUnionLocatorResolved = RED_PACKET_UNION_LOCATOR_VERSION.equals(savedUnionLocatorVersion)
@@ -4260,7 +4260,7 @@ public class DexFinder {
             if (!isVoiceFinishRecordMethod(voiceFinishRecordMethod)) voiceFinishRecordMethod = null;
             voiceInfoQueryMethod = cacheSerializer.loadMethod("voiceInfoQueryMethod");
             voiceUploadClass = cacheSerializer.loadClass("voiceUploadClass");
-            voiceUploadCdnCtor = findCtorByExactTypes(voiceUploadClass, String.class, boolean.class);
+            voiceUploadCdnCtor = DexFinderCtors.findByExactTypes(voiceUploadClass, String.class, boolean.class);
             voicePlaybackStartMethod = cacheSerializer.loadMethod("voicePlaybackStartMethod");
             voicePlaybackPauseMethod = cacheSerializer.loadMethod("voicePlaybackPauseMethod");
             voicePlaybackResumeMethod = cacheSerializer.loadMethod("voicePlaybackResumeMethod");
@@ -4301,14 +4301,14 @@ public class DexFinder {
             chatroomMuteBuildMethod = cacheSerializer.loadMethod("chatroomMuteBuildMethod");
             chatroomMuteSubmitMethod = cacheSerializer.loadMethod("chatroomMuteSubmitMethod");
 
-            receiveCtor = findFirstCtorByArgCounts(receiveLuckyMoneyClass, 7, 10, 8);
-            unionReceiveCtor = findCtorByArgCount(receiveLuckyMoneyUnionClass, 6);
-            openCtor10 = findCtorByArgCount(openLuckyMoneyClass, 10);
-            openCtor9 = findCtorByArgCount(openLuckyMoneyClass, 9);
-            openCtor8 = findCtorByArgCount(openLuckyMoneyClass, 8);
-            unionOpenCtor10 = findCtorByArgCount(openLuckyMoneyUnionClass, 10);
-            unionOpenCtor9 = findCtorByArgCount(openLuckyMoneyUnionClass, 9);
-            wishWxHbCtor = findCtorByArgCount(wishWxHbClass, 4);
+            receiveCtor = DexFinderCtors.findFirstByArgCounts(receiveLuckyMoneyClass, 7, 10, 8);
+            unionReceiveCtor = DexFinderCtors.findByArgCount(receiveLuckyMoneyUnionClass, 6);
+            openCtor10 = DexFinderCtors.findByArgCount(openLuckyMoneyClass, 10);
+            openCtor9 = DexFinderCtors.findByArgCount(openLuckyMoneyClass, 9);
+            openCtor8 = DexFinderCtors.findByArgCount(openLuckyMoneyClass, 8);
+            unionOpenCtor10 = DexFinderCtors.findByArgCount(openLuckyMoneyUnionClass, 10);
+            unionOpenCtor9 = DexFinderCtors.findByArgCount(openLuckyMoneyUnionClass, 9);
+            wishWxHbCtor = DexFinderCtors.findByArgCount(wishWxHbClass, 4);
             sendTextMsgCtorLong = findSendTextConstructor(sendTextMsgClass, long.class);
             sendTextMsgCtorObject = findSendTextConstructor(sendTextMsgClass, Object.class);
             restoreSendTextLocatorCacheState();
@@ -4316,12 +4316,12 @@ public class DexFinder {
                     && localMessageInsertMethod.getParameterTypes().length == 1) {
                 localMessageClass = localMessageInsertMethod.getParameterTypes()[0];
             }
-            localMessageCtor = findLocalMessageConstructor(localMessageClass);
+            localMessageCtor = DexFinderCtors.findLocalMessageConstructor(localMessageClass);
             if (localMessageCreateTimeMethod == null && localMessageInsertMethod != null) {
                 localMessageCreateTimeMethod = findLocalMessageCreateTimeMethod(localMessageInsertMethod.getDeclaringClass());
             }
-            voiceUploadCtor = findCtorByExactTypes(voiceUploadClass, String.class, int.class);
-            voiceUploadCdnCtor = findCtorByExactTypes(voiceUploadClass, String.class, boolean.class);
+            voiceUploadCtor = DexFinderCtors.findByExactTypes(voiceUploadClass, String.class, int.class);
+            voiceUploadCdnCtor = DexFinderCtors.findByExactTypes(voiceUploadClass, String.class, boolean.class);
             sendPatSceneCtor = findSendPatSceneCtor(sendPatSceneClass);
             coreStorageGetter = cacheSerializer.loadMethod("coreStorageGetter");
             groupMemberDisplayNameMethod = cacheSerializer.loadMethod("groupMemberDisplayNameMethod");
@@ -4336,10 +4336,10 @@ public class DexFinder {
             uploadDeviceStepClass = cacheSerializer.loadClass("uploadDeviceStepClass");
             uploadDeviceStepCtor = findUploadDeviceStepCtor(uploadDeviceStepClass);
             addContactLabelClass = cacheSerializer.loadClass("addContactLabelClass");
-            addContactLabelCtorString = findCtorByExactTypes(addContactLabelClass, String.class);
-            addContactLabelCtorList = findCtorByExactTypes(addContactLabelClass, List.class);
+            addContactLabelCtorString = DexFinderCtors.findByExactTypes(addContactLabelClass, String.class);
+            addContactLabelCtorList = DexFinderCtors.findByExactTypes(addContactLabelClass, List.class);
             modifyContactLabelListClass = cacheSerializer.loadClass("modifyContactLabelListClass");
-            modifyContactLabelListCtor = findCtorByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class);
+            modifyContactLabelListCtor = DexFinderCtors.findByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class);
             snsUploadPackHelperClass = cacheSerializer.loadClass("snsUploadPackHelperClass");
             snsUploadManagerClass = cacheSerializer.loadClass("snsUploadManagerClass");
             snsUploadManagerGetterMethod = cacheSerializer.loadMethod("snsUploadManagerGetterMethod");
@@ -4715,9 +4715,9 @@ public class DexFinder {
 
     private Constructor<?> findSendPatSceneCtor(Class<?> clazz) {
         if (clazz == null) return null;
-        Constructor<?> ctor = findCtorByExactTypes(clazz, Pair.class, String.class, String.class, int.class);
+        Constructor<?> ctor = DexFinderCtors.findByExactTypes(clazz, Pair.class, String.class, String.class, int.class);
         if (ctor != null) return ctor;
-        return findCtorByExactTypes(clazz, Pair.class, String.class, String.class, Integer.class);
+        return DexFinderCtors.findByExactTypes(clazz, Pair.class, String.class, String.class, Integer.class);
     }
 
     private Constructor<?> findInviteChatroomMemberCtor(Class<?> clazz) {
@@ -5389,7 +5389,7 @@ public class DexFinder {
     public boolean hasContactLabelNetworkApi() {
         return (addContactLabelCtorString != null || addContactLabelCtorList != null)
                 && (modifyContactLabelListCtor != null
-                || findCtorByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class) != null);
+                || DexFinderCtors.findByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class) != null);
     }
 
     public boolean hasSnsUploadApi() {
@@ -5672,34 +5672,12 @@ public class DexFinder {
                 } catch (Throwable ignored) {
                     continue;
                 }
-                if (hasSqliteMutationShape(cl)) return cl;
+                if (DexFinderCtors.hasSqliteMutationShape(cl)) return cl;
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " 单锚点定位 sqlite wrapper 失败: " + e.getMessage(), e);
         }
         return null;
-    }
-
-    private boolean hasSqliteMutationShape(Class<?> cl) {
-        Class<?> cur = cl;
-        while (cur != null && cur != Object.class) {
-            for (Method m : KavaReflector.declaredMethods(cur)) {
-                Class<?>[] params = m.getParameterTypes();
-                Class<?> ret = m.getReturnType();
-                if (ret == long.class && params.length == 3
-                        && params[0] == String.class && params[1] == String.class
-                        && android.content.ContentValues.class.isAssignableFrom(params[2])) {
-                    return true;
-                }
-                if (ret == int.class && params.length == 3
-                        && params[0] == String.class && params[1] == String.class
-                        && params[2] == String[].class) {
-                    return true;
-                }
-            }
-            cur = cur.getSuperclass();
-        }
-        return false;
     }
 
     private Class<?> findFirstClassByStrings(String... strings) {
@@ -5712,31 +5690,6 @@ public class DexFinder {
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private Constructor<?> findCtorByArgCount(Class<?> cl, int argCount) {
-        if (cl == null) return null;
-        for (Constructor<?> c : KavaReflector.declaredConstructors(cl)) {
-            if (c.getParameterTypes().length == argCount) {
-                return c;
-            }
-        }
-        return null;
-    }
-
-    private Constructor<?> findFirstCtorByArgCounts(Class<?> cl, int... argCounts) {
-        if (cl == null || argCounts == null) return null;
-        for (int argCount : argCounts) {
-            Constructor<?> ctor = findCtorByArgCount(cl, argCount);
-            if (ctor != null) return ctor;
-        }
-        return null;
-    }
-
-    private Constructor<?> findLocalMessageConstructor(Class<?> cl) {
-        Constructor<?> emptyCtor = findCtorByExactTypes(cl);
-        if (emptyCtor != null) return emptyCtor;
-        return findCtorByExactTypes(cl, String.class);
     }
 
     private Constructor<?> findRevokeMsgCtor(Class<?> cl) {
@@ -5862,25 +5815,6 @@ public class DexFinder {
         return params.length == 2
                 && params[0] == String.class
                 && (params[1] == long.class || params[1] == Long.class);
-    }
-
-    private Constructor<?> findCtorByExactTypes(Class<?> cl, Class<?>... types) {
-        if (cl == null || types == null) return null;
-        for (Constructor<?> c : KavaReflector.declaredConstructors(cl)) {
-            Class<?>[] params = c.getParameterTypes();
-            if (params.length != types.length) continue;
-            boolean match = true;
-            for (int i = 0; i < params.length; i++) {
-                if (params[i] != types[i]) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) {
-                return c;
-            }
-        }
-        return null;
     }
 
     private void collectSendTextClassCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
