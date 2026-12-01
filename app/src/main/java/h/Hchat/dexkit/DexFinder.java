@@ -319,6 +319,11 @@ public class DexFinder {
                 resolveProtobufPacketApi();
                 repaired = true;
             }
+            if (staleCacheGroups.remove("sendText")) {
+                h.Hchat.utils.HLog.i(TAG + " 文本发送缓存版本变化，仅补解析文本发送 API");
+                resolveSendTextMsg();
+                repaired = true;
+            }
             if (sqliteDbWrapperClass == null) {
                 // 旧快照可能把「解析失败」也缓存了，这里补一次，避免消息变更监听永久失效。
                 h.Hchat.utils.HLog.e(TAG + " 缓存缺少 sqliteWrapper，补解析一次");
