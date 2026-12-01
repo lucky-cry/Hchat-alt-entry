@@ -21,7 +21,9 @@ final class DexCacheGroups {
             {"cache.voice.version", "1", "voice"},
             {"cache.image.version", "1", "image"},
             {"cache.sns.version", "1", "sns"},
-            {"cache.contact.version", "1", "getContact"}
+            {"cache.contact.version", "1", "getContact"},
+            {"cache.chatpage.version", "1", "chatPage"},
+            {"cache.revoke.version", "1", "revoke"}
     };
 
     private DexCacheGroups() {

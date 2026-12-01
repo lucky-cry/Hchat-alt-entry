@@ -346,6 +346,16 @@ public class DexFinder {
                 resolveGetContactServiceApi();
                 repaired = true;
             }
+            if (staleCacheGroups.remove("chatPage")) {
+                h.Hchat.utils.HLog.i(TAG + " 聊天页缓存版本变化，仅补解析聊天页 API");
+                resolveChatPageApi();
+                repaired = true;
+            }
+            if (staleCacheGroups.remove("revoke")) {
+                h.Hchat.utils.HLog.i(TAG + " 撤回缓存版本变化，仅补解析撤回消息 API");
+                resolveRevokeMsgApi();
+                repaired = true;
+            }
             if (sqliteDbWrapperClass == null) {
                 // 旧快照可能把「解析失败」也缓存了，这里补一次，避免消息变更监听永久失效。
                 h.Hchat.utils.HLog.e(TAG + " 缓存缺少 sqliteWrapper，补解析一次");
