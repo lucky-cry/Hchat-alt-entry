@@ -65,6 +65,8 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
     @Volatile
     private var resumedActivity = WeakReference<Activity>(null)
 
+    fun currentActivity(): Activity? = resumedActivity.get()
+
     @Volatile
     private var activeReportDialog: VoiceForwardMiuixDialog.DialogHandle? = null
 

@@ -315,6 +315,7 @@ class ScriptPluginBridge internal constructor(
         return callOnMainForResult {
             val activity = findActivity(target.context)
                 ?: WeChatApis.currentActivity()?.currentActivity()
+                ?: h.Hchat.crash.CrashReportRuntime.currentActivity()
                 ?: return@callOnMainForResult null
             val publicHandleRef = AtomicReference<ScriptFloatingGlassBarHandle?>()
             val hostHandle = ScriptFloatingGlassBarHost.apply(activity, target, options, restored@{
@@ -766,7 +767,9 @@ class ScriptPluginBridge internal constructor(
     }
 
     private fun showOnMain(action: (Activity) -> Unit): Boolean {
-        val activity = WeChatApis.currentActivity()?.currentActivity() ?: return false
+        val activity = WeChatApis.currentActivity()?.currentActivity()
+            ?: h.Hchat.crash.CrashReportRuntime.currentActivity()
+            ?: return false
         if (activity.isFinishing || activity.isDestroyed) return false
         val show = Runnable {
             if (activity.isFinishing || activity.isDestroyed) return@Runnable
