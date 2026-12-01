@@ -393,15 +393,15 @@ public class DexFinder {
                 resolveSendEmojiApi(true);
                 repaired = true;
             }
-            if (!isSendFileAppMsgMethod(sendFileMethod) ||
+            if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod) ||
                     sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
                 // 旧快照可能缓存了 null/错误文件发送入口，导致点歌/语音/文件发送失败。
                 h.Hchat.utils.HLog.e(TAG + " 缓存文件发送 API 缺失或形状不匹配，补解析一次");
                 resolveSendFileApi(true);
                 repaired = true;
             }
-            if (!isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null ||
-                    !isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
+            if (!DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null ||
+                    !DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
                 // AppMsgLogic XML 发送入口缓存过期会导致点歌卡片/名片/XML 消息失败。
                 h.Hchat.utils.HLog.e(TAG + " 缓存 XML/AppMsg 发送 API 缺失或形状不匹配，补解析一次");
                 resolveSendXmlApi(true);
@@ -526,12 +526,12 @@ public class DexFinder {
             issues.add("addMsg.x7");
         }
         if (!isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
-        if (!isSendFileAppMsgMethod(sendFileMethod)
+        if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
                 || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
             issues.add("sendFile");
         }
-        if (!isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
-                || !isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
+        if (!DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
+                || !DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
             issues.add("sendXml/appMsgParse");
         }
         if (!isSendTextRequestApiValid()) issues.add("sendText");
@@ -1625,7 +1625,7 @@ public class DexFinder {
     public void resolveSendFileApi(boolean force) {
         if (!force && ensureSnapshotLoaded()) return;
         try {
-            if (isSendFileAppMsgMethod(sendFileMethod)) {
+            if (DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)) {
                 if (sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
                     resolveSendFileAttachHelpers(sendFileMethod.getDeclaringClass());
                 }
@@ -1678,7 +1678,7 @@ public class DexFinder {
     public void resolveSendXmlApi(boolean force) {
         if (!force && ensureSnapshotLoaded()) return;
         try {
-            if (isSendXmlAppMsgMethod(sendXmlAppMsgMethod)) {
+            if (DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod)) {
                 resolveAppMsgParseMethod(sendXmlAppMsgMethod.getParameterTypes()[0]);
                 return;
             }
@@ -1688,7 +1688,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isSendXmlAppMsgMethod(method)) continue;
+                    if (!DexFinderPredicates.isSendXmlAppMsgMethod(method)) continue;
                     KavaReflector.accessible(method);
                     sendXmlAppMsgMethod = method;
                     resolveAppMsgParseMethod(method.getParameterTypes()[0]);
@@ -1702,7 +1702,7 @@ public class DexFinder {
                         "com.tencent.mm.pluginsdk.model.app.k0", classLoader);
                 if (known != null) {
                     for (Method method : KavaReflector.declaredMethods(known)) {
-                        if (!isSendXmlAppMsgMethod(method)) continue;
+                        if (!DexFinderPredicates.isSendXmlAppMsgMethod(method)) continue;
                         KavaReflector.accessible(method);
                         sendXmlAppMsgMethod = method;
                         resolveAppMsgParseMethod(method.getParameterTypes()[0]);
@@ -1756,10 +1756,10 @@ public class DexFinder {
 
     private void resolveAppMsgParseMethod(Class<?> appMsgClass) {
         if (appMsgClass == null) return;
-        if (isAppMsgParseMethod(appMsgParseMethod, appMsgClass)) return;
+        if (DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, appMsgClass)) return;
         try {
             for (Method method : KavaReflector.declaredMethods(appMsgClass)) {
-                if (!isAppMsgParseMethod(method, appMsgClass)) continue;
+                if (!DexFinderPredicates.isAppMsgParseMethod(method, appMsgClass)) continue;
                 KavaReflector.accessible(method);
                 appMsgParseMethod = method;
                 return;
@@ -1814,7 +1814,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isSendVideoMethod(method)) continue;
+                    if (!DexFinderPredicates.isSendVideoMethod(method)) continue;
                     KavaReflector.accessible(method);
                     sendVideoMethod = method;
                     break;
@@ -1825,7 +1825,7 @@ public class DexFinder {
                 Class<?> known = KavaReflector.loadClass("lt5.d5", classLoader);
                 if (known != null) {
                     for (Method method : KavaReflector.declaredMethods(known)) {
-                        if (!"Wj".equals(method.getName()) || !isSendVideoMethod(method)) continue;
+                        if (!"Wj".equals(method.getName()) || !DexFinderPredicates.isSendVideoMethod(method)) continue;
                         sendVideoMethod = KavaReflector.accessible(method);
                         break;
                     }
@@ -4067,12 +4067,12 @@ public class DexFinder {
             issues.add("addMsg.x7");
         }
         if (emojiSendMethod == null || !isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
-        if (!isSendFileAppMsgMethod(sendFileMethod)
+        if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
                 || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
             issues.add("sendFile");
         }
-        if (!isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
-                || !isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
+        if (!DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
+                || !DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
             issues.add("sendXml");
         }
         if (!isPrivateConversationMuteApiReady()) issues.add("conversationMute");
@@ -4759,49 +4759,6 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isSendFileAppMsgMethod(Method method) {
-        if (method == null || method.getReturnType() != int.class) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 6
-                && "com.tencent.mm.opensdk.modelmsg.WXMediaMessage".equals(params[0].getName())
-                && params[1] == String.class
-                && params[2] == String.class
-                && params[3] == String.class
-                && (params[4] == int.class || params[4] == Integer.class)
-                && params[5] == String.class;
-    }
-
-    private boolean isSendXmlAppMsgMethod(Method method) {
-        if (method == null || method.getReturnType() == void.class) return false;
-        if (!"android.util.Pair".equals(method.getReturnType().getName())) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 10 && params.length != 12) return false;
-        if (params[0].isPrimitive()) return false;
-        return params[1] == String.class
-                && params[2] == String.class
-                && params[3] == String.class
-                && params[4] == String.class
-                && params[5] == byte[].class
-                && params[6] == String.class
-                && params[7] == String.class
-                && params[8] == String.class
-                && ((params.length == 10 && (params[9] == long.class || params[9] == Long.class))
-                || (params.length == 12
-                && !params[9].isPrimitive()
-                && (params[10] == boolean.class || params[10] == Boolean.class)
-                && params[11] == String.class));
-    }
-
-    private boolean isAppMsgParseMethod(Method method, Class<?> appMsgClass) {
-        if (method == null || appMsgClass == null) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() != appMsgClass) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && params[0] == String.class;
-    }
-
     private boolean isStaticNoArgStringMethod(Method method) {
         return method != null
                 && KavaReflector.isStatic(method)
@@ -4823,26 +4780,10 @@ public class DexFinder {
         if (clazz == null) return null;
         try {
             for (Method method : KavaReflector.declaredMethods(clazz)) {
-                if (isSendFileAppMsgMethod(method)) return method;
+                if (DexFinderPredicates.isSendFileAppMsgMethod(method)) return method;
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private boolean isSendVideoMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length < 13) return false;
-        return params[0] == Context.class
-                && params[1] == String.class
-                && params[2] == String.class
-                && params[3] == String.class
-                && (params[4] == int.class || params[4] == Integer.class)
-                && (params[5] == int.class || params[5] == Integer.class)
-                && (params[7] == boolean.class || params[7] == Boolean.class)
-                && (params[8] == boolean.class || params[8] == Boolean.class)
-                && params[9] == String.class
-                && params[10] == String.class;
     }
 
     private boolean isEmojiSendMethod(Method method) {
