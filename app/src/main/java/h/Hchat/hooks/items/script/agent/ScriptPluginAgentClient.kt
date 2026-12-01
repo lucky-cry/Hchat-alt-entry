@@ -1804,15 +1804,15 @@ object ScriptPluginAgentClient {
         var pendingUpdate: ScriptPluginAgentStreamUpdate? = null
         var streamCompleted = false
         fun dispatch(update: ScriptPluginAgentStreamUpdate) {
-            val replyRevision = isStreamRevision(publishedReply, update.reply)
-            val reasoningRevision = isStreamRevision(publishedReasoning, update.reasoning)
-            val replyDelta = if (replyRevision) update.reply else appendOnlyDelta(publishedReply, update.reply)
-            val reasoningDelta = if (reasoningRevision) update.reasoning else appendOnlyDelta(publishedReasoning, update.reasoning)
+            val replyRevision = ScriptPluginAgentTextMerge.isStreamRevision(publishedReply, update.reply)
+            val reasoningRevision = ScriptPluginAgentTextMerge.isStreamRevision(publishedReasoning, update.reasoning)
+            val replyDelta = if (replyRevision) update.reply else ScriptPluginAgentTextMerge.appendOnlyDelta(publishedReply, update.reply)
+            val reasoningDelta = if (reasoningRevision) update.reasoning else ScriptPluginAgentTextMerge.appendOnlyDelta(publishedReasoning, update.reasoning)
             if (update.reply.isNotEmpty()) {
-                publishedReply = mergeCumulativeText(publishedReply, update.reply)
+                publishedReply = ScriptPluginAgentTextMerge.mergeCumulativeText(publishedReply, update.reply)
             }
             if (update.reasoning.isNotEmpty()) {
-                publishedReasoning = mergeCumulativeText(publishedReasoning, update.reasoning)
+                publishedReasoning = ScriptPluginAgentTextMerge.mergeCumulativeText(publishedReasoning, update.reasoning)
             }
             onUpdate(
                 update.copy(
@@ -1888,11 +1888,11 @@ object ScriptPluginAgentClient {
                 reasoning.replace(
                     0,
                     reasoning.length,
-                    mergeCumulativeText(reasoning.toString(), delta.reasoning)
+                    ScriptPluginAgentTextMerge.mergeCumulativeText(reasoning.toString(), delta.reasoning)
                 )
             }
             if (delta.content.isNotEmpty()) {
-                content.replace(0, content.length, mergeCumulativeText(content.toString(), delta.content))
+                content.replace(0, content.length, ScriptPluginAgentTextMerge.mergeCumulativeText(content.toString(), delta.content))
                 publish(streamUpdate(content.toString(), reasoning.toString()))
             } else if (delta.reasoning.isNotBlank()) {
                 publish(
@@ -1931,30 +1931,6 @@ object ScriptPluginAgentClient {
         val arguments: String,
         val providerMetadata: String = ""
     )
-
-    private fun appendOnlyDelta(published: String, cumulative: String): String {
-        if (cumulative.isEmpty() || cumulative == published || published.startsWith(cumulative)) return ""
-        if (published.isEmpty()) return cumulative
-        if (cumulative.startsWith(published)) return cumulative.substring(published.length)
-        val merged = ScriptPluginAgentTextMerge.appendStream(published, cumulative)
-        return merged.removePrefix(published)
-    }
-
-    private fun isStreamRevision(current: String, incoming: String): Boolean {
-        if (current.isBlank() || incoming.isBlank()) return false
-        if (incoming.startsWith(current) || current.startsWith(incoming)) return false
-        return incoming.length >= maxOf(32, current.length / 2)
-    }
-
-    private fun mergeCumulativeText(current: String, incoming: String): String {
-        if (incoming.isBlank()) return current
-        if (current.isBlank() || incoming == current) return if (current.isBlank()) incoming else current
-        if (incoming.startsWith(current) || current.startsWith(incoming)) {
-            return if (incoming.length >= current.length) incoming else current
-        }
-        if (isStreamRevision(current, incoming)) return incoming
-        return ScriptPluginAgentTextMerge.appendStream(current, incoming)
-    }
 
     private data class StreamDelta(
         val content: String,
