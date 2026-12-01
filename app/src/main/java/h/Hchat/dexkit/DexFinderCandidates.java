@@ -90,6 +90,20 @@ final class DexFinderCandidates {
         }
     }
 
+    static Class<?> findByStrings(DexKitBridge dexKit, ClassLoader classLoader, String... strings) {
+        try {
+            List<ClassData> classes = dexKit.findClass(classUsingStrings(strings));
+            for (ClassData cd : classes) {
+                try {
+                    return KavaReflector.loadClass(cd.getName(), classLoader);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     private static FindClass classUsingStrings(String... strings) {
         FindClass fc = new FindClass();
         ClassMatcher cm = new ClassMatcher();

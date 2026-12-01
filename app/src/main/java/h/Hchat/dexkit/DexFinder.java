@@ -1842,7 +1842,7 @@ public class DexFinder {
         if (ensureSnapshotLoaded() && sendVideoTaskClass != null) return;
         try {
             if (sendVideoTaskClass != null) return;
-            sendVideoTaskClass = findFirstClassByStrings(
+            sendVideoTaskClass = DexFinderCandidates.findByStrings(dexKit, classLoader, 
                     "MicroMsg.MsgRetransmitUI",
                     "CopyVideoTask ori[%s] status[%d] new[%s]");
             DexFinderLog.detail(VERBOSE, "视频静默Task: "
@@ -1933,7 +1933,7 @@ public class DexFinder {
             if (isVideoInfoByFileNameMethod(videoInfoByFileNameMethod, videoInfoClass)) return;
             videoInfoByFileNameMethod = null;
 
-            videoInfoClass = findFirstClassByStrings("VideoInfo{fileName='");
+            videoInfoClass = DexFinderCandidates.findByStrings(dexKit, classLoader, "VideoInfo{fileName='");
             if (videoInfoClass == null) return;
 
             FindMethod find = new FindMethod();
@@ -3020,7 +3020,7 @@ public class DexFinder {
         try {
             if (coreStorageGetter != null && sqliteDbWrapperClass != null && configStorageClass != null) return;
 
-            mmKernelClass = findFirstClassByStrings(
+            mmKernelClass = DexFinderCandidates.findByStrings(dexKit, classLoader, 
                     "MicroMsg.MMKernel",
                     "Kernel not null, has initialized.");
 
@@ -3039,16 +3039,16 @@ public class DexFinder {
             }
 
             if (coreStorageClass == null) {
-                coreStorageClass = findFirstClassByStrings(
+                coreStorageClass = DexFinderCandidates.findByStrings(dexKit, classLoader, 
                         "MMKernel.CoreStorage",
                         "CheckData path[%s] blocksize:%s blockcount:%s availcount:%s");
             }
 
-            configStorageClass = findFirstClassByStrings(
+            configStorageClass = DexFinderCandidates.findByStrings(dexKit, classLoader, 
                     "MicroMsg.ConfigStorage",
                     "shouldProcessEvent db is close :%s");
 
-            sqliteDbWrapperClass = findFirstClassByStrings(
+            sqliteDbWrapperClass = DexFinderCandidates.findByStrings(dexKit, classLoader, 
                     "MicroMsg.SqliteDB",
                     "sql is null ");
             if (sqliteDbWrapperClass == null) {
@@ -5655,18 +5655,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " 单锚点定位 sqlite wrapper 失败: " + e.getMessage(), e);
         }
-        return null;
-    }
-
-    private Class<?> findFirstClassByStrings(String... strings) {
-        try {
-            List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(strings));
-            for (ClassData cd : classes) {
-                try {
-                    return KavaReflector.loadClass(cd.getName(), classLoader);
-                } catch (Throwable ignored) {}
-            }
-        } catch (Throwable ignored) {}
         return null;
     }
 
