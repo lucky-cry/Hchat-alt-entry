@@ -212,6 +212,13 @@ class ScriptPluginBridge internal constructor(
         title, summary, choices, position, trackDialogCallback(pluginId, callback)
     )
 
+    fun showModuleChoiceDialogForPlugin(
+        pluginId: String?, title: String?, summary: String?, choices: List<*>?,
+        callback: Consumer<Int>?, position: String?
+    ): Boolean = showModuleChoiceDialog(
+        title, summary, choices, position, trackDialogCallback(pluginId, callback)
+    )
+
     fun showModuleChoiceDialog(
         title: String?,
         summary: String?,
