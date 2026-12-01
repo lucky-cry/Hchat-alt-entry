@@ -2384,10 +2384,10 @@ public class DexFinder {
     private void resolveFavoriteListApi() {
         try {
             if (favoriteServiceClass != null
-                    && isFavoriteServiceResolverMethod(favoriteServiceResolverMethod)
-                    && isFavoriteStorageGetterMethod(favoriteStorageGetterMethod)
-                    && isFavoriteListMethod(favoriteListMethod)
-                    && isFavoriteListNextMethod(favoriteListNextMethod)
+                    && DexFinderPredicates.isFavoriteServiceResolverMethod(favoriteServiceResolverMethod)
+                    && DexFinderPredicates.isFavoriteStorageGetterMethod(favoriteStorageGetterMethod)
+                    && DexFinderPredicates.isFavoriteListMethod(favoriteListMethod)
+                    && DexFinderPredicates.isFavoriteListNextMethod(favoriteListNextMethod)
                     && isFavoriteListCursorMethod(favoriteListCursorMethod)
                     && isFavoriteGetMethod(favoriteGetMethod)) return;
 
@@ -2416,9 +2416,9 @@ public class DexFinder {
                     } catch (Throwable ignored) {
                         continue;
                     }
-                    if (isFavoriteServiceResolverMethod(invoked)) resolver = invoked;
-                    if (isFavoriteListMethod(invoked)) list = invoked;
-                    if (isFavoriteListNextMethod(invoked)) next = invoked;
+                    if (DexFinderPredicates.isFavoriteServiceResolverMethod(invoked)) resolver = invoked;
+                    if (DexFinderPredicates.isFavoriteListMethod(invoked)) list = invoked;
+                    if (DexFinderPredicates.isFavoriteListNextMethod(invoked)) next = invoked;
                 }
                 if (list != null) {
                     for (MethodData invokeData : methodData.getInvokes()) {
@@ -2428,7 +2428,7 @@ public class DexFinder {
                         } catch (Throwable ignored) {
                             continue;
                         }
-                        if (!isFavoriteStorageGetterMethod(invoked)) continue;
+                        if (!DexFinderPredicates.isFavoriteStorageGetterMethod(invoked)) continue;
                         if (invoked.getReturnType() != list.getDeclaringClass()) continue;
                         getter = invoked;
                         service = invoked.getDeclaringClass();
@@ -2455,41 +2455,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveFavoriteListApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isFavoriteServiceResolverMethod(Method method) {
-        if (method == null || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return p.length == 1 && p[0] == Class.class && method.getReturnType() != void.class;
-    }
-
-    private boolean isFavoriteStorageGetterMethod(Method method) {
-        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        return method.getParameterTypes().length == 0
-                && method.getReturnType() != void.class
-                && !method.getReturnType().isPrimitive();
-    }
-
-    private boolean isFavoriteListMethod(Method method) {
-        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return java.util.List.class.isAssignableFrom(method.getReturnType())
-                && p.length == 5
-                && p[0] == int.class
-                && p[1] == int.class
-                && java.util.List.class.isAssignableFrom(p[2])
-                && java.util.Set.class.isAssignableFrom(p[3]);
-    }
-
-    private boolean isFavoriteListNextMethod(Method method) {
-        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return java.util.List.class.isAssignableFrom(method.getReturnType())
-                && p.length == 5
-                && p[0] == long.class
-                && p[1] == int.class
-                && java.util.List.class.isAssignableFrom(p[2])
-                && java.util.Set.class.isAssignableFrom(p[3]);
     }
 
     private Method findFavoriteListCursorMethod() {

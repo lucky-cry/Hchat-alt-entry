@@ -412,4 +412,39 @@ final class DexFinderPredicates {
                 && !params[1].isPrimitive();
     }
 
+    static boolean isFavoriteServiceResolverMethod(Method method) {
+        if (method == null || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return p.length == 1 && p[0] == Class.class && method.getReturnType() != void.class;
+    }
+
+    static boolean isFavoriteStorageGetterMethod(Method method) {
+        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        return method.getParameterTypes().length == 0
+                && method.getReturnType() != void.class
+                && !method.getReturnType().isPrimitive();
+    }
+
+    static boolean isFavoriteListMethod(Method method) {
+        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return java.util.List.class.isAssignableFrom(method.getReturnType())
+                && p.length == 5
+                && p[0] == int.class
+                && p[1] == int.class
+                && java.util.List.class.isAssignableFrom(p[2])
+                && java.util.Set.class.isAssignableFrom(p[3]);
+    }
+
+    static boolean isFavoriteListNextMethod(Method method) {
+        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return java.util.List.class.isAssignableFrom(method.getReturnType())
+                && p.length == 5
+                && p[0] == long.class
+                && p[1] == int.class
+                && java.util.List.class.isAssignableFrom(p[2])
+                && java.util.Set.class.isAssignableFrom(p[3]);
+    }
+
 }
