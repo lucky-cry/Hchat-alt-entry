@@ -1383,7 +1383,7 @@ private class HchatExtraHooker(
     }
 
     private fun installGroupMemberHistoryFromList(activity: Activity) {
-        val listView = findListView(activity.window?.decorView as? ViewGroup)
+        val listView = HchatExtraPreferences.findListView(activity.window?.decorView as? ViewGroup)
         val adapter = listView?.adapter
         if (adapter != null) {
             if (injectGroupMemberHistoryPreference(activity, adapter)) return
@@ -1399,7 +1399,7 @@ private class HchatExtraHooker(
         if (memberId.endsWith("@chatroom") || memberId == groupId) return false
         if (adapter != null && injectPreferenceByAdapter(activity, adapter, PREF_GROUP_MEMBER_HISTORY, "历史发言记录")) return true
         val screen = KavaReflector.invokeMethod(activity, "getPreferenceScreen") ?: return false
-        val existing = findPreference(screen, PREF_GROUP_MEMBER_HISTORY)
+        val existing = HchatExtraPreferences.findPreference(screen, PREF_GROUP_MEMBER_HISTORY)
         if (existing != null) {
             setGroupHistoryPreferenceClick(existing, activity)
             notifyPreferenceChanged(screen)
@@ -1409,10 +1409,10 @@ private class HchatExtraHooker(
             ?: return false
         val pref = KavaReflector.newInstance(KavaReflector.findConstructor(prefClass, Context::class.java), activity)
             ?: return false
-        setPreferenceKey(pref, PREF_GROUP_MEMBER_HISTORY)
-        setPreferenceTitle(pref, "历史发言记录")
+        HchatExtraPreferences.setPreferenceKey(pref, PREF_GROUP_MEMBER_HISTORY)
+        HchatExtraPreferences.setPreferenceTitle(pref, "历史发言记录")
         setGroupHistoryPreferenceClick(pref, activity)
-        val added = addPreference(screen, pref, screenInsertionIndex(screen))
+        val added = HchatExtraPreferences.addPreference(screen, pref, screenInsertionIndex(screen))
         if (added) notifyPreferenceChanged(screen)
         return added
     }
@@ -2109,74 +2109,11 @@ private class HchatExtraHooker(
         return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
-    private fun preferenceKey(pref: Any?): String {
-        if (pref == null) return ""
-        for (name in arrayOf("r", "q")) {
-            (KavaReflector.readField(pref, name) as? String)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { return it }
-        }
-        KavaReflector.declaredFields(pref.javaClass).forEach { field ->
-            if (field.type == String::class.java) {
-                val value = KavaReflector.readField(field, pref) as? String
-                if (!value.isNullOrBlank() && value == PREF_GROUP_MEMBER_HISTORY) return value
-            }
-        }
-        return KavaReflector.invokeMethod(pref, "getKey") as? String ?: ""
-    }
-
-    private fun findPreference(screen: Any, key: String): Any? {
-        return methodsRecursive(screen.javaClass).firstNotNullOfOrNull { method ->
-            if (method.parameterTypes.size == 1 &&
-                method.parameterTypes[0] == String::class.java &&
-                method.returnType.name.contains("Preference")
-            ) {
-                KavaReflector.invoke(method, screen, key)?.takeIf { preferenceKey(it) == key }
-            } else null
-        }
-    }
-
-    private fun setPreferenceKey(pref: Any, key: String) {
-        KavaReflector.invokeMethod(pref, "setKey", key)
-        KavaReflector.writeField(pref, "r", key)
-        KavaReflector.writeField(pref, "q", key)
-        KavaReflector.declaredFields(pref.javaClass)
-            .firstOrNull { it.type == String::class.java && !Modifier.isFinal(it.modifiers) }
-            ?.let { KavaReflector.writeField(it, pref, key) }
-    }
-
-    private fun setPreferenceTitle(pref: Any, title: String) {
-        setPreferenceText(pref, title, preferSecond = true)
-    }
-
-    private fun setPreferenceSummary(pref: Any, summary: String) {
-        setPreferenceText(pref, summary, preferSecond = false)
-    }
-
-    private fun setPreferenceText(pref: Any, text: String, preferSecond: Boolean) {
-        if (preferSecond) {
-            KavaReflector.writeField(pref, "i", text)
-            KavaReflector.writeField(pref, "h", text)
-        } else {
-            KavaReflector.writeField(pref, "n", text)
-            KavaReflector.writeField(pref, "m", text)
-        }
-        val methods = methodsRecursive(pref.javaClass)
-            .filter {
-                it.parameterTypes.size == 1 &&
-                    (it.parameterTypes[0].isAssignableFrom(String::class.java) ||
-                        it.parameterTypes[0].isAssignableFrom(CharSequence::class.java)) &&
-                    it.returnType == java.lang.Void.TYPE
-            }
-        val method = if (preferSecond) methods.getOrNull(1) ?: methods.firstOrNull() else methods.firstOrNull()
-        KavaReflector.invoke(method, pref, text)
-    }
-
     private fun injectPreferenceByAdapter(activity: Activity, adapter: Any, key: String, title: String): Boolean {
-        findAdapterPreference(adapter, key, title)?.let { pref ->
-            setPreferenceKey(pref, key)
-            setPreferenceTitle(pref, title)
-            setPreferenceSummary(pref, "")
+        HchatExtraPreferences.findAdapterPreference(adapter, key, title)?.let { pref ->
+            HchatExtraPreferences.setPreferenceKey(pref, key)
+            HchatExtraPreferences.setPreferenceTitle(pref, title)
+            HchatExtraPreferences.setPreferenceSummary(pref, "")
             setGroupHistoryPreferenceClick(pref, activity)
             ensureAdapterPreferenceIndex(adapter, pref, adapterInsertionIndex(adapter, pref))
             return true
@@ -2188,11 +2125,11 @@ private class HchatExtraHooker(
                 ?: return false
             val pref = KavaReflector.newInstance(KavaReflector.findConstructor(prefClass, Context::class.java), activity)
                 ?: return false
-            setPreferenceKey(pref, key)
-            setPreferenceTitle(pref, title)
-            setPreferenceSummary(pref, "")
+            HchatExtraPreferences.setPreferenceKey(pref, key)
+            HchatExtraPreferences.setPreferenceTitle(pref, title)
+            HchatExtraPreferences.setPreferenceSummary(pref, "")
             setGroupHistoryPreferenceClick(pref, activity)
-            copyLayoutResource(firstAdapterPreference(adapter), pref)
+            HchatExtraPreferences.copyLayoutResource(HchatExtraPreferences.firstAdapterPreference(adapter), pref)
             val index = adapterInsertionIndex(adapter, null)
             methodsRecursive(adapter.javaClass).any { method ->
                 method.parameterTypes.size == 2 &&
@@ -2208,27 +2145,10 @@ private class HchatExtraHooker(
         return true
     }
 
-    private fun firstAdapterPreference(adapter: Any): Any? {
-        val count = adapterCount(adapter)
-        for (i in 0 until count) {
-            adapterPreferenceAt(adapter, i)?.let { return it }
-        }
-        return null
-    }
-
-    private fun findAdapterPreference(adapter: Any, key: String, title: String? = null): Any? {
-        val count = adapterCount(adapter)
-        for (i in 0 until count) {
-            val pref = adapterPreferenceAt(adapter, i) ?: continue
-            if (preferenceKey(pref) == key || (!title.isNullOrBlank() && preferenceTitle(pref) == title)) return pref
-        }
-        return null
-    }
-
     private fun isGroupHistoryPreference(pref: Any?): Boolean {
         if (pref == null) return false
-        return preferenceKey(pref) == PREF_GROUP_MEMBER_HISTORY ||
-            preferenceTitle(pref) == "历史发言记录"
+        return HchatExtraPreferences.preferenceKey(pref) == PREF_GROUP_MEMBER_HISTORY ||
+            HchatExtraPreferences.preferenceTitle(pref) == "历史发言记录"
     }
 
     private fun setGroupHistoryPreferenceClick(pref: Any, activity: Activity?) {
@@ -2246,119 +2166,64 @@ private class HchatExtraHooker(
             }
     }
 
-    private fun preferenceTitle(pref: Any?): String {
-        if (pref == null) return ""
-        for (name in arrayOf("i", "h")) {
-            (KavaReflector.readField(pref, name) as? CharSequence)
-                ?.toString()
-                ?.takeIf { it.isNotBlank() }
-                ?.let { return it }
-        }
-        return methodsRecursive(pref.javaClass).firstNotNullOfOrNull { method ->
-            if (method.parameterTypes.isEmpty() && CharSequence::class.java.isAssignableFrom(method.returnType)) {
-                (KavaReflector.invoke(method, pref) as? CharSequence)?.toString()?.takeIf { it.isNotBlank() }
-            } else null
-        }.orEmpty()
-    }
-
     private fun ensureAdapterPreferenceIndex(adapter: Any, pref: Any, targetIndex: Int): Boolean {
-        val currentIndex = adapterPreferenceIndex(adapter, pref) ?: return false
-        val boundedTarget = targetIndex.coerceIn(0, (adapterCount(adapter) - 1).coerceAtLeast(0))
+        val currentIndex = HchatExtraPreferences.adapterPreferenceIndex(adapter, pref) ?: return false
+        val boundedTarget = targetIndex.coerceIn(0, (HchatExtraPreferences.adapterCount(adapter) - 1).coerceAtLeast(0))
         if (currentIndex == boundedTarget) return true
-        if (!removePreference(adapter, pref)) return false
-        return addPreference(adapter, pref, targetIndex.coerceIn(0, adapterCount(adapter).coerceAtLeast(0)))
+        if (!HchatExtraPreferences.removePreference(adapter, pref)) return false
+        return HchatExtraPreferences.addPreference(adapter, pref, targetIndex.coerceIn(0, HchatExtraPreferences.adapterCount(adapter).coerceAtLeast(0)))
     }
 
-    private fun adapterPreferenceIndex(adapter: Any, target: Any): Int? {
-        val count = adapterCount(adapter)
+    private fun HchatExtraPreferences.adapterPreferenceIndex(adapter: Any, target: Any): Int? {
+        val count = HchatExtraPreferences.adapterCount(adapter)
         for (i in 0 until count) {
-            if (adapterPreferenceAt(adapter, i) === target) return i
+            if (HchatExtraPreferences.adapterPreferenceAt(adapter, i) === target) return i
         }
         return null
     }
 
-    private fun removePreference(adapter: Any, pref: Any): Boolean {
-        return methodsRecursive(adapter.javaClass).any { method ->
-            if (method.parameterTypes.size != 1 ||
-                !method.parameterTypes[0].isAssignableFrom(pref.javaClass) ||
-                (method.returnType != java.lang.Boolean.TYPE && method.returnType != java.lang.Boolean::class.java)
-            ) {
-                false
-            } else {
-                KavaReflector.invoke(method, adapter, pref) == true &&
-                    adapterPreferenceIndex(adapter, pref) == null
-            }
-        }
-    }
-
     private fun adapterInsertionIndex(adapter: Any, ignored: Any?): Int {
-        val count = adapterCount(adapter)
+        val count = HchatExtraPreferences.adapterCount(adapter)
         var ignoredBefore = 0
         for (i in 0 until count) {
-            val pref = adapterPreferenceAt(adapter, i)
+            val pref = HchatExtraPreferences.adapterPreferenceAt(adapter, i)
             if (pref === ignored) {
                 ignoredBefore++
                 continue
             }
             val adjustedIndex = i - ignoredBefore
             if (isProfileIdPreference(pref)) return adjustedIndex + 1
-            val key = preferenceKey(pref)
+            val key = HchatExtraPreferences.preferenceKey(pref)
             if (isProfileBusinessPreference(pref, key)) return adjustedIndex
         }
         return (count - ignoredBefore).coerceAtLeast(0)
     }
 
     private fun screenInsertionIndex(screen: Any): Int {
-        val count = adapterCount(screen)
+        val count = HchatExtraPreferences.adapterCount(screen)
         for (i in 0 until count) {
-            if (isProfileIdPreference(adapterPreferenceAt(screen, i))) return i + 1
+            if (isProfileIdPreference(HchatExtraPreferences.adapterPreferenceAt(screen, i))) return i + 1
         }
         for (i in 0 until count) {
-            val pref = adapterPreferenceAt(screen, i)
-            if (isProfileBusinessPreference(pref, preferenceKey(pref))) return i
+            val pref = HchatExtraPreferences.adapterPreferenceAt(screen, i)
+            if (isProfileBusinessPreference(pref, HchatExtraPreferences.preferenceKey(pref))) return i
         }
         return count.coerceAtLeast(0)
     }
 
     private fun isProfileIdPreference(pref: Any?): Boolean {
         if (pref == null) return false
-        if (preferenceKey(pref) == PREF_PROFILE_ID) return true
-        return preferenceTitle(pref).trim().startsWith("ID:")
+        if (HchatExtraPreferences.preferenceKey(pref) == PREF_PROFILE_ID) return true
+        return HchatExtraPreferences.preferenceTitle(pref).trim().startsWith("ID:")
     }
 
     private fun isProfileBusinessPreference(pref: Any?, key: String): Boolean {
         if (key == "contact_info_sns" || key == "contact_info_more" || key.contains("permission")) return true
-        val title = preferenceTitle(pref)
+        val title = HchatExtraPreferences.preferenceTitle(pref)
         return title.contains("设置备注") ||
             title.contains("标签") ||
             title.contains("朋友圈") ||
             title.contains("添加到通讯录")
-    }
-
-    private fun adapterPreferenceAt(adapter: Any, index: Int): Any? {
-        return methodsRecursive(adapter.javaClass).firstNotNullOfOrNull { method ->
-            if (method.name == "getItem" &&
-                method.parameterTypes.size == 1 &&
-                (method.parameterTypes[0] == Integer.TYPE || method.parameterTypes[0] == java.lang.Integer::class.java)
-            ) {
-                KavaReflector.invoke(method, adapter, index)
-            } else null
-        }
-    }
-
-    private fun adapterCount(adapter: Any): Int {
-        return methodsRecursive(adapter.javaClass).firstNotNullOfOrNull { method ->
-            if (method.name == "getCount" && method.parameterTypes.isEmpty()) {
-                (KavaReflector.invoke(method, adapter) as? Number)?.toInt()
-            } else null
-        } ?: 0
-    }
-
-    private fun copyLayoutResource(from: Any?, to: Any) {
-        if (from == null) return
-        val layout = KavaReflector.invokeMethod(from, "getLayoutResource") as? Number ?: return
-        if (layout.toInt() == 0) return
-        KavaReflector.invokeMethod(to, "setLayoutResource", layout.toInt())
     }
 
     private fun notifyAdapterChanged(adapter: Any) {
@@ -2378,27 +2243,6 @@ private class HchatExtraHooker(
         methodsRecursive(screen.javaClass)
             .firstOrNull { it.name == "notifyDataSetChanged" && it.parameterTypes.isEmpty() }
             ?.let { KavaReflector.invoke(it, screen) }
-    }
-
-    private fun findListView(group: ViewGroup?): android.widget.ListView? {
-        if (group == null) return null
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            if (child is android.widget.ListView) return child
-            if (child is ViewGroup) findListView(child)?.let { return it }
-        }
-        return null
-    }
-
-    private fun addPreference(screen: Any, pref: Any, index: Int): Boolean {
-        return methodsRecursive(screen.javaClass).any { method ->
-            if (method.parameterTypes.size == 2 &&
-                method.parameterTypes[1] == Integer.TYPE &&
-                method.parameterTypes[0].isAssignableFrom(pref.javaClass)
-            ) {
-                KavaReflector.invokeSuccessfully(method, screen, pref, index)
-            } else false
-        }
     }
 
     private fun methodsRecursive(clazz: Class<*>?): List<Method> {
