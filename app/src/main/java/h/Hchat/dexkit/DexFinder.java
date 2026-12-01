@@ -4066,6 +4066,9 @@ public class DexFinder {
             for (Field field : cacheFields) {
                 field.set(this, field.get(staging));
             }
+            // 分组失效状态在 staging 上计算，必须一起提交，否则 resolveAll 不会补解析。
+            staleCacheGroups.clear();
+            staleCacheGroups.addAll(staging.staleCacheGroups);
             return true;
         } catch (Throwable e) {
             for (java.util.Map.Entry<Field, Object> entry : backup.entrySet()) {
