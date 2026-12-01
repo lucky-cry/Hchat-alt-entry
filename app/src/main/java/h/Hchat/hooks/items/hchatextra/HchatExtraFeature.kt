@@ -773,7 +773,7 @@ private class HchatExtraHooker(
     }
 
     private fun applyMessageDetailsLabel(label: TextView, details: MessageDetails) {
-        val text = formatMessageDetailsLabel(details)
+        val text = HchatExtraMessageLabelFormatter.format(details, messageDetailsConfig.format, messageDetailsConfig.timeFormatter)
         if (!TextUtils.equals(label.text, text)) {
             label.text = text
         }
@@ -1513,7 +1513,7 @@ private class HchatExtraHooker(
             content = content,
             body = body,
             msgSource = msgSource,
-            atUserList = if (needsAtUsers) atUserList(msgSource, content) else "",
+            atUserList = if (needsAtUsers) HchatExtraMessageLabelFormatter.atUserList(msgSource, content) else "",
             nativeClassName = message.javaClass.simpleName,
             createTime = createTime,
             isSelf = (parseInt(readMessageValue(message, "isSend", "field_isSend", "isSend"))
@@ -1606,7 +1606,7 @@ private class HchatExtraHooker(
         searchPanel.addView(actionRow)
         root.addView(searchPanel)
 
-        val mentionTargets = mentionTargets(details)
+        val mentionTargets = HchatExtraMessageLabelFormatter.mentionTargets(details)
         if (mentionTargets.isNotEmpty()) {
             val mentionedUsersText = TextView(context).apply {
                 text = buildString {
@@ -1960,122 +1960,6 @@ private class HchatExtraHooker(
     private fun looksLikeXml(text: String): Boolean {
         val value = text.trim()
         return value.startsWith("<") && value.endsWith(">") && value.indexOf('>') > 1
-    }
-
-    private fun formatMessageDetailsLabel(details: MessageDetails): String {
-        val config = messageDetailsConfig
-        val createTime = details.createTime.takeIf { it > 0L } ?: System.currentTimeMillis()
-        var formattedTime: String? = null
-        fun formatTime(): String {
-            return formattedTime ?: LocalDateTime
-                .ofInstant(Instant.ofEpochMilli(createTime), ZoneId.systemDefault())
-                .format(config.timeFormatter)
-                .also { formattedTime = it }
-        }
-        if (config.format == HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT) return formatTime()
-        return replaceMessageDetailsTokens(config.format) { name ->
-            when (name) {
-                "time" -> formatTime()
-                "relativeTime" -> relativeMessageTime(createTime)
-                "type" -> MessageTypeLabels.label(details.type, details.content, details.body)
-                "appType" -> MessageTypeLabels.subtype(details.type, details.content, details.body)?.toString().orEmpty()
-                "baseType" -> WeChatMessageTypes.normalize(details.type).toString()
-                "direction" -> if (details.isSelf) "发出" else "收到"
-                "talker" -> details.talker
-                "createTime" -> details.createTime.takeIf { it > 0L }?.toString().orEmpty()
-                "typeDec" -> details.type.toString()
-                "typeHex" -> "0x" + Integer.toUnsignedString(details.type, 16)
-                "msgId" -> details.id.toString()
-                "msgSvrId" -> details.serverId.toString()
-                "atUserList" -> semanticAtUserList(details)
-                "rawAtUserList" -> details.atUserList
-                "mentionedUsers" -> mentionedUsersLabel(details)
-                else -> null
-            }
-        }
-    }
-
-    private fun relativeMessageTime(createTime: Long): String {
-        val zone = ZoneId.systemDefault()
-        val days = LocalDate.now(zone).toEpochDay() -
-            Instant.ofEpochMilli(createTime).atZone(zone).toLocalDate().toEpochDay()
-        if (days > 1L) return "${days}天前"
-        if (days == 1L) return "昨天"
-        val diff = System.currentTimeMillis() - createTime
-        if (diff <= 0L) return "刚刚"
-        val minutes = diff / 60000L
-        val hours = diff / 3600000L
-        return when {
-            minutes < 1L -> "刚刚"
-            hours < 1L -> "${minutes}分钟前"
-            else -> "${hours.coerceAtLeast(1L)}小时前"
-        }
-    }
-
-    private fun mentionedUsersLabel(details: MessageDetails): String {
-        return when (atMentionType(details)) {
-            WeChatMessage.AtMentionType.AT_ALL -> "@所有人"
-            WeChatMessage.AtMentionType.ANNOUNCEMENT_ALL -> "群公告"
-            WeChatMessage.AtMentionType.AT_ME -> "@我"
-            WeChatMessage.AtMentionType.OTHERS -> "@${parseAtUserIds(details.atUserList).size}人"
-            WeChatMessage.AtMentionType.NONE -> ""
-        }
-    }
-
-    private fun semanticAtUserList(details: MessageDetails): String {
-        return when (atMentionType(details)) {
-            WeChatMessage.AtMentionType.AT_ALL -> "@所有人"
-            WeChatMessage.AtMentionType.ANNOUNCEMENT_ALL -> "群公告全体"
-            else -> details.atUserList
-        }
-    }
-
-    private fun mentionTargets(details: MessageDetails): List<String> {
-        return when (atMentionType(details)) {
-            WeChatMessage.AtMentionType.AT_ALL -> listOf("@所有人（全体群成员）")
-            WeChatMessage.AtMentionType.ANNOUNCEMENT_ALL -> listOf("群公告全体")
-            else -> parseAtUserIds(details.atUserList)
-                .filterNot { it == "announcement@all" || it == "notify@all" }
-        }
-    }
-
-    private fun atMentionType(details: MessageDetails): WeChatMessage.AtMentionType {
-        return WeChatMessage.classifyAtMention(
-            details.msgSource,
-            details.body,
-            WeChatApis.account()?.selfWxId().orEmpty()
-        )
-    }
-
-    private fun parseAtUserIds(atUserList: String): List<String> {
-        return atUserList.split(',', ';', '|', ' ')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-    }
-
-    private fun atUserList(msgSource: String, content: String): String {
-        val source = msgSource.ifBlank { content }
-        val fromXml = AT_USER_LIST_PATTERN
-            .find(source)
-            ?.let { match -> match.groupValues.getOrNull(1).orEmpty().ifBlank { match.groupValues.getOrNull(2).orEmpty() } }
-            ?.trim()
-            .orEmpty()
-        if (fromXml.isNotBlank()) return fromXml
-        WeChatMessage.msgSourceValue(source, ".msgsource.atuserlist").takeIf { it.isNotBlank() }?.let { return it }
-        WeChatMessage.msgSourceValue(source, "atuserlist").takeIf { it.isNotBlank() }?.let { return it }
-        return when {
-            source.contains("announcement@all") -> "announcement@all"
-            source.contains("notify@all") -> "notify@all"
-            else -> ""
-        }
-    }
-
-    private fun replaceMessageDetailsTokens(source: String, valueFor: (String) -> String?): String {
-        return MessageDetailsConfigStore.tokenPattern.replace(source) { match ->
-            val name = match.groups[1]?.value ?: match.groups[2]?.value.orEmpty()
-            valueFor(name) ?: match.value
-        }
     }
 
     private fun readMessageSourceFromLvBuffer(message: Any): String {
@@ -2626,10 +2510,6 @@ private class HchatExtraHooker(
         private const val TAG_MESSAGE_DETAILS_LAYOUT = 0x4A484354
         private const val LV_BUFFER_STRING_MAX_LENGTH = 3072
         private val MESSAGE_DETAILS_TOKEN_PATTERN = Regex("\\$\\{([A-Za-z][A-Za-z0-9]*)\\}|\\$([A-Za-z][A-Za-z0-9]*)")
-        private val AT_USER_LIST_PATTERN = Regex(
-            "<atuserlist><!\\[CDATA\\[(.*?)]]></atuserlist>|<atuserlist>(.*?)</atuserlist>",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-        )
         private val DEFAULT_MESSAGE_DETAILS_TIME_FORMATTER =
             DateTimeFormatter.ofPattern(HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT)
         private const val MASK_LAYOUT_CLASS = "com.tencent.mm.ui.base.MaskLayout"
