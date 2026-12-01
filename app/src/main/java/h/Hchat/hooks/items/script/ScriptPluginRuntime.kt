@@ -81,7 +81,6 @@ object ScriptPluginRuntime {
     private val pluginDirObservers = ConcurrentHashMap<String, FileObserver>()
     private val pluginCatalogListeners = CopyOnWriteArrayList<() -> Unit>()
     private val reloadTasks = ConcurrentHashMap<String, Runnable>()
-    private val interpreterLocks = WeakHashMap<Interpreter, ReentrantLock>()
     private val sendButtonDiagnosticLogAt = ConcurrentHashMap<String, Long>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val protobufListenerLock = Any()
@@ -437,7 +436,7 @@ object ScriptPluginRuntime {
         val sourceFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         require(sourceFile.isFile) { "源脚本不存在: ${sourceFile.absolutePath}" }
         return ScriptPluginSnapshot.compile(sourceFile, pluginId, interpreter) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
     }
 
@@ -450,7 +449,7 @@ object ScriptPluginRuntime {
         val snapshotFile = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         require(snapshotFile.isFile) { "快照文件不存在: ${snapshotFile.absolutePath}" }
         val result = ScriptPluginSnapshot.evalFile(snapshotFile, pluginId, interpreter) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
@@ -458,7 +457,7 @@ object ScriptPluginRuntime {
 
     fun evalSnapshot(pluginId: String, interpreter: Interpreter, inputStream: InputStream): Any? {
         val result = ScriptPluginSnapshot.evalStream(pluginId, interpreter, inputStream) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
@@ -466,7 +465,7 @@ object ScriptPluginRuntime {
 
     fun evalSnapshot(pluginId: String, interpreter: Interpreter, data: ByteArray): Any? {
         val result = ScriptPluginSnapshot.evalBytes(pluginId, interpreter, data) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
@@ -478,7 +477,7 @@ object ScriptPluginRuntime {
 
     fun refreshCallbacks(pluginId: String, interpreter: Interpreter) {
         val loaded = loadedPlugins[pluginId] ?: return
-        val callbackFlags = withInterpreterLock(interpreter) { ScriptPluginCallbackDetector.detect(interpreter) }
+        val callbackFlags = ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) { ScriptPluginCallbackDetector.detect(interpreter) }
         loaded.hasSendButtonCallback = loaded.hasSendButtonCallback || callbackFlags.hasSendButton
         loaded.hasLongSendButtonCallback =
             loaded.hasLongSendButtonCallback || callbackFlags.hasLongSendButton
@@ -499,7 +498,7 @@ object ScriptPluginRuntime {
 
     fun useCallback(pluginId: String, interpreter: Interpreter, callbackName: String?, methodName: String?) {
         val wrapper = ScriptPluginCallbackDetector.wrapper(callbackName?.trim().orEmpty(), methodName?.trim().orEmpty())
-        withInterpreterLock(interpreter) {
+        ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) {
             interpreter.eval(wrapper)
             refreshCallbacks(pluginId, interpreter)
         }
@@ -549,7 +548,7 @@ object ScriptPluginRuntime {
                         val loaded = loadedPlugins[pluginId]
                         if (loaded?.interpreter === interpreter) {
                             runCatching {
-                                withInterpreterLock(interpreter) {
+                                ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) {
                                     if (!canceled.get() && loadedPlugins[pluginId] === loaded) {
                                         callback.accept(result)
                                     }
@@ -575,7 +574,7 @@ object ScriptPluginRuntime {
 
     fun evalCode(pluginId: String, interpreter: Interpreter, code: String): Any? {
         val result = ScriptPluginLoader.evalCode(code, interpreter) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
@@ -584,7 +583,7 @@ object ScriptPluginRuntime {
     fun loadJava(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String) {
         val file = ScriptPluginPaths.resolvePluginFile(pluginDir, path)
         ScriptPluginLoader.loadJava(file, interpreter) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
     }
@@ -609,7 +608,7 @@ object ScriptPluginRuntime {
             safeName = ScriptPluginPaths::safeFileName,
             digest = ScriptPluginPaths::sha256
         ) { target, block ->
-            withInterpreterLock(target) { block() }
+            ScriptPluginInterpreterLocks.withInterpreterLock(target) { block() }
         }
     }
 
@@ -668,7 +667,7 @@ object ScriptPluginRuntime {
             return Result.failure(IllegalStateException("插件没有设置入口"))
         }
         return runCatching {
-            withInterpreterLock(loaded.interpreter) {
+            ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                 loaded.interpreter.eval("openSettings();")
             }
         }.map { Unit }.onFailure {
@@ -684,7 +683,7 @@ object ScriptPluginRuntime {
             return Result.failure(IllegalArgumentException("非法函数名: $functionName"))
         }
         return runCatching {
-            withInterpreterLock(loaded.interpreter) {
+            ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                 val names = args.indices.map { "__hchat_call_arg_$it" }
                 args.forEachIndexed { index, value ->
                     loaded.interpreter.set(names[index], value)
@@ -723,7 +722,7 @@ object ScriptPluginRuntime {
         if (targets.isEmpty()) return SendButtonEventResult(false, emptyList())
         for (loaded in targets) {
             if (loadedPlugins[loaded.plugin.id] !== loaded) continue
-            val lock = interpreterLock(loaded.interpreter)
+            val lock = ScriptPluginInterpreterLocks.lockFor(loaded.interpreter)
             if (!lock.tryLock()) {
                 logBusySendButtonPlugin(loaded, longClick)
                 continue
@@ -782,7 +781,7 @@ object ScriptPluginRuntime {
             for (loaded in targets) {
                 if (loadedPlugins[loaded.plugin.id] !== loaded) continue
                 try {
-                    withInterpreterLock(loaded.interpreter) {
+                    ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                         if (loadedPlugins[loaded.plugin.id] !== loaded) return@withInterpreterLock
                         loaded.interpreter.set("__hchat_msg_info", msgInfoBean)
                         try {
@@ -822,7 +821,7 @@ object ScriptPluginRuntime {
             targets = targets,
             bridge = bridge,
             isLoaded = { id -> loadedPlugins[id]?.hasImageDownloadCallback == true },
-            lock = { interpreter, block -> withInterpreterLock(interpreter) { block() } }
+            lock = { interpreter, block -> ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) { block() } }
         )
     }
 
@@ -847,7 +846,7 @@ object ScriptPluginRuntime {
             targets = targets,
             bridge = bridge,
             isLoaded = { id -> loadedPlugins[id]?.hasVideoDownloadCallback == true },
-            lock = { interpreter, block -> withInterpreterLock(interpreter) { block() } }
+            lock = { interpreter, block -> ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) { block() } }
         )
     }
 
@@ -872,7 +871,7 @@ object ScriptPluginRuntime {
             targets = targets,
             bridge = bridge,
             isLoaded = { id -> loadedPlugins[id]?.hasFinderMediaDownloadCallback == true },
-            lock = { interpreter, block -> withInterpreterLock(interpreter) { block() } }
+            lock = { interpreter, block -> ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) { block() } }
         )
     }
 
@@ -888,7 +887,7 @@ object ScriptPluginRuntime {
                 for (loaded in targets) {
                     if (loadedPlugins[loaded.plugin.id] !== loaded) continue
                     try {
-                        withInterpreterLock(loaded.interpreter) {
+                        ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                             loaded.interpreter.set("__hchat_protobuf_packet", packet)
                             loaded.interpreter.eval("onProtobufPacket(__hchat_protobuf_packet);")
                         }
@@ -923,7 +922,7 @@ object ScriptPluginRuntime {
         for (loaded in targets) {
             if (loadedPlugins[loaded.plugin.id] !== loaded) continue
             try {
-                withInterpreterLock(loaded.interpreter) {
+                ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                     if (loadedPlugins[loaded.plugin.id] !== loaded) return@withInterpreterLock
                     loaded.interpreter.set("__hchat_member_change_type", type)
                     loaded.interpreter.set("__hchat_member_change_group", groupWxid)
@@ -963,7 +962,7 @@ object ScriptPluginRuntime {
         for (loaded in targets) {
             if (loadedPlugins[loaded.plugin.id] !== loaded) continue
             try {
-                withInterpreterLock(loaded.interpreter) {
+                ScriptPluginInterpreterLocks.withInterpreterLock(loaded.interpreter) {
                     if (loadedPlugins[loaded.plugin.id] !== loaded) return@withInterpreterLock
                     loaded.interpreter.set("__hchat_new_friend_wxid", cleanWxid)
                     loaded.interpreter.set("__hchat_new_friend_ticket", cleanTicket)
@@ -1108,10 +1107,10 @@ object ScriptPluginRuntime {
             pendingWaBridge = waBridge
             waBridge.bindPluginLog(plugin.name, plugin.dir)
             val interpreter = newInterpreter(currentBridge, plugin, waBridge)
-            withInterpreterLock(interpreter) {
+            ScriptPluginInterpreterLocks.withInterpreterLock(interpreter) {
                 interpreter.source(plugin.mainFile.absolutePath)
             }
-            callLifecycle(interpreter, "onLoad")
+            ScriptPluginInterpreterLocks.callLifecycle(interpreter, "onLoad")
             val interpreterFlags = ScriptPluginCallbackDetector.detect(interpreter)
             val sourceFlags = ScriptPluginCallbackDetector.detect(scriptText)
             val callbackFlags = sourceFlags
@@ -1161,7 +1160,7 @@ object ScriptPluginRuntime {
         if (!hasHandleMsgCallbacks()) ScriptMessageHook.clearPendingMessages()
         updateProtobufPacketListener()
         runCatching {
-            callLifecycle(loaded.interpreter, "onUnload")
+            ScriptPluginInterpreterLocks.callLifecycle(loaded.interpreter, "onUnload")
         }.onFailure {
             h.Hchat.utils.HLog.e("$TAG 插件卸载回调失败: ${loaded.plugin.name} ${it.message}", it)
         }
@@ -1628,38 +1627,6 @@ object ScriptPluginRuntime {
 
     private fun supportsProcess(plugin: ScriptPlugin, process: String): Boolean {
         return process in plugin.processScope
-    }
-
-    private fun callLifecycle(interpreter: Interpreter, name: String) {
-        runCatching {
-            withInterpreterLock(interpreter) {
-                interpreter.eval("$name();")
-            }
-        }.onFailure {
-            val message = it.message.orEmpty()
-            if (!message.contains("Command not found", ignoreCase = true)
-                && !message.contains("undefined", ignoreCase = true)
-                && !message.contains("not found", ignoreCase = true)
-            ) {
-                throw it
-            }
-        }
-    }
-
-    private fun interpreterLock(interpreter: Interpreter): ReentrantLock {
-        return synchronized(interpreterLocks) {
-            interpreterLocks.getOrPut(interpreter) { ReentrantLock() }
-        }
-    }
-
-    private inline fun <T> withInterpreterLock(interpreter: Interpreter, block: () -> T): T {
-        val lock = interpreterLock(interpreter)
-        lock.lock()
-        return try {
-            block()
-        } finally {
-            lock.unlock()
-        }
     }
 
     private fun updateProtobufPacketListener() {
