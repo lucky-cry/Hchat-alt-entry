@@ -1058,14 +1058,14 @@ public class DexFinder {
         sendTextMsgLocatorResolved = false;
         try {
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/newsendmsg"},
                             {"MicroMsg.NetSceneSendMsg"},
                             {"NetSceneSendMsg"},
                             {"newsendmsg"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/newsendmsg"},
                             {"MicroMsg.NetSceneSendMsg"},
@@ -2912,7 +2912,7 @@ public class DexFinder {
                 return;
             }
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"MicroMsg.PatMsgExtension", "insert pat msg %d %s %s"},
                             {"MicroMsg.PatMsgExtension", "pattedUser %s, suffix %s"},
@@ -2983,13 +2983,13 @@ public class DexFinder {
             }
             if (sendPatSceneCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/sendpat"},
                             {"MicroMsg.NetSceneSendPat"},
                             {"sendpat"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/sendpat"},
                             {"MicroMsg.NetSceneSendPat"}
@@ -3594,13 +3594,13 @@ public class DexFinder {
             }
             if (inviteChatroomMemberCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/invitechatroommember"},
                             {"MicroMsg.NetSceneInviteChatRoomMember"},
                             {"invitechatroommember"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/invitechatroommember"},
                             {"MicroMsg.NetSceneInviteChatRoomMember"}
@@ -3627,13 +3627,13 @@ public class DexFinder {
             }
             if (addChatroomMemberCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/addchatroommember"},
                             {"MicroMsg.NetSceneAddChatRoomMember"},
                             {"addchatroommember"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/addchatroommember"},
                             {"MicroMsg.NetSceneAddChatRoomMember"}
@@ -3660,12 +3660,12 @@ public class DexFinder {
             }
             if (delChatroomMemberCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/delchatroommember"},
                             {"delchatroommember"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/delchatroommember"}
                     });
@@ -3691,12 +3691,12 @@ public class DexFinder {
             }
             if (revokeMsgCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/revokemsg", "MicroMsg.NetSceneRevokeMsg"},
                             {"NetSceneRevokeMsg"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/micromsg-bin/revokemsg", "MicroMsg.NetSceneRevokeMsg"},
                             {"NetSceneRevokeMsg"}
@@ -3723,12 +3723,12 @@ public class DexFinder {
             }
             if (uploadDeviceStepCtor != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/mmoc-bin/hardware/uploaddevicestep", "MicroMsg.Sport.NetSceneUploadDeviceStep"},
                             {"NetSceneUploadDeviceStep"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"/cgi-bin/mmoc-bin/hardware/uploaddevicestep", "MicroMsg.Sport.NetSceneUploadDeviceStep"},
                             {"NetSceneUploadDeviceStep"}
@@ -3761,13 +3761,13 @@ public class DexFinder {
             }
             if (addContactLabelCtorString == null || addContactLabelCtorList == null) {
                 List<Class<?>> candidates = new ArrayList<>();
-                collectSendTextClassCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"/cgi-bin/micromsg-bin/addcontactlabel", "MicroMsg.Label.NetSceneAddContactLabel"},
                                 {"NetSceneAddContactLabel"},
                                 {"addcontactlabel"}
                         });
-                collectSendTextMethodOwnerCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"/cgi-bin/micromsg-bin/addcontactlabel", "MicroMsg.Label.NetSceneAddContactLabel"},
                                 {"NetSceneAddContactLabel"}
@@ -3784,13 +3784,13 @@ public class DexFinder {
             }
             if (modifyContactLabelListCtor == null) {
                 List<Class<?>> candidates = new ArrayList<>();
-                collectSendTextClassCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"/cgi-bin/micromsg-bin/modifycontactlabellist", "MicroMsg.Label.NetSceneModifyContactLabelList"},
                                 {"NetSceneModifyContactLabelList"},
                                 {"modifycontactlabellist"}
                         });
-                collectSendTextMethodOwnerCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"/cgi-bin/micromsg-bin/modifycontactlabellist", "MicroMsg.Label.NetSceneModifyContactLabelList"},
                                 {"NetSceneModifyContactLabelList"}
@@ -3827,13 +3827,13 @@ public class DexFinder {
 
             if (!isSnsUploadPackHelperClass(snsUploadPackHelperClass)) {
                 List<Class<?>> candidates = new ArrayList<>();
-                collectSendTextClassCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"MicroMsg.UploadPackHelper", "setContentDes"},
                                 {"addImageMediaObjByPath", "setUploadList"},
                                 {"setSdkId", "setSdkAppName"}
                         });
-                collectSendTextMethodOwnerCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"MicroMsg.UploadPackHelper", "setContentDes"},
                                 {"addImageMediaObjByPath", "setUploadList"},
@@ -3848,13 +3848,13 @@ public class DexFinder {
 
             if (!isSnsUploadManagerClass(snsUploadManagerClass)) {
                 List<Class<?>> candidates = new ArrayList<>();
-                collectSendTextClassCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"MicroMsg.UploadManager", "checkPostInUI"},
                                 {"checkTLE snsinfo localId it time limit"},
                                 {"getSnsUploadManager"}
                         });
-                collectSendTextMethodOwnerCandidates(candidates, 20,
+                DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                         new String[][]{
                                 {"MicroMsg.UploadManager", "checkPostInUI"},
                                 {"checkTLE snsinfo localId it time limit"},
@@ -5619,11 +5619,11 @@ public class DexFinder {
             packetQueueClasses.clear();
             fakePacketClasses.clear();
 
-            collectClassCandidates(packetBaseClasses, 10,
+            DexFinderCandidates.collectClassCandidates(dexKit, classLoader, packetBaseClasses, 10,
                     new String[][]{{"MicroMsg.NetSceneBase"}});
-            collectClassCandidates(packetQueueClasses, 10,
+            DexFinderCandidates.collectClassCandidates(dexKit, classLoader, packetQueueClasses, 10,
                     new String[][]{{"doSceneImp mmcgi"}});
-            collectClassCandidates(fakePacketClasses, 10,
+            DexFinderCandidates.collectClassCandidates(dexKit, classLoader, fakePacketClasses, 10,
                     new String[][]{
                             {"/cgi-bin/mmpay-bin/requestwxhb"},
                             {"NetScenePrepareLuckyMoney"},
@@ -5639,28 +5639,6 @@ public class DexFinder {
         }
     }
 
-    private void collectClassCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
-        if (out == null || anchors == null) return;
-        for (String[] anchor : anchors) {
-            try {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(anchor));
-                int max = Math.min(classes.size(), maxCount);
-                for (int i = 0; i < max; i++) {
-                    try {
-                        Class<?> cl = KavaReflector.loadClass(classes.get(i).getName(), classLoader);
-                        if (!out.contains(cl)) out.add(cl);
-                    } catch (Throwable ignored) {}
-                }
-                if (!out.isEmpty()) return;
-            } catch (Throwable ignored) {}
-        }
-    }
-
-
-    /**
-     * 单锚点兜底：找同时具备 SQLite 变更方法形状的类。
-     * 只在双锚点查询失败时使用，避免误命中其它只打日志的类。
-     */
     private Class<?> findSqliteWrapperBySingleAnchor() {
         try {
             java.util.List<ClassData> classes = dexKit.findClass(
@@ -5736,13 +5714,13 @@ public class DexFinder {
         try {
             if (groupSolitaireSendMethod != null && groupSolitairePluginClass != null) return;
             List<Class<?>> candidates = new ArrayList<>();
-            collectSendTextClassCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextClassCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"sendGroupSolitatire() content ret:%s", "PluginGroupSolitaire"},
                             {"GroupSolitaire", "sendGroupSolitatire"},
                             {"solitaire_info", "PluginGroupSolitaire"}
                     });
-            collectSendTextMethodOwnerCandidates(candidates, 20,
+            DexFinderCandidates.collectSendTextMethodOwnerCandidates(dexKit, classLoader, candidates, 20,
                     new String[][]{
                             {"sendGroupSolitatire() content ret:%s", "PluginGroupSolitaire"},
                             {"sendGroupSolitatire"}
@@ -5815,38 +5793,6 @@ public class DexFinder {
         return params.length == 2
                 && params[0] == String.class
                 && (params[1] == long.class || params[1] == Long.class);
-    }
-
-    private void collectSendTextClassCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
-        if (out == null || anchors == null) return;
-        for (String[] anchor : anchors) {
-            try {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(anchor));
-                int max = Math.min(classes.size(), maxCount);
-                for (int i = 0; i < max; i++) {
-                    try {
-                        Class<?> cl = KavaReflector.loadClass(classes.get(i).getName(), classLoader);
-                        if (!out.contains(cl)) out.add(cl);
-                    } catch (Throwable ignored) {}
-                }
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    private void collectSendTextMethodOwnerCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
-        if (out == null || anchors == null) return;
-        for (String[] anchor : anchors) {
-            try {
-                List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(anchor));
-                int max = Math.min(methods.size(), maxCount);
-                for (int i = 0; i < max; i++) {
-                    try {
-                        Class<?> cl = KavaReflector.loadClass(methods.get(i).getClassName(), classLoader);
-                        if (!out.contains(cl)) out.add(cl);
-                    } catch (Throwable ignored) {}
-                }
-            } catch (Throwable ignored) {}
-        }
     }
 
     private void collectAppMsgLogicCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
