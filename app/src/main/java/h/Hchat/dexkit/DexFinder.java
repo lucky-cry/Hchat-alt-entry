@@ -60,6 +60,7 @@ public class DexFinder {
     private final DexKitBridge dexKit;
     private final ClassLoader classLoader;
     private final SharedPreferences cachePrefs;
+    private final DexCacheSerializer cacheSerializer;
     private final String runtimeCacheKey;
     private boolean resolvedAll;
     private boolean cacheLoadAttempted;
@@ -285,6 +286,8 @@ public class DexFinder {
                 ? DexCachePreferences.open(hostContext)
                 : null;
         this.runtimeCacheKey = DexRuntimeKey.build(hostContext, classLoader);
+        this.cacheSerializer = new DexCacheSerializer(
+                cachePrefs, classLoader, () -> cacheDescriptorInvalid = true);
     }
 
     public synchronized void resolveAll() {
@@ -695,7 +698,7 @@ public class DexFinder {
             if (addMsgClasses.isEmpty()) {
                 h.Hchat.utils.HLog.e(TAG + " AddMsg类仍未找到");
             } else {
-                h.Hchat.utils.HLog.i(TAG + " AddMsg类: " + joinClassNames(addMsgClasses));
+                h.Hchat.utils.HLog.i(TAG + " AddMsg类: " + cacheSerializer.joinClassNames(addMsgClasses));
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveAddMsg 失败: " + e.getMessage(), e);
@@ -3908,7 +3911,7 @@ public class DexFinder {
                             && DexCacheIdentity.sameRuntime(runtimeCacheKey,
                                     cachePrefs.getString(CACHE_KEY, ""))) {
                         SharedPreferences.Editor videoLocatorEditor = cachePrefs.edit();
-                        putMethod(videoLocatorEditor, "snsAddVideoMethod", found);
+                        cacheSerializer.putMethod(videoLocatorEditor, "snsAddVideoMethod", found);
                         videoLocatorEditor.putString(
                                 SNS_VIDEO_LOCATOR_VERSION_KEY, SNS_VIDEO_LOCATOR_VERSION);
                         if (!videoLocatorEditor.commit()) {
@@ -4154,11 +4157,11 @@ public class DexFinder {
                 return false;
             }
 
-            addMsgClasses = loadClassList("addMsgClasses");
-            receiveLuckyMoneyClass = loadClass("receiveLuckyMoneyClass");
-            receiveLuckyMoneyUnionClass = loadClass("receiveLuckyMoneyUnionClass");
-            openLuckyMoneyClass = loadClass("openLuckyMoneyClass");
-            openLuckyMoneyUnionClass = loadClass("openLuckyMoneyUnionClass");
+            addMsgClasses = cacheSerializer.loadClassList("addMsgClasses");
+            receiveLuckyMoneyClass = cacheSerializer.loadClass("receiveLuckyMoneyClass");
+            receiveLuckyMoneyUnionClass = cacheSerializer.loadClass("receiveLuckyMoneyUnionClass");
+            openLuckyMoneyClass = cacheSerializer.loadClass("openLuckyMoneyClass");
+            openLuckyMoneyUnionClass = cacheSerializer.loadClass("openLuckyMoneyUnionClass");
             String savedUnionLocatorVersion = cachePrefs.getString(
                     RED_PACKET_UNION_LOCATOR_VERSION_KEY, "");
             unionReceiveCtor = findCtorByArgCount(receiveLuckyMoneyUnionClass, 6);
@@ -4169,134 +4172,134 @@ public class DexFinder {
             openUnionLocatorResolved = RED_PACKET_UNION_LOCATOR_VERSION.equals(savedUnionLocatorVersion)
                     && openLuckyMoneyUnionClass != null
                     && (unionOpenCtor10 != null || unionOpenCtor9 != null);
-            netQueueClass = loadClass("netQueueClass");
-            netQueueCandidateClasses = loadClassList("netQueueCandidateClasses");
+            netQueueClass = cacheSerializer.loadClass("netQueueClass");
+            netQueueCandidateClasses = cacheSerializer.loadClassList("netQueueCandidateClasses");
             networkQueueLocatorResolved = NETWORK_QUEUE_LOCATOR_VERSION.equals(
                     cachePrefs.getString(NETWORK_QUEUE_LOCATOR_VERSION_KEY, ""))
                     && netQueueClass != null;
-            packetBaseClasses = loadClassList("packetBaseClasses");
-            packetQueueClasses = loadClassList("packetQueueClasses");
-            fakePacketClasses = loadClassList("fakePacketClasses");
-            protobufBaseClass = loadClass("protobufBaseClass");
-            protobufRawReqClass = loadClass("protobufRawReqClass");
-            protobufGenericRespClass = loadClass("protobufGenericRespClass");
-            protobufConfigBuilderClass = loadClass("protobufConfigBuilderClass");
-            protobufReqRespClass = loadClass("protobufReqRespClass");
-            protobufCallbackClass = loadClass("protobufCallbackClass");
-            protobufNewSendMsgReqClass = loadClass("protobufNewSendMsgReqClass");
-            protobufOplogReqClass = loadClass("protobufOplogReqClass");
-            protobufOnGYNetEndClass = loadClass("protobufOnGYNetEndClass");
-            protobufNetSceneBaseClass = loadClass("protobufNetSceneBaseClass");
-            protobufStaticDispatchMethod = loadMethod("protobufStaticDispatchMethod");
-            protobufSceneEndMethods = loadMethodList("protobufSceneEndMethods");
-            wishWxHbClass = loadClass("wishWxHbClass");
-            ecsGiftTaskClass = loadClass("ecsGiftTaskClass");
-            ecsGiftServiceClass = loadClass("ecsGiftServiceClass");
-            ecsGiftMsgClass = loadClass("ecsGiftMsgClass");
-            msgDescTextMethods = loadMethodList("msgDescTextMethods");
+            packetBaseClasses = cacheSerializer.loadClassList("packetBaseClasses");
+            packetQueueClasses = cacheSerializer.loadClassList("packetQueueClasses");
+            fakePacketClasses = cacheSerializer.loadClassList("fakePacketClasses");
+            protobufBaseClass = cacheSerializer.loadClass("protobufBaseClass");
+            protobufRawReqClass = cacheSerializer.loadClass("protobufRawReqClass");
+            protobufGenericRespClass = cacheSerializer.loadClass("protobufGenericRespClass");
+            protobufConfigBuilderClass = cacheSerializer.loadClass("protobufConfigBuilderClass");
+            protobufReqRespClass = cacheSerializer.loadClass("protobufReqRespClass");
+            protobufCallbackClass = cacheSerializer.loadClass("protobufCallbackClass");
+            protobufNewSendMsgReqClass = cacheSerializer.loadClass("protobufNewSendMsgReqClass");
+            protobufOplogReqClass = cacheSerializer.loadClass("protobufOplogReqClass");
+            protobufOnGYNetEndClass = cacheSerializer.loadClass("protobufOnGYNetEndClass");
+            protobufNetSceneBaseClass = cacheSerializer.loadClass("protobufNetSceneBaseClass");
+            protobufStaticDispatchMethod = cacheSerializer.loadMethod("protobufStaticDispatchMethod");
+            protobufSceneEndMethods = cacheSerializer.loadMethodList("protobufSceneEndMethods");
+            wishWxHbClass = cacheSerializer.loadClass("wishWxHbClass");
+            ecsGiftTaskClass = cacheSerializer.loadClass("ecsGiftTaskClass");
+            ecsGiftServiceClass = cacheSerializer.loadClass("ecsGiftServiceClass");
+            ecsGiftMsgClass = cacheSerializer.loadClass("ecsGiftMsgClass");
+            msgDescTextMethods = cacheSerializer.loadMethodList("msgDescTextMethods");
             wishLocatorResolved = cachePrefs.getBoolean(LOCATOR_WISH_COMPLETE, false);
             packetCompatLocatorResolved = cachePrefs.getBoolean(LOCATOR_PACKET_COMPLETE, false);
             ecsGiftLocatorResolved = cachePrefs.getBoolean(LOCATOR_ECS_COMPLETE, false);
             msgDescLocatorResolved = cachePrefs.getBoolean(LOCATOR_MSG_DESC_COMPLETE, false);
             protobufLocatorResolved = cachePrefs.getBoolean(LOCATOR_PROTOBUF_COMPLETE, false);
-            sendTextMsgClass = loadClass("sendTextMsgClass");
-            serviceGetterMethod = loadMethod("serviceGetterMethod");
-            getContactAddMethods = loadMethodList("getContactAddMethods");
-            getContactServiceGetters = loadMethodList("getContactServiceGetters");
-            sendImageMethod = loadMethod("sendImageMethod");
-            sendImageAsyncParamsClass = loadClass("sendImageAsyncParamsClass");
-            sendImageCrossParamsClass = loadClass("sendImageCrossParamsClass");
-            sendImageAppInfoClass = loadClass("sendImageAppInfoClass");
-            sendImageAsyncSubmitMethod = loadMethod("sendImageAsyncSubmitMethod");
-            imageCdnTaskClass = loadClass("imageCdnTaskClass");
-            imageCdnSubmitMethod = loadMethod("imageCdnSubmitMethod");
-            imageCdnServiceGetterMethod = loadMethod("imageCdnServiceGetterMethod");
-            marsCdnManagerClass = loadClass("marsCdnManagerClass");
-            marsCdnDownloadRequestClass = loadClass("marsCdnDownloadRequestClass");
-            marsCdnDownloadCallbackClass = loadClass("marsCdnDownloadCallbackClass");
-            marsCdnStartDownloadMethod = loadMethod("marsCdnStartDownloadMethod");
-            imageBestPathMethod = loadMethod("imageBestPathMethod");
-            imageStorageGetterMethod = loadMethod("imageStorageGetterMethod");
-            imageTokenPathMethod = loadMethod("imageTokenPathMethod");
-            sendFileMethod = loadMethod("sendFileMethod");
-            sendFileAttachDirMethod = loadMethod("sendFileAttachDirMethod");
-            sendFileAttachPathMethod = loadMethod("sendFileAttachPathMethod");
-            sendXmlAppMsgMethod = loadMethod("sendXmlAppMsgMethod");
-            appMsgParseMethod = loadMethod("appMsgParseMethod");
-            groupSolitairePluginClass = loadClass("groupSolitairePluginClass");
-            groupSolitaireSendMethod = loadMethod("groupSolitaireSendMethod");
-            localSystemMessageMethod = loadMethod("localSystemMessageMethod");
-            localMessageInsertMethod = loadMethod("localMessageInsertMethod");
-            localMessageCreateTimeMethod = loadMethod("localMessageCreateTimeMethod");
-            localMessageClass = loadClass("localMessageClass");
-            sendVideoMethod = loadMethod("sendVideoMethod");
-            sendVideoTaskClass = loadClass("sendVideoTaskClass");
-            videoPathMethod = loadMethod("videoPathMethod");
-            videoPathOwnerGetterMethod = loadMethod("videoPathOwnerGetterMethod");
-            videoInfoClass = loadClass("videoInfoClass");
-            videoInfoByFileNameMethod = loadMethod("videoInfoByFileNameMethod");
-            transferOperationClass = loadClass("transferOperationClass");
-            transferQueryClass = loadClass("transferQueryClass");
-            transferQueryResponseMethod = loadMethod("transferQueryResponseMethod");
-            verifyUserClass = loadClass("verifyUserClass");
-            contactCardXmlMethod = loadMethod("contactCardXmlMethod");
-            patDisplayTemplateMethod = loadMethod("patDisplayTemplateMethod");
-            patExtensionClass = loadClass("patExtensionClass");
-            patCreatePairMethod = loadMethod("patCreatePairMethod");
-            patSuffixMethod = loadMethod("patSuffixMethod");
-            patCanSendMethod = loadMethod("patCanSendMethod");
-            sendPatSceneClass = loadClass("sendPatSceneClass");
-            voiceStartRecordMethod = loadMethod("voiceStartRecordMethod");
-            voiceFullPathMethod = loadMethod("voiceFullPathMethod");
-            voiceMessagePathMethod = loadMethod("voiceMessagePathMethod");
+            sendTextMsgClass = cacheSerializer.loadClass("sendTextMsgClass");
+            serviceGetterMethod = cacheSerializer.loadMethod("serviceGetterMethod");
+            getContactAddMethods = cacheSerializer.loadMethodList("getContactAddMethods");
+            getContactServiceGetters = cacheSerializer.loadMethodList("getContactServiceGetters");
+            sendImageMethod = cacheSerializer.loadMethod("sendImageMethod");
+            sendImageAsyncParamsClass = cacheSerializer.loadClass("sendImageAsyncParamsClass");
+            sendImageCrossParamsClass = cacheSerializer.loadClass("sendImageCrossParamsClass");
+            sendImageAppInfoClass = cacheSerializer.loadClass("sendImageAppInfoClass");
+            sendImageAsyncSubmitMethod = cacheSerializer.loadMethod("sendImageAsyncSubmitMethod");
+            imageCdnTaskClass = cacheSerializer.loadClass("imageCdnTaskClass");
+            imageCdnSubmitMethod = cacheSerializer.loadMethod("imageCdnSubmitMethod");
+            imageCdnServiceGetterMethod = cacheSerializer.loadMethod("imageCdnServiceGetterMethod");
+            marsCdnManagerClass = cacheSerializer.loadClass("marsCdnManagerClass");
+            marsCdnDownloadRequestClass = cacheSerializer.loadClass("marsCdnDownloadRequestClass");
+            marsCdnDownloadCallbackClass = cacheSerializer.loadClass("marsCdnDownloadCallbackClass");
+            marsCdnStartDownloadMethod = cacheSerializer.loadMethod("marsCdnStartDownloadMethod");
+            imageBestPathMethod = cacheSerializer.loadMethod("imageBestPathMethod");
+            imageStorageGetterMethod = cacheSerializer.loadMethod("imageStorageGetterMethod");
+            imageTokenPathMethod = cacheSerializer.loadMethod("imageTokenPathMethod");
+            sendFileMethod = cacheSerializer.loadMethod("sendFileMethod");
+            sendFileAttachDirMethod = cacheSerializer.loadMethod("sendFileAttachDirMethod");
+            sendFileAttachPathMethod = cacheSerializer.loadMethod("sendFileAttachPathMethod");
+            sendXmlAppMsgMethod = cacheSerializer.loadMethod("sendXmlAppMsgMethod");
+            appMsgParseMethod = cacheSerializer.loadMethod("appMsgParseMethod");
+            groupSolitairePluginClass = cacheSerializer.loadClass("groupSolitairePluginClass");
+            groupSolitaireSendMethod = cacheSerializer.loadMethod("groupSolitaireSendMethod");
+            localSystemMessageMethod = cacheSerializer.loadMethod("localSystemMessageMethod");
+            localMessageInsertMethod = cacheSerializer.loadMethod("localMessageInsertMethod");
+            localMessageCreateTimeMethod = cacheSerializer.loadMethod("localMessageCreateTimeMethod");
+            localMessageClass = cacheSerializer.loadClass("localMessageClass");
+            sendVideoMethod = cacheSerializer.loadMethod("sendVideoMethod");
+            sendVideoTaskClass = cacheSerializer.loadClass("sendVideoTaskClass");
+            videoPathMethod = cacheSerializer.loadMethod("videoPathMethod");
+            videoPathOwnerGetterMethod = cacheSerializer.loadMethod("videoPathOwnerGetterMethod");
+            videoInfoClass = cacheSerializer.loadClass("videoInfoClass");
+            videoInfoByFileNameMethod = cacheSerializer.loadMethod("videoInfoByFileNameMethod");
+            transferOperationClass = cacheSerializer.loadClass("transferOperationClass");
+            transferQueryClass = cacheSerializer.loadClass("transferQueryClass");
+            transferQueryResponseMethod = cacheSerializer.loadMethod("transferQueryResponseMethod");
+            verifyUserClass = cacheSerializer.loadClass("verifyUserClass");
+            contactCardXmlMethod = cacheSerializer.loadMethod("contactCardXmlMethod");
+            patDisplayTemplateMethod = cacheSerializer.loadMethod("patDisplayTemplateMethod");
+            patExtensionClass = cacheSerializer.loadClass("patExtensionClass");
+            patCreatePairMethod = cacheSerializer.loadMethod("patCreatePairMethod");
+            patSuffixMethod = cacheSerializer.loadMethod("patSuffixMethod");
+            patCanSendMethod = cacheSerializer.loadMethod("patCanSendMethod");
+            sendPatSceneClass = cacheSerializer.loadClass("sendPatSceneClass");
+            voiceStartRecordMethod = cacheSerializer.loadMethod("voiceStartRecordMethod");
+            voiceFullPathMethod = cacheSerializer.loadMethod("voiceFullPathMethod");
+            voiceMessagePathMethod = cacheSerializer.loadMethod("voiceMessagePathMethod");
             if (!isVoiceMessagePathMethod(voiceMessagePathMethod)) voiceMessagePathMethod = null;
             voiceMessagePathLookupComplete = voiceMessagePathMethod != null
                     || (cachePrefs.getBoolean("voiceMessagePathLookupComplete", false)
                     && cachePrefs.getString("voiceMessagePathMethod", "").isEmpty());
-            voiceFinishRecordMethod = loadMethod("voiceFinishRecordMethod");
+            voiceFinishRecordMethod = cacheSerializer.loadMethod("voiceFinishRecordMethod");
             if (!isVoiceFinishRecordMethod(voiceFinishRecordMethod)) voiceFinishRecordMethod = null;
-            voiceInfoQueryMethod = loadMethod("voiceInfoQueryMethod");
-            voiceUploadClass = loadClass("voiceUploadClass");
+            voiceInfoQueryMethod = cacheSerializer.loadMethod("voiceInfoQueryMethod");
+            voiceUploadClass = cacheSerializer.loadClass("voiceUploadClass");
             voiceUploadCdnCtor = findCtorByExactTypes(voiceUploadClass, String.class, boolean.class);
-            voicePlaybackStartMethod = loadMethod("voicePlaybackStartMethod");
-            voicePlaybackPauseMethod = loadMethod("voicePlaybackPauseMethod");
-            voicePlaybackResumeMethod = loadMethod("voicePlaybackResumeMethod");
-            voicePlaybackStopMethod = loadMethod("voicePlaybackStopMethod");
-            emojiSendMethod = loadMethod("emojiSendMethod");
-            emojiManagerSendMethod = loadMethod("emojiManagerSendMethod");
-            emojiGetByMd5Method = loadMethod("emojiGetByMd5Method");
-            emojiCreateInfoMethod = loadMethod("emojiCreateInfoMethod");
-            emojiUpdateInfoMethod = loadMethod("emojiUpdateInfoMethod");
-            emojiAccPathMethod = loadMethod("emojiAccPathMethod");
-            emojiCheckGifMethod = loadMethod("emojiCheckGifMethod");
-            emojiFilePathMethod = loadMethod("emojiFilePathMethod");
-            emojiDecodeDataMethod = loadMethod("emojiDecodeDataMethod");
-            emojiDecodeManagerGetterMethod = loadMethod("emojiDecodeManagerGetterMethod");
-            favoriteItemClass = loadClass("favoriteItemClass");
-            favoriteItemConvertFromCursorMethod = loadMethod("favoriteItemConvertFromCursorMethod");
-            favoriteServiceClass = loadClass("favoriteServiceClass");
-            favoriteServiceResolverMethod = loadMethod("favoriteServiceResolverMethod");
-            favoriteStorageGetterMethod = loadMethod("favoriteStorageGetterMethod");
-            favoriteListMethod = loadMethod("favoriteListMethod");
-            favoriteListNextMethod = loadMethod("favoriteListNextMethod");
-            favoriteListCursorMethod = loadMethod("favoriteListCursorMethod");
-            favoriteGetMethod = loadMethod("favoriteGetMethod");
-            favoriteSendMethod = loadMethod("favoriteSendMethod");
-            mmKernelClass = loadClass("mmKernelClass");
-            coreStorageClass = loadClass("coreStorageClass");
-            configStorageClass = loadClass("configStorageClass");
-            sqliteDbWrapperClass = loadClass("sqliteDbWrapperClass");
-            conversationDeleteMethod = loadMethod("conversationDeleteMethod");
-            messageClearByTalkerMethod = loadMethod("messageClearByTalkerMethod");
-            messageClearBatchMethod = loadMethod("messageClearBatchMethod");
-            contactMuteStateMethod = loadMethod("contactMuteStateMethod");
-            contactMuteEnableMethod = loadMethod("contactMuteEnableMethod");
-            contactMuteDisableMethod = loadMethod("contactMuteDisableMethod");
-            contactStorageGetterMethod = loadMethod("contactStorageGetterMethod");
-            contactStorageQueryMethod = loadMethod("contactStorageQueryMethod");
-            chatroomMuteServiceGetterMethod = loadMethod("chatroomMuteServiceGetterMethod");
-            chatroomMuteBuildMethod = loadMethod("chatroomMuteBuildMethod");
-            chatroomMuteSubmitMethod = loadMethod("chatroomMuteSubmitMethod");
+            voicePlaybackStartMethod = cacheSerializer.loadMethod("voicePlaybackStartMethod");
+            voicePlaybackPauseMethod = cacheSerializer.loadMethod("voicePlaybackPauseMethod");
+            voicePlaybackResumeMethod = cacheSerializer.loadMethod("voicePlaybackResumeMethod");
+            voicePlaybackStopMethod = cacheSerializer.loadMethod("voicePlaybackStopMethod");
+            emojiSendMethod = cacheSerializer.loadMethod("emojiSendMethod");
+            emojiManagerSendMethod = cacheSerializer.loadMethod("emojiManagerSendMethod");
+            emojiGetByMd5Method = cacheSerializer.loadMethod("emojiGetByMd5Method");
+            emojiCreateInfoMethod = cacheSerializer.loadMethod("emojiCreateInfoMethod");
+            emojiUpdateInfoMethod = cacheSerializer.loadMethod("emojiUpdateInfoMethod");
+            emojiAccPathMethod = cacheSerializer.loadMethod("emojiAccPathMethod");
+            emojiCheckGifMethod = cacheSerializer.loadMethod("emojiCheckGifMethod");
+            emojiFilePathMethod = cacheSerializer.loadMethod("emojiFilePathMethod");
+            emojiDecodeDataMethod = cacheSerializer.loadMethod("emojiDecodeDataMethod");
+            emojiDecodeManagerGetterMethod = cacheSerializer.loadMethod("emojiDecodeManagerGetterMethod");
+            favoriteItemClass = cacheSerializer.loadClass("favoriteItemClass");
+            favoriteItemConvertFromCursorMethod = cacheSerializer.loadMethod("favoriteItemConvertFromCursorMethod");
+            favoriteServiceClass = cacheSerializer.loadClass("favoriteServiceClass");
+            favoriteServiceResolverMethod = cacheSerializer.loadMethod("favoriteServiceResolverMethod");
+            favoriteStorageGetterMethod = cacheSerializer.loadMethod("favoriteStorageGetterMethod");
+            favoriteListMethod = cacheSerializer.loadMethod("favoriteListMethod");
+            favoriteListNextMethod = cacheSerializer.loadMethod("favoriteListNextMethod");
+            favoriteListCursorMethod = cacheSerializer.loadMethod("favoriteListCursorMethod");
+            favoriteGetMethod = cacheSerializer.loadMethod("favoriteGetMethod");
+            favoriteSendMethod = cacheSerializer.loadMethod("favoriteSendMethod");
+            mmKernelClass = cacheSerializer.loadClass("mmKernelClass");
+            coreStorageClass = cacheSerializer.loadClass("coreStorageClass");
+            configStorageClass = cacheSerializer.loadClass("configStorageClass");
+            sqliteDbWrapperClass = cacheSerializer.loadClass("sqliteDbWrapperClass");
+            conversationDeleteMethod = cacheSerializer.loadMethod("conversationDeleteMethod");
+            messageClearByTalkerMethod = cacheSerializer.loadMethod("messageClearByTalkerMethod");
+            messageClearBatchMethod = cacheSerializer.loadMethod("messageClearBatchMethod");
+            contactMuteStateMethod = cacheSerializer.loadMethod("contactMuteStateMethod");
+            contactMuteEnableMethod = cacheSerializer.loadMethod("contactMuteEnableMethod");
+            contactMuteDisableMethod = cacheSerializer.loadMethod("contactMuteDisableMethod");
+            contactStorageGetterMethod = cacheSerializer.loadMethod("contactStorageGetterMethod");
+            contactStorageQueryMethod = cacheSerializer.loadMethod("contactStorageQueryMethod");
+            chatroomMuteServiceGetterMethod = cacheSerializer.loadMethod("chatroomMuteServiceGetterMethod");
+            chatroomMuteBuildMethod = cacheSerializer.loadMethod("chatroomMuteBuildMethod");
+            chatroomMuteSubmitMethod = cacheSerializer.loadMethod("chatroomMuteSubmitMethod");
 
             receiveCtor = findFirstCtorByArgCounts(receiveLuckyMoneyClass, 7, 10, 8);
             unionReceiveCtor = findCtorByArgCount(receiveLuckyMoneyUnionClass, 6);
@@ -4320,33 +4323,33 @@ public class DexFinder {
             voiceUploadCtor = findCtorByExactTypes(voiceUploadClass, String.class, int.class);
             voiceUploadCdnCtor = findCtorByExactTypes(voiceUploadClass, String.class, boolean.class);
             sendPatSceneCtor = findSendPatSceneCtor(sendPatSceneClass);
-            coreStorageGetter = loadMethod("coreStorageGetter");
-            groupMemberDisplayNameMethod = loadMethod("groupMemberDisplayNameMethod");
-            addChatroomMemberClass = loadClass("addChatroomMemberClass");
+            coreStorageGetter = cacheSerializer.loadMethod("coreStorageGetter");
+            groupMemberDisplayNameMethod = cacheSerializer.loadMethod("groupMemberDisplayNameMethod");
+            addChatroomMemberClass = cacheSerializer.loadClass("addChatroomMemberClass");
             addChatroomMemberCtor = findAddChatroomMemberCtor(addChatroomMemberClass);
-            inviteChatroomMemberClass = loadClass("inviteChatroomMemberClass");
+            inviteChatroomMemberClass = cacheSerializer.loadClass("inviteChatroomMemberClass");
             inviteChatroomMemberCtor = findInviteChatroomMemberCtor(inviteChatroomMemberClass);
-            delChatroomMemberClass = loadClass("delChatroomMemberClass");
+            delChatroomMemberClass = cacheSerializer.loadClass("delChatroomMemberClass");
             delChatroomMemberCtor = findDelChatroomMemberCtor(delChatroomMemberClass);
-            revokeMsgClass = loadClass("revokeMsgClass");
+            revokeMsgClass = cacheSerializer.loadClass("revokeMsgClass");
             revokeMsgCtor = findRevokeMsgCtor(revokeMsgClass);
-            uploadDeviceStepClass = loadClass("uploadDeviceStepClass");
+            uploadDeviceStepClass = cacheSerializer.loadClass("uploadDeviceStepClass");
             uploadDeviceStepCtor = findUploadDeviceStepCtor(uploadDeviceStepClass);
-            addContactLabelClass = loadClass("addContactLabelClass");
+            addContactLabelClass = cacheSerializer.loadClass("addContactLabelClass");
             addContactLabelCtorString = findCtorByExactTypes(addContactLabelClass, String.class);
             addContactLabelCtorList = findCtorByExactTypes(addContactLabelClass, List.class);
-            modifyContactLabelListClass = loadClass("modifyContactLabelListClass");
+            modifyContactLabelListClass = cacheSerializer.loadClass("modifyContactLabelListClass");
             modifyContactLabelListCtor = findCtorByExactTypes(modifyContactLabelListClass, java.util.LinkedList.class);
-            snsUploadPackHelperClass = loadClass("snsUploadPackHelperClass");
-            snsUploadManagerClass = loadClass("snsUploadManagerClass");
-            snsUploadManagerGetterMethod = loadMethod("snsUploadManagerGetterMethod");
-            snsSetContentMethod = loadMethod("snsSetContentMethod");
-            snsSetSdkIdMethod = loadMethod("snsSetSdkIdMethod");
-            snsSetSdkAppNameMethod = loadMethod("snsSetSdkAppNameMethod");
-            snsAddImageMethod = loadMethod("snsAddImageMethod");
+            snsUploadPackHelperClass = cacheSerializer.loadClass("snsUploadPackHelperClass");
+            snsUploadManagerClass = cacheSerializer.loadClass("snsUploadManagerClass");
+            snsUploadManagerGetterMethod = cacheSerializer.loadMethod("snsUploadManagerGetterMethod");
+            snsSetContentMethod = cacheSerializer.loadMethod("snsSetContentMethod");
+            snsSetSdkIdMethod = cacheSerializer.loadMethod("snsSetSdkIdMethod");
+            snsSetSdkAppNameMethod = cacheSerializer.loadMethod("snsSetSdkAppNameMethod");
+            snsAddImageMethod = cacheSerializer.loadMethod("snsAddImageMethod");
             // A bad optional video descriptor must not invalidate unrelated cached APIs.
             boolean cacheInvalidBeforeSnsVideo = cacheDescriptorInvalid;
-            snsAddVideoMethod = loadMethod("snsAddVideoMethod");
+            snsAddVideoMethod = cacheSerializer.loadMethod("snsAddVideoMethod");
             cacheDescriptorInvalid = cacheInvalidBeforeSnsVideo;
             boolean snsVideoLocatorVersionCurrent = SNS_VIDEO_LOCATOR_VERSION.equals(
                     cachePrefs.getString(SNS_VIDEO_LOCATOR_VERSION_KEY, ""));
@@ -4360,7 +4363,7 @@ public class DexFinder {
                 if (found != null) {
                     snsAddVideoMethod = found;
                     SharedPreferences.Editor videoLocatorEditor = cachePrefs.edit();
-                    putMethod(videoLocatorEditor, "snsAddVideoMethod", found);
+                    cacheSerializer.putMethod(videoLocatorEditor, "snsAddVideoMethod", found);
                     videoLocatorEditor.putString(
                             SNS_VIDEO_LOCATOR_VERSION_KEY, SNS_VIDEO_LOCATOR_VERSION);
                     if (!videoLocatorEditor.commit()) {
@@ -4368,13 +4371,13 @@ public class DexFinder {
                     }
                 }
             }
-            snsCommitMethod = loadMethod("snsCommitMethod");
-            snsShareAppMsgMethod = loadMethod("snsShareAppMsgMethod");
-            snsUploadCheckMethod = loadMethod("snsUploadCheckMethod");
-            chatPageStartMethod = loadMethod("chatPageStartMethod");
-            chatPageFragmentEnterMethod = loadMethod("chatPageFragmentEnterMethod");
-            chatPageFragmentExitMethod = loadMethod("chatPageFragmentExitMethod");
-            chatFooterSendClickMethod = loadMethod("chatFooterSendClickMethod");
+            snsCommitMethod = cacheSerializer.loadMethod("snsCommitMethod");
+            snsShareAppMsgMethod = cacheSerializer.loadMethod("snsShareAppMsgMethod");
+            snsUploadCheckMethod = cacheSerializer.loadMethod("snsUploadCheckMethod");
+            chatPageStartMethod = cacheSerializer.loadMethod("chatPageStartMethod");
+            chatPageFragmentEnterMethod = cacheSerializer.loadMethod("chatPageFragmentEnterMethod");
+            chatPageFragmentExitMethod = cacheSerializer.loadMethod("chatPageFragmentExitMethod");
+            chatFooterSendClickMethod = cacheSerializer.loadMethod("chatFooterSendClickMethod");
             applyOptionalCacheVersionsIfNeeded();
             return !cacheDescriptorInvalid;
         } catch (Throwable e) {
@@ -5440,154 +5443,154 @@ public class DexFinder {
                 editor.putString(NETWORK_QUEUE_LOCATOR_VERSION_KEY,
                         NETWORK_QUEUE_LOCATOR_VERSION);
             }
-            editor.putString("addMsgClasses", joinClassNames(addMsgClasses));
-            putClass(editor, "receiveLuckyMoneyClass", receiveLuckyMoneyClass);
-            putClass(editor, "receiveLuckyMoneyUnionClass", receiveLuckyMoneyUnionClass);
-            putClass(editor, "openLuckyMoneyClass", openLuckyMoneyClass);
-            putClass(editor, "openLuckyMoneyUnionClass", openLuckyMoneyUnionClass);
-            putClass(editor, "netQueueClass", netQueueClass);
-            editor.putString("netQueueCandidateClasses", joinClassNames(netQueueCandidateClasses));
-            editor.putString("packetBaseClasses", joinClassNames(packetBaseClasses));
-            editor.putString("packetQueueClasses", joinClassNames(packetQueueClasses));
-            editor.putString("fakePacketClasses", joinClassNames(fakePacketClasses));
-            putClass(editor, "protobufBaseClass", protobufBaseClass);
-            putClass(editor, "protobufRawReqClass", protobufRawReqClass);
-            putClass(editor, "protobufGenericRespClass", protobufGenericRespClass);
-            putClass(editor, "protobufConfigBuilderClass", protobufConfigBuilderClass);
-            putClass(editor, "protobufReqRespClass", protobufReqRespClass);
-            putClass(editor, "protobufCallbackClass", protobufCallbackClass);
-            putClass(editor, "protobufNewSendMsgReqClass", protobufNewSendMsgReqClass);
-            putClass(editor, "protobufOplogReqClass", protobufOplogReqClass);
-            putClass(editor, "protobufOnGYNetEndClass", protobufOnGYNetEndClass);
-            putClass(editor, "protobufNetSceneBaseClass", protobufNetSceneBaseClass);
-            putMethod(editor, "protobufStaticDispatchMethod", protobufStaticDispatchMethod);
-            putMethodList(editor, "protobufSceneEndMethods", protobufSceneEndMethods);
-            putClass(editor, "wishWxHbClass", wishWxHbClass);
-            putClass(editor, "ecsGiftTaskClass", ecsGiftTaskClass);
-            putClass(editor, "ecsGiftServiceClass", ecsGiftServiceClass);
-            putClass(editor, "ecsGiftMsgClass", ecsGiftMsgClass);
-            putMethodList(editor, "msgDescTextMethods", msgDescTextMethods);
-            putClass(editor, "sendTextMsgClass", sendTextMsgClass);
+            editor.putString("addMsgClasses", cacheSerializer.joinClassNames(addMsgClasses));
+            cacheSerializer.putClass(editor, "receiveLuckyMoneyClass", receiveLuckyMoneyClass);
+            cacheSerializer.putClass(editor, "receiveLuckyMoneyUnionClass", receiveLuckyMoneyUnionClass);
+            cacheSerializer.putClass(editor, "openLuckyMoneyClass", openLuckyMoneyClass);
+            cacheSerializer.putClass(editor, "openLuckyMoneyUnionClass", openLuckyMoneyUnionClass);
+            cacheSerializer.putClass(editor, "netQueueClass", netQueueClass);
+            editor.putString("netQueueCandidateClasses", cacheSerializer.joinClassNames(netQueueCandidateClasses));
+            editor.putString("packetBaseClasses", cacheSerializer.joinClassNames(packetBaseClasses));
+            editor.putString("packetQueueClasses", cacheSerializer.joinClassNames(packetQueueClasses));
+            editor.putString("fakePacketClasses", cacheSerializer.joinClassNames(fakePacketClasses));
+            cacheSerializer.putClass(editor, "protobufBaseClass", protobufBaseClass);
+            cacheSerializer.putClass(editor, "protobufRawReqClass", protobufRawReqClass);
+            cacheSerializer.putClass(editor, "protobufGenericRespClass", protobufGenericRespClass);
+            cacheSerializer.putClass(editor, "protobufConfigBuilderClass", protobufConfigBuilderClass);
+            cacheSerializer.putClass(editor, "protobufReqRespClass", protobufReqRespClass);
+            cacheSerializer.putClass(editor, "protobufCallbackClass", protobufCallbackClass);
+            cacheSerializer.putClass(editor, "protobufNewSendMsgReqClass", protobufNewSendMsgReqClass);
+            cacheSerializer.putClass(editor, "protobufOplogReqClass", protobufOplogReqClass);
+            cacheSerializer.putClass(editor, "protobufOnGYNetEndClass", protobufOnGYNetEndClass);
+            cacheSerializer.putClass(editor, "protobufNetSceneBaseClass", protobufNetSceneBaseClass);
+            cacheSerializer.putMethod(editor, "protobufStaticDispatchMethod", protobufStaticDispatchMethod);
+            cacheSerializer.putMethodList(editor, "protobufSceneEndMethods", protobufSceneEndMethods);
+            cacheSerializer.putClass(editor, "wishWxHbClass", wishWxHbClass);
+            cacheSerializer.putClass(editor, "ecsGiftTaskClass", ecsGiftTaskClass);
+            cacheSerializer.putClass(editor, "ecsGiftServiceClass", ecsGiftServiceClass);
+            cacheSerializer.putClass(editor, "ecsGiftMsgClass", ecsGiftMsgClass);
+            cacheSerializer.putMethodList(editor, "msgDescTextMethods", msgDescTextMethods);
+            cacheSerializer.putClass(editor, "sendTextMsgClass", sendTextMsgClass);
             saveSendTextLocatorCache(editor);
-            putMethod(editor, "serviceGetterMethod", serviceGetterMethod);
-            putMethodList(editor, "getContactAddMethods", getContactAddMethods);
-            putMethodList(editor, "getContactServiceGetters", getContactServiceGetters);
-            putMethod(editor, "sendImageMethod", sendImageMethod);
-            putClass(editor, "sendImageAsyncParamsClass", sendImageAsyncParamsClass);
-            putClass(editor, "sendImageCrossParamsClass", sendImageCrossParamsClass);
-            putClass(editor, "sendImageAppInfoClass", sendImageAppInfoClass);
-            putMethod(editor, "sendImageAsyncSubmitMethod", sendImageAsyncSubmitMethod);
-            putClass(editor, "imageCdnTaskClass", imageCdnTaskClass);
-            putMethod(editor, "imageCdnSubmitMethod", imageCdnSubmitMethod);
-            putMethod(editor, "imageCdnServiceGetterMethod", imageCdnServiceGetterMethod);
-            putClass(editor, "marsCdnManagerClass", marsCdnManagerClass);
-            putClass(editor, "marsCdnDownloadRequestClass", marsCdnDownloadRequestClass);
-            putClass(editor, "marsCdnDownloadCallbackClass", marsCdnDownloadCallbackClass);
-            putMethod(editor, "marsCdnStartDownloadMethod", marsCdnStartDownloadMethod);
-            putMethod(editor, "imageBestPathMethod", imageBestPathMethod);
-            putMethod(editor, "imageStorageGetterMethod", imageStorageGetterMethod);
-            putMethod(editor, "imageTokenPathMethod", imageTokenPathMethod);
-            putMethod(editor, "sendFileMethod", sendFileMethod);
-            putMethod(editor, "sendFileAttachDirMethod", sendFileAttachDirMethod);
-            putMethod(editor, "sendFileAttachPathMethod", sendFileAttachPathMethod);
-            putMethod(editor, "sendXmlAppMsgMethod", sendXmlAppMsgMethod);
-            putMethod(editor, "appMsgParseMethod", appMsgParseMethod);
-            putClass(editor, "groupSolitairePluginClass", groupSolitairePluginClass);
-            putMethod(editor, "groupSolitaireSendMethod", groupSolitaireSendMethod);
-            putMethod(editor, "localSystemMessageMethod", localSystemMessageMethod);
-            putClass(editor, "localMessageClass", localMessageClass);
-            putMethod(editor, "localMessageInsertMethod", localMessageInsertMethod);
-            putMethod(editor, "localMessageCreateTimeMethod", localMessageCreateTimeMethod);
-            putMethod(editor, "sendVideoMethod", sendVideoMethod);
-            putClass(editor, "sendVideoTaskClass", sendVideoTaskClass);
-            putMethod(editor, "videoPathMethod", videoPathMethod);
-            putMethod(editor, "videoPathOwnerGetterMethod", videoPathOwnerGetterMethod);
-            putClass(editor, "videoInfoClass", videoInfoClass);
-            putMethod(editor, "videoInfoByFileNameMethod", videoInfoByFileNameMethod);
-            putClass(editor, "transferOperationClass", transferOperationClass);
-            putClass(editor, "transferQueryClass", transferQueryClass);
-            putMethod(editor, "transferQueryResponseMethod", transferQueryResponseMethod);
-            putClass(editor, "verifyUserClass", verifyUserClass);
-            putMethod(editor, "contactCardXmlMethod", contactCardXmlMethod);
-            putMethod(editor, "patDisplayTemplateMethod", patDisplayTemplateMethod);
-            putClass(editor, "patExtensionClass", patExtensionClass);
-            putMethod(editor, "patCreatePairMethod", patCreatePairMethod);
-            putMethod(editor, "patSuffixMethod", patSuffixMethod);
-            putMethod(editor, "patCanSendMethod", patCanSendMethod);
-            putClass(editor, "sendPatSceneClass", sendPatSceneClass);
-            putMethod(editor, "voiceStartRecordMethod", voiceStartRecordMethod);
-            putMethod(editor, "voiceFullPathMethod", voiceFullPathMethod);
-            putMethod(editor, "voiceMessagePathMethod", voiceMessagePathMethod);
+            cacheSerializer.putMethod(editor, "serviceGetterMethod", serviceGetterMethod);
+            cacheSerializer.putMethodList(editor, "getContactAddMethods", getContactAddMethods);
+            cacheSerializer.putMethodList(editor, "getContactServiceGetters", getContactServiceGetters);
+            cacheSerializer.putMethod(editor, "sendImageMethod", sendImageMethod);
+            cacheSerializer.putClass(editor, "sendImageAsyncParamsClass", sendImageAsyncParamsClass);
+            cacheSerializer.putClass(editor, "sendImageCrossParamsClass", sendImageCrossParamsClass);
+            cacheSerializer.putClass(editor, "sendImageAppInfoClass", sendImageAppInfoClass);
+            cacheSerializer.putMethod(editor, "sendImageAsyncSubmitMethod", sendImageAsyncSubmitMethod);
+            cacheSerializer.putClass(editor, "imageCdnTaskClass", imageCdnTaskClass);
+            cacheSerializer.putMethod(editor, "imageCdnSubmitMethod", imageCdnSubmitMethod);
+            cacheSerializer.putMethod(editor, "imageCdnServiceGetterMethod", imageCdnServiceGetterMethod);
+            cacheSerializer.putClass(editor, "marsCdnManagerClass", marsCdnManagerClass);
+            cacheSerializer.putClass(editor, "marsCdnDownloadRequestClass", marsCdnDownloadRequestClass);
+            cacheSerializer.putClass(editor, "marsCdnDownloadCallbackClass", marsCdnDownloadCallbackClass);
+            cacheSerializer.putMethod(editor, "marsCdnStartDownloadMethod", marsCdnStartDownloadMethod);
+            cacheSerializer.putMethod(editor, "imageBestPathMethod", imageBestPathMethod);
+            cacheSerializer.putMethod(editor, "imageStorageGetterMethod", imageStorageGetterMethod);
+            cacheSerializer.putMethod(editor, "imageTokenPathMethod", imageTokenPathMethod);
+            cacheSerializer.putMethod(editor, "sendFileMethod", sendFileMethod);
+            cacheSerializer.putMethod(editor, "sendFileAttachDirMethod", sendFileAttachDirMethod);
+            cacheSerializer.putMethod(editor, "sendFileAttachPathMethod", sendFileAttachPathMethod);
+            cacheSerializer.putMethod(editor, "sendXmlAppMsgMethod", sendXmlAppMsgMethod);
+            cacheSerializer.putMethod(editor, "appMsgParseMethod", appMsgParseMethod);
+            cacheSerializer.putClass(editor, "groupSolitairePluginClass", groupSolitairePluginClass);
+            cacheSerializer.putMethod(editor, "groupSolitaireSendMethod", groupSolitaireSendMethod);
+            cacheSerializer.putMethod(editor, "localSystemMessageMethod", localSystemMessageMethod);
+            cacheSerializer.putClass(editor, "localMessageClass", localMessageClass);
+            cacheSerializer.putMethod(editor, "localMessageInsertMethod", localMessageInsertMethod);
+            cacheSerializer.putMethod(editor, "localMessageCreateTimeMethod", localMessageCreateTimeMethod);
+            cacheSerializer.putMethod(editor, "sendVideoMethod", sendVideoMethod);
+            cacheSerializer.putClass(editor, "sendVideoTaskClass", sendVideoTaskClass);
+            cacheSerializer.putMethod(editor, "videoPathMethod", videoPathMethod);
+            cacheSerializer.putMethod(editor, "videoPathOwnerGetterMethod", videoPathOwnerGetterMethod);
+            cacheSerializer.putClass(editor, "videoInfoClass", videoInfoClass);
+            cacheSerializer.putMethod(editor, "videoInfoByFileNameMethod", videoInfoByFileNameMethod);
+            cacheSerializer.putClass(editor, "transferOperationClass", transferOperationClass);
+            cacheSerializer.putClass(editor, "transferQueryClass", transferQueryClass);
+            cacheSerializer.putMethod(editor, "transferQueryResponseMethod", transferQueryResponseMethod);
+            cacheSerializer.putClass(editor, "verifyUserClass", verifyUserClass);
+            cacheSerializer.putMethod(editor, "contactCardXmlMethod", contactCardXmlMethod);
+            cacheSerializer.putMethod(editor, "patDisplayTemplateMethod", patDisplayTemplateMethod);
+            cacheSerializer.putClass(editor, "patExtensionClass", patExtensionClass);
+            cacheSerializer.putMethod(editor, "patCreatePairMethod", patCreatePairMethod);
+            cacheSerializer.putMethod(editor, "patSuffixMethod", patSuffixMethod);
+            cacheSerializer.putMethod(editor, "patCanSendMethod", patCanSendMethod);
+            cacheSerializer.putClass(editor, "sendPatSceneClass", sendPatSceneClass);
+            cacheSerializer.putMethod(editor, "voiceStartRecordMethod", voiceStartRecordMethod);
+            cacheSerializer.putMethod(editor, "voiceFullPathMethod", voiceFullPathMethod);
+            cacheSerializer.putMethod(editor, "voiceMessagePathMethod", voiceMessagePathMethod);
             editor.putBoolean("voiceMessagePathLookupComplete", voiceMessagePathLookupComplete);
-            putMethod(editor, "voiceFinishRecordMethod", voiceFinishRecordMethod);
-            putMethod(editor, "voiceInfoQueryMethod", voiceInfoQueryMethod);
-            putClass(editor, "voiceUploadClass", voiceUploadClass);
-            putMethod(editor, "voicePlaybackStartMethod", voicePlaybackStartMethod);
-            putMethod(editor, "voicePlaybackPauseMethod", voicePlaybackPauseMethod);
-            putMethod(editor, "voicePlaybackResumeMethod", voicePlaybackResumeMethod);
-            putMethod(editor, "voicePlaybackStopMethod", voicePlaybackStopMethod);
-            putMethod(editor, "emojiSendMethod", emojiSendMethod);
-            putMethod(editor, "emojiManagerSendMethod", emojiManagerSendMethod);
-            putMethod(editor, "emojiGetByMd5Method", emojiGetByMd5Method);
-            putMethod(editor, "emojiCreateInfoMethod", emojiCreateInfoMethod);
-            putMethod(editor, "emojiUpdateInfoMethod", emojiUpdateInfoMethod);
-            putMethod(editor, "emojiAccPathMethod", emojiAccPathMethod);
-            putMethod(editor, "emojiCheckGifMethod", emojiCheckGifMethod);
-            putMethod(editor, "emojiFilePathMethod", emojiFilePathMethod);
-            putMethod(editor, "emojiDecodeDataMethod", emojiDecodeDataMethod);
-            putMethod(editor, "emojiDecodeManagerGetterMethod", emojiDecodeManagerGetterMethod);
-            putClass(editor, "favoriteItemClass", favoriteItemClass);
-            putMethod(editor, "favoriteItemConvertFromCursorMethod", favoriteItemConvertFromCursorMethod);
-            putClass(editor, "favoriteServiceClass", favoriteServiceClass);
-            putMethod(editor, "favoriteServiceResolverMethod", favoriteServiceResolverMethod);
-            putMethod(editor, "favoriteStorageGetterMethod", favoriteStorageGetterMethod);
-            putMethod(editor, "favoriteListMethod", favoriteListMethod);
-            putMethod(editor, "favoriteListNextMethod", favoriteListNextMethod);
-            putMethod(editor, "favoriteListCursorMethod", favoriteListCursorMethod);
-        putMethod(editor, "favoriteGetMethod", favoriteGetMethod);
-        putMethod(editor, "favoriteSendMethod", favoriteSendMethod);
-            putClass(editor, "mmKernelClass", mmKernelClass);
-            putClass(editor, "coreStorageClass", coreStorageClass);
-            putClass(editor, "configStorageClass", configStorageClass);
-            putClass(editor, "sqliteDbWrapperClass", sqliteDbWrapperClass);
-            putMethod(editor, "coreStorageGetter", coreStorageGetter);
-            putMethod(editor, "conversationDeleteMethod", conversationDeleteMethod);
-            putMethod(editor, "messageClearByTalkerMethod", messageClearByTalkerMethod);
-            putMethod(editor, "messageClearBatchMethod", messageClearBatchMethod);
-            putMethod(editor, "contactMuteStateMethod", contactMuteStateMethod);
-            putMethod(editor, "contactMuteEnableMethod", contactMuteEnableMethod);
-            putMethod(editor, "contactMuteDisableMethod", contactMuteDisableMethod);
-            putMethod(editor, "contactStorageGetterMethod", contactStorageGetterMethod);
-            putMethod(editor, "contactStorageQueryMethod", contactStorageQueryMethod);
-            putMethod(editor, "chatroomMuteServiceGetterMethod", chatroomMuteServiceGetterMethod);
-            putMethod(editor, "chatroomMuteBuildMethod", chatroomMuteBuildMethod);
-            putMethod(editor, "chatroomMuteSubmitMethod", chatroomMuteSubmitMethod);
-            putMethod(editor, "groupMemberDisplayNameMethod", groupMemberDisplayNameMethod);
-            putClass(editor, "addChatroomMemberClass", addChatroomMemberClass);
-            putClass(editor, "inviteChatroomMemberClass", inviteChatroomMemberClass);
-            putClass(editor, "delChatroomMemberClass", delChatroomMemberClass);
-            putClass(editor, "revokeMsgClass", revokeMsgClass);
-            putClass(editor, "uploadDeviceStepClass", uploadDeviceStepClass);
-            putClass(editor, "addContactLabelClass", addContactLabelClass);
-            putClass(editor, "modifyContactLabelListClass", modifyContactLabelListClass);
-            putClass(editor, "snsUploadPackHelperClass", snsUploadPackHelperClass);
-            putClass(editor, "snsUploadManagerClass", snsUploadManagerClass);
-            putMethod(editor, "snsUploadManagerGetterMethod", snsUploadManagerGetterMethod);
-            putMethod(editor, "snsSetContentMethod", snsSetContentMethod);
-            putMethod(editor, "snsSetSdkIdMethod", snsSetSdkIdMethod);
-            putMethod(editor, "snsSetSdkAppNameMethod", snsSetSdkAppNameMethod);
-            putMethod(editor, "snsAddImageMethod", snsAddImageMethod);
-            putMethod(editor, "snsAddVideoMethod", snsAddVideoMethod);
+            cacheSerializer.putMethod(editor, "voiceFinishRecordMethod", voiceFinishRecordMethod);
+            cacheSerializer.putMethod(editor, "voiceInfoQueryMethod", voiceInfoQueryMethod);
+            cacheSerializer.putClass(editor, "voiceUploadClass", voiceUploadClass);
+            cacheSerializer.putMethod(editor, "voicePlaybackStartMethod", voicePlaybackStartMethod);
+            cacheSerializer.putMethod(editor, "voicePlaybackPauseMethod", voicePlaybackPauseMethod);
+            cacheSerializer.putMethod(editor, "voicePlaybackResumeMethod", voicePlaybackResumeMethod);
+            cacheSerializer.putMethod(editor, "voicePlaybackStopMethod", voicePlaybackStopMethod);
+            cacheSerializer.putMethod(editor, "emojiSendMethod", emojiSendMethod);
+            cacheSerializer.putMethod(editor, "emojiManagerSendMethod", emojiManagerSendMethod);
+            cacheSerializer.putMethod(editor, "emojiGetByMd5Method", emojiGetByMd5Method);
+            cacheSerializer.putMethod(editor, "emojiCreateInfoMethod", emojiCreateInfoMethod);
+            cacheSerializer.putMethod(editor, "emojiUpdateInfoMethod", emojiUpdateInfoMethod);
+            cacheSerializer.putMethod(editor, "emojiAccPathMethod", emojiAccPathMethod);
+            cacheSerializer.putMethod(editor, "emojiCheckGifMethod", emojiCheckGifMethod);
+            cacheSerializer.putMethod(editor, "emojiFilePathMethod", emojiFilePathMethod);
+            cacheSerializer.putMethod(editor, "emojiDecodeDataMethod", emojiDecodeDataMethod);
+            cacheSerializer.putMethod(editor, "emojiDecodeManagerGetterMethod", emojiDecodeManagerGetterMethod);
+            cacheSerializer.putClass(editor, "favoriteItemClass", favoriteItemClass);
+            cacheSerializer.putMethod(editor, "favoriteItemConvertFromCursorMethod", favoriteItemConvertFromCursorMethod);
+            cacheSerializer.putClass(editor, "favoriteServiceClass", favoriteServiceClass);
+            cacheSerializer.putMethod(editor, "favoriteServiceResolverMethod", favoriteServiceResolverMethod);
+            cacheSerializer.putMethod(editor, "favoriteStorageGetterMethod", favoriteStorageGetterMethod);
+            cacheSerializer.putMethod(editor, "favoriteListMethod", favoriteListMethod);
+            cacheSerializer.putMethod(editor, "favoriteListNextMethod", favoriteListNextMethod);
+            cacheSerializer.putMethod(editor, "favoriteListCursorMethod", favoriteListCursorMethod);
+        cacheSerializer.putMethod(editor, "favoriteGetMethod", favoriteGetMethod);
+        cacheSerializer.putMethod(editor, "favoriteSendMethod", favoriteSendMethod);
+            cacheSerializer.putClass(editor, "mmKernelClass", mmKernelClass);
+            cacheSerializer.putClass(editor, "coreStorageClass", coreStorageClass);
+            cacheSerializer.putClass(editor, "configStorageClass", configStorageClass);
+            cacheSerializer.putClass(editor, "sqliteDbWrapperClass", sqliteDbWrapperClass);
+            cacheSerializer.putMethod(editor, "coreStorageGetter", coreStorageGetter);
+            cacheSerializer.putMethod(editor, "conversationDeleteMethod", conversationDeleteMethod);
+            cacheSerializer.putMethod(editor, "messageClearByTalkerMethod", messageClearByTalkerMethod);
+            cacheSerializer.putMethod(editor, "messageClearBatchMethod", messageClearBatchMethod);
+            cacheSerializer.putMethod(editor, "contactMuteStateMethod", contactMuteStateMethod);
+            cacheSerializer.putMethod(editor, "contactMuteEnableMethod", contactMuteEnableMethod);
+            cacheSerializer.putMethod(editor, "contactMuteDisableMethod", contactMuteDisableMethod);
+            cacheSerializer.putMethod(editor, "contactStorageGetterMethod", contactStorageGetterMethod);
+            cacheSerializer.putMethod(editor, "contactStorageQueryMethod", contactStorageQueryMethod);
+            cacheSerializer.putMethod(editor, "chatroomMuteServiceGetterMethod", chatroomMuteServiceGetterMethod);
+            cacheSerializer.putMethod(editor, "chatroomMuteBuildMethod", chatroomMuteBuildMethod);
+            cacheSerializer.putMethod(editor, "chatroomMuteSubmitMethod", chatroomMuteSubmitMethod);
+            cacheSerializer.putMethod(editor, "groupMemberDisplayNameMethod", groupMemberDisplayNameMethod);
+            cacheSerializer.putClass(editor, "addChatroomMemberClass", addChatroomMemberClass);
+            cacheSerializer.putClass(editor, "inviteChatroomMemberClass", inviteChatroomMemberClass);
+            cacheSerializer.putClass(editor, "delChatroomMemberClass", delChatroomMemberClass);
+            cacheSerializer.putClass(editor, "revokeMsgClass", revokeMsgClass);
+            cacheSerializer.putClass(editor, "uploadDeviceStepClass", uploadDeviceStepClass);
+            cacheSerializer.putClass(editor, "addContactLabelClass", addContactLabelClass);
+            cacheSerializer.putClass(editor, "modifyContactLabelListClass", modifyContactLabelListClass);
+            cacheSerializer.putClass(editor, "snsUploadPackHelperClass", snsUploadPackHelperClass);
+            cacheSerializer.putClass(editor, "snsUploadManagerClass", snsUploadManagerClass);
+            cacheSerializer.putMethod(editor, "snsUploadManagerGetterMethod", snsUploadManagerGetterMethod);
+            cacheSerializer.putMethod(editor, "snsSetContentMethod", snsSetContentMethod);
+            cacheSerializer.putMethod(editor, "snsSetSdkIdMethod", snsSetSdkIdMethod);
+            cacheSerializer.putMethod(editor, "snsSetSdkAppNameMethod", snsSetSdkAppNameMethod);
+            cacheSerializer.putMethod(editor, "snsAddImageMethod", snsAddImageMethod);
+            cacheSerializer.putMethod(editor, "snsAddVideoMethod", snsAddVideoMethod);
             editor.putString(SNS_VIDEO_LOCATOR_VERSION_KEY,
                     snsVideoLocatorResolved && isSnsAddVideoMethod(snsUploadPackHelperClass, snsAddVideoMethod)
                             ? SNS_VIDEO_LOCATOR_VERSION : "");
-            putMethod(editor, "snsCommitMethod", snsCommitMethod);
-            putMethod(editor, "snsShareAppMsgMethod", snsShareAppMsgMethod);
-            putMethod(editor, "snsUploadCheckMethod", snsUploadCheckMethod);
-            putMethod(editor, "chatPageStartMethod", chatPageStartMethod);
-            putMethod(editor, "chatPageFragmentEnterMethod", chatPageFragmentEnterMethod);
-            putMethod(editor, "chatPageFragmentExitMethod", chatPageFragmentExitMethod);
-            putMethod(editor, "chatFooterSendClickMethod", chatFooterSendClickMethod);
+            cacheSerializer.putMethod(editor, "snsCommitMethod", snsCommitMethod);
+            cacheSerializer.putMethod(editor, "snsShareAppMsgMethod", snsShareAppMsgMethod);
+            cacheSerializer.putMethod(editor, "snsUploadCheckMethod", snsUploadCheckMethod);
+            cacheSerializer.putMethod(editor, "chatPageStartMethod", chatPageStartMethod);
+            cacheSerializer.putMethod(editor, "chatPageFragmentEnterMethod", chatPageFragmentEnterMethod);
+            cacheSerializer.putMethod(editor, "chatPageFragmentExitMethod", chatPageFragmentExitMethod);
+            cacheSerializer.putMethod(editor, "chatFooterSendClickMethod", chatFooterSendClickMethod);
             editor.putBoolean(LOCATOR_WISH_COMPLETE, wishLocatorResolved);
             editor.putBoolean(LOCATOR_PACKET_COMPLETE, packetCompatLocatorResolved);
             editor.putBoolean(LOCATOR_ECS_COMPLETE, ecsGiftLocatorResolved);
@@ -5606,166 +5609,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " 保存缓存失败: " + e.getMessage(), e);
         }
-    }
-
-    private Class<?> loadClass(String key) {
-        try {
-            String name = cachePrefs.getString(key, "");
-            if (name == null || name.length() == 0) return null;
-            Class<?> value = KavaReflector.loadClass(name, classLoader);
-            if (value == null) cacheDescriptorInvalid = true;
-            return value;
-        } catch (Throwable e) {
-            cacheDescriptorInvalid = true;
-            h.Hchat.utils.HLog.wRateLimited(
-                    "dex.loadClass", TAG + " 反射加载缓存类失败: " + key + " " + e.getMessage(), e);
-            return null;
-        }
-    }
-
-    private List<Class<?>> loadClassList(String key) {
-        List<Class<?>> result = new ArrayList<>();
-        try {
-            String text = cachePrefs.getString(key, "");
-            if (text == null || text.length() == 0) return result;
-            String[] names = text.split(",");
-            for (String raw : names) {
-                String name = raw.trim();
-                if (name.length() == 0) continue;
-                try {
-                    Class<?> clazz = KavaReflector.loadClass(name, classLoader);
-                    if (clazz == null) cacheDescriptorInvalid = true;
-                    if (!result.contains(clazz)) result.add(clazz);
-                } catch (Throwable ignored) { cacheDescriptorInvalid = true; }
-            }
-        } catch (Throwable ignored) { cacheDescriptorInvalid = true; }
-        return result;
-    }
-
-    private Method loadMethod(String key) {
-        try {
-            String spec = cachePrefs.getString(key, "");
-            if (spec == null || spec.length() == 0) return null;
-            int hash = spec.indexOf('#');
-            int left = spec.indexOf('(', hash + 1);
-            int right = spec.indexOf(')', left + 1);
-            if (hash <= 0 || left <= hash || right < left) {
-                cacheDescriptorInvalid = true;
-                return null;
-            }
-            Class<?> owner = KavaReflector.loadClass(spec.substring(0, hash), classLoader);
-            String name = spec.substring(hash + 1, left);
-            String paramsText = spec.substring(left + 1, right);
-            Class<?>[] params = parseParamTypes(paramsText);
-            Method value = KavaReflector.findDeclaredMethod(owner, name, params);
-            if (value == null) cacheDescriptorInvalid = true;
-            return value;
-        } catch (Throwable ignored) {
-            cacheDescriptorInvalid = true;
-            return null;
-        }
-    }
-
-    private List<Method> loadMethodList(String key) {
-        List<Method> result = new ArrayList<>();
-        try {
-            String text = cachePrefs.getString(key, "");
-            if (text == null || text.length() == 0) return result;
-            String[] specs = text.split("\\n");
-            for (String spec : specs) {
-                Method method = loadMethodSpec(spec.trim());
-                if (method != null && !result.contains(method)) result.add(method);
-            }
-        } catch (Throwable ignored) {}
-        return result;
-    }
-
-    private Method loadMethodSpec(String spec) {
-        try {
-            if (spec == null || spec.length() == 0) return null;
-            int hash = spec.indexOf('#');
-            int left = spec.indexOf('(', hash + 1);
-            int right = spec.indexOf(')', left + 1);
-            if (hash <= 0 || left <= hash || right < left) {
-                cacheDescriptorInvalid = true;
-                return null;
-            }
-            Class<?> owner = KavaReflector.loadClass(spec.substring(0, hash), classLoader);
-            String name = spec.substring(hash + 1, left);
-            String paramsText = spec.substring(left + 1, right);
-            Class<?>[] params = parseParamTypes(paramsText);
-            return KavaReflector.findDeclaredMethod(owner, name, params);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private Class<?>[] parseParamTypes(String paramsText) throws ClassNotFoundException {
-        if (paramsText == null || paramsText.length() == 0) return new Class<?>[0];
-        String[] names = paramsText.split(",");
-        Class<?>[] result = new Class<?>[names.length];
-        for (int i = 0; i < names.length; i++) {
-            result[i] = typeOf(names[i].trim());
-        }
-        return result;
-    }
-
-    private Class<?> typeOf(String name) throws ClassNotFoundException {
-        if ("boolean".equals(name)) return boolean.class;
-        if ("byte".equals(name)) return byte.class;
-        if ("char".equals(name)) return char.class;
-        if ("short".equals(name)) return short.class;
-        if ("int".equals(name)) return int.class;
-        if ("long".equals(name)) return long.class;
-        if ("float".equals(name)) return float.class;
-        if ("double".equals(name)) return double.class;
-        if ("void".equals(name)) return void.class;
-        return KavaReflector.loadClass(name, classLoader);
-    }
-
-    private void putClass(SharedPreferences.Editor editor, String key, Class<?> clazz) {
-        editor.putString(key, clazz != null ? clazz.getName() : "");
-    }
-
-    private void putMethod(SharedPreferences.Editor editor, String key, Method method) {
-        editor.putString(key, method != null ? methodSpec(method) : "");
-    }
-
-    private void putMethodList(SharedPreferences.Editor editor, String key, List<Method> methods) {
-        StringBuilder sb = new StringBuilder();
-        if (methods != null) {
-            for (Method method : methods) {
-                if (method == null) continue;
-                if (sb.length() > 0) sb.append('\n');
-                sb.append(methodSpec(method));
-            }
-        }
-        editor.putString(key, sb.toString());
-    }
-
-    private String joinClassNames(List<Class<?>> classes) {
-        if (classes == null || classes.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder();
-        for (Class<?> clazz : classes) {
-            if (clazz == null) continue;
-            if (sb.length() > 0) sb.append(',');
-            sb.append(clazz.getName());
-        }
-        return sb.toString();
-    }
-
-    private String methodSpec(Method method) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(method.getDeclaringClass().getName())
-                .append('#')
-                .append(method.getName())
-                .append('(');
-        Class<?>[] params = method.getParameterTypes();
-        for (int i = 0; i < params.length; i++) {
-            if (i > 0) sb.append(',');
-            sb.append(params[i].getName());
-        }
-        return sb.append(')').toString();
     }
 
     // ============ 伪造/分裂红包与网络包兼容 ============
