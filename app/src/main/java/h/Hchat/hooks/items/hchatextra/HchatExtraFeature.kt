@@ -130,7 +130,6 @@ private class HchatExtraHooker(
     private val holderRootFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderRootMissing = ConcurrentHashMap.newKeySet<Class<*>>()
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val itemListFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderTimeFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderAvatarFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderClickAreaFieldCache = ConcurrentHashMap<Class<*>, Field>()
@@ -138,7 +137,6 @@ private class HchatExtraHooker(
     private val holderWithoutMainContainerMethod = ConcurrentHashMap.newKeySet<Class<*>>()
     private val holderContentFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
-    private val messageNestedFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
     private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
     private val messageDetailsBindings = WeakHashMap<TextView, MessageDetailsBinding>()
     private val messageDetailsReservedPaddings = WeakHashMap<View, IntArray>()
@@ -412,12 +410,12 @@ private class HchatExtraHooker(
     }
 
     private fun captureMessageDetailsBindState(args: Array<Any?>?): MessageDetailsBindState {
-        val (adapterHolder, holderRoot) = messageBindHolderAndRoot(args)
+        val (adapterHolder, holderRoot) = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView)
             ?: return MessageDetailsBindState(null)
         if (isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
         val root = messageRowRoot(holderRoot)
         val holder = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
-        val state = MessageDetailsBindState(holder, root, resolveMessageFromBindArgs(args))
+        val state = MessageDetailsBindState(holder, root, HchatExtraMessageResolver.resolveFromBindArgs(args))
         // A full/payload adapter bind invokes the item hook synchronously. Clean each row
         // once and mount from its outermost hook after all native mutations finish.
         if (messageDetailsBindStates.get()?.any { it.root === root } == true) return state
@@ -604,18 +602,18 @@ private class HchatExtraHooker(
             holderRoot = capturedRoot
             // 捕获阶段 holder 可能没解析出来（行 tag 不是 holder），这不算失败，补一次解析。
             holder = capturedHolder
-                ?: messageBindHolderAndRoot(args)?.first
+                ?: HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView)?.first
                 ?: return false
         } else {
-            val resolved = messageBindHolderAndRoot(args) ?: return false
+            val resolved = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView) ?: return false
             holder = resolved.first
             holderRoot = resolved.second
             if (isScrollingContainer(holderRoot)) return false
         }
         val root = capturedRoot ?: messageRowRoot(holderRoot)
         messageDetailsRetryListeners.cancel(root)
-        val nativeMessage = capturedMessage ?: resolveMessageFromBindArgs(args)
-            ?: resolveMessageFromAdapter(bindObject, messageBindPosition(args))
+        val nativeMessage = capturedMessage ?: HchatExtraMessageResolver.resolveFromBindArgs(args)
+            ?: HchatExtraMessageResolver.resolveFromAdapter(bindObject, HchatExtraMessageResolver.bindPosition(args), bindLocator.locateChattingDataAdapterClass())
         if (nativeMessage == null) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
                 removeMessageDetailsFromRoot(root)
@@ -624,7 +622,7 @@ private class HchatExtraHooker(
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, capturedHolder)
             return false
         }
-        val messageType = messageType(nativeMessage)
+        val messageType = HchatExtraMessageResolver.messageType(nativeMessage)
         if (!MessageDetailsVisibility.shouldShow(messageType)) {
             clearExcludedMessageDetails(root)
             return true
@@ -643,13 +641,6 @@ private class HchatExtraHooker(
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, viewTag, nativeMessage)
         }
         return inserted
-    }
-
-    private fun resolveMessageFromBindArgs(args: Array<Any?>?): Any? {
-        val item = args?.getOrNull(1) ?: return null
-        // Adapter args[1] is a position; payloads and recycled holder fields are not messages.
-        if (item is Number || item is Collection<*>) return null
-        return resolveNativeMessage(item)
     }
 
     private fun logMessageDetailsFailure(reason: String, holder: Any, root: View) {
@@ -1029,72 +1020,6 @@ private class HchatExtraHooker(
         if (label.maxWidth != Int.MAX_VALUE) label.maxWidth = Int.MAX_VALUE
     }
 
-    private fun messageBindPosition(args: Array<Any?>?): Int? {
-        args ?: return null
-        return args.getOrNull(2) as? Int
-            ?: args.firstOrNull { it is Int } as? Int
-    }
-
-    private fun messageBindHolder(args: Array<Any?>?): Any? = messageBindHolderAndRoot(args)?.first
-
-    /** 解析 holder 时顺手带出行根容器，避免对同一对象再反射一次。 */
-    private fun messageBindHolderAndRoot(args: Array<Any?>?): Pair<Any, View>? {
-        args ?: return null
-        args.getOrNull(0)?.let { first -> findRootView(first)?.let { return first to it } }
-        for (arg in args) {
-            if (arg == null) continue
-            findRootView(arg)?.let { return arg to it }
-        }
-        return null
-    }
-
-    private fun resolveMessageFromAdapter(bindObject: Any?, position: Int?): Any? {
-        if (bindObject == null || position == null) return null
-        val adapter = chattingAdapterFromBindObject(bindObject) ?: return null
-        return resolveNativeMessage(adapterItem(adapter, position))
-    }
-
-    private fun chattingAdapterFromBindObject(source: Any): Any? {
-        val adapterClass = bindLocator.locateChattingDataAdapterClass()
-        if (adapterClass?.isInstance(source) == true) return source
-        itemListFieldCache[source.javaClass]?.let { field ->
-            KavaReflector.readField(field, source)?.let { return it }
-        }
-        var current: Class<*>? = source.javaClass
-        while (current != null && current != Any::class.java) {
-            for (field in KavaReflector.declaredFields(current)) {
-                if (adapterClass != null && !adapterClass.isAssignableFrom(field.type)) continue
-                val value = KavaReflector.readField(field, source) ?: continue
-                if (hasGetItemMethod(value.javaClass)) {
-                    itemListFieldCache[source.javaClass] = field
-                    return value
-                }
-            }
-            current = current.superclass
-        }
-        if (adapterClass != null) return null
-        current = source.javaClass
-        while (current != null && current != Any::class.java) {
-            for (field in KavaReflector.declaredFields(current)) {
-                val value = KavaReflector.readField(field, source) ?: continue
-                if (hasGetItemMethod(value.javaClass)) {
-                    itemListFieldCache[source.javaClass] = field
-                    return value
-                }
-            }
-            current = current.superclass
-        }
-        return null
-    }
-
-    private fun hasGetItemMethod(clazz: Class<*>): Boolean {
-        return methodsRecursive(clazz).any { method ->
-            method.name == "getItem" &&
-                method.parameterTypes.size == 1 &&
-                (method.parameterTypes[0] == Integer.TYPE || method.parameterTypes[0] == java.lang.Integer::class.java)
-        }
-    }
-
     private fun findRootView(holder: Any): View? {
         val clazz = holder.javaClass
         holderRootFieldCache[clazz]?.let { return KavaReflector.readField(it, holder) as? View }
@@ -1255,137 +1180,6 @@ private class HchatExtraHooker(
         restoreMessageDetailsPadding(binding?.container)
     }
 
-    private fun adapterItem(adapter: Any, position: Int): Any? {
-        if (position < 0) return null
-        itemMethodCache[adapter.javaClass]?.let { return KavaReflector.invoke(it, adapter, position) }
-        var current: Class<*>? = adapter.javaClass
-        while (current != null && current != Any::class.java) {
-            val method = KavaReflector.declaredMethods(current).firstOrNull {
-                it.parameterTypes.size == 1 &&
-                    (it.parameterTypes[0] == Integer.TYPE || it.parameterTypes[0] == Int::class.java) &&
-                    (it.name == "J0" || it.name == "getItem" || it.name == "get")
-            }
-            if (method != null) {
-                itemMethodCache[adapter.javaClass] = method
-                KavaReflector.invoke(method, adapter, position)?.let { return it }
-            }
-            current = current.superclass
-        }
-        return adapterListItem(adapter, position)
-    }
-
-    private fun adapterListItem(adapter: Any, position: Int): Any? {
-        itemListFieldCache[adapter.javaClass]?.let { field ->
-            listItem(KavaReflector.readField(field, adapter), position)?.let { return it }
-        }
-        var current: Class<*>? = adapter.javaClass
-        while (current != null && current != Any::class.java) {
-            val field = KavaReflector.declaredFields(current).firstOrNull {
-                it.name == "K" || it.name == "items" || it.name == "data" || it.name == "list"
-            }
-            if (field != null) {
-                itemListFieldCache[adapter.javaClass] = field
-                return listItem(KavaReflector.readField(field, adapter), position)
-            }
-            current = current.superclass
-        }
-        return findNestedListItem(
-            adapter,
-            position,
-            Collections.newSetFromMap(IdentityHashMap<Any, Boolean>()),
-            0
-        )
-    }
-
-    private fun listItem(list: Any?, position: Int): Any? {
-        if (list == null || position < 0) return null
-        if (list is List<*> && position < list.size) return list[position]
-        return KavaReflector.invoke(KavaReflector.findMethod(list.javaClass, "get", Integer.TYPE), list, position)
-            ?: KavaReflector.invoke(KavaReflector.findMethod(list.javaClass, "get", Int::class.java), list, position)
-    }
-
-    private fun findNestedListItem(source: Any?, position: Int, visited: MutableSet<Any>, depth: Int): Any? {
-        if (source == null || position < 0 || depth > 3 || !visited.add(source)) return null
-        listItem(source, position)?.takeIf { resolveNativeMessage(it) != null }?.let { return it }
-        val className = source.javaClass.name
-        if (className.startsWith("java.") || className.startsWith("android.")) return null
-        if (source is View || source is ViewGroup) return null
-        for (field in messageNestedFields(source.javaClass)) {
-            val value = KavaReflector.readField(field, source) ?: continue
-            findNestedListItem(value, position, visited, depth + 1)?.let { return it }
-        }
-        return null
-    }
-
-    private fun resolveNativeMessage(source: Any?): Any? {
-        if (source == null) return null
-        if (isLikelyNativeMessage(source) && messageId(source) > 0L) return source
-        return resolveNativeMessage(
-            source,
-            Collections.newSetFromMap(IdentityHashMap<Any, Boolean>()),
-            0
-        )
-    }
-
-    private fun resolveNativeMessage(source: Any?, visited: MutableSet<Any>, depth: Int): Any? {
-        if (source == null || depth > 4 || !visited.add(source)) return null
-        val className = source.javaClass.name
-        if (isLikelyNativeMessage(source) && messageId(source) > 0L) return source
-        if (className.startsWith("java.") || className.startsWith("android.")) return null
-        if (source is View || source is ViewGroup) return null
-        if (source is Collection<*>) {
-            for (item in source) resolveNativeMessage(item, visited, depth + 1)?.let { return it }
-            return null
-        }
-        for (field in messageNestedFields(source.javaClass)) {
-            val value = KavaReflector.readField(field, source) ?: continue
-            resolveNativeMessage(value, visited, depth + 1)?.let { return it }
-        }
-        return null
-    }
-
-    private fun messageNestedFields(type: Class<*>): List<Field> {
-        return messageNestedFieldCache[type] ?: fieldsRecursive(type)
-            .filter { field ->
-                val fieldType = field.type
-                !fieldType.isPrimitive &&
-                    !fieldType.isArray &&
-                    fieldType != String::class.java &&
-                    !Number::class.java.isAssignableFrom(fieldType)
-            }
-            .also { messageNestedFieldCache.putIfAbsent(type, it) }
-    }
-
-    private fun isLikelyNativeMessage(value: Any): Boolean {
-        val clazz = value.javaClass
-        nativeMessageClassCache[clazz]?.let { return it }
-        val result = KavaReflector.findFieldRecursive(clazz, "field_msgId") != null &&
-            KavaReflector.findFieldRecursive(clazz, "field_msgSvrId") != null &&
-            KavaReflector.findFieldRecursive(clazz, "field_type") != null &&
-            KavaReflector.findFieldRecursive(clazz, "field_content") != null
-        nativeMessageClassCache.putIfAbsent(clazz, result)
-        return result
-    }
-
-    private fun messageId(message: Any): Long {
-        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgId", "field_msgId", "msgId"))
-            ?.takeIf { it > 0L }?.let { return it }
-        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getMsgID", "msgID", "id"))
-            ?.takeIf { it > 0L }?.let { return it }
-        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getId", "id", "field_msgId"))
-            ?.takeIf { it > 0L }?.let { return it }
-        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "", "field_msgId", "msgId"))
-            ?.takeIf { it > 0L }?.let { return it }
-        HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "", "msgID", "id"))
-            ?.takeIf { it > 0L }?.let { return it }
-        return 0L
-    }
-
-    private fun messageType(message: Any): Int {
-        return HchatExtraReflection.parseInt(HchatExtraReflection.readMessageValue(message, "getType", "field_type", "type"))
-            ?: HchatExtraReflection.readInt(message, "field_type", "type")
-    }
-
     private fun messageDetails(
         message: Any,
         knownType: Int? = null,
@@ -1419,14 +1213,14 @@ private class HchatExtraHooker(
         } else {
             0L
         }
-        val messageId = if ("msgId" in tokens) messageId(message) else 0L
+        val messageId = if ("msgId" in tokens) HchatExtraMessageResolver.messageId(message) else 0L
         val createTime = if ("time" in tokens || "relativeTime" in tokens || "createTime" in tokens) {
             HchatExtraReflection.parseLong(HchatExtraReflection.readMessageValue(message, "getCreateTime", "field_createTime", "createTime")) ?: 0L
         } else {
             0L
         }
         return MessageDetails(
-            type = knownType ?: messageType(message),
+            type = knownType ?: HchatExtraMessageResolver.messageType(message),
             id = messageId,
             serverId = serverId,
             talker = talker,
