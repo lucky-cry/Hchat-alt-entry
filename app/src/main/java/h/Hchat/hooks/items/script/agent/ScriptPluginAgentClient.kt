@@ -1664,7 +1664,7 @@ object ScriptPluginAgentClient {
         )
         val call = modelHttpClient(config).newCall(
             Request.Builder()
-                .url(finalUrl(config, stream = true))
+                .url(ScriptPluginAgentEndpoint.finalUrl(config, stream = true))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "text/event-stream, application/json")
                 .apply {
@@ -2353,23 +2353,11 @@ object ScriptPluginAgentClient {
         return history.toString()
     }
 
-    private fun finalUrl(config: ScriptPluginAgentConfig, stream: Boolean): String {
-        val url = ScriptPluginAgentSettings.requestUrl(config, stream)
-        require(ScriptPluginAgentSettings.isValidRequestUrl(config)) {
-            if (config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_CUSTOM_URL) {
-                "请填写完整的 HTTP(S) 请求链接"
-            } else {
-                "API 地址无效"
-            }
-        }
-        return url
-    }
-
     fun fetchModels(config: ScriptPluginAgentConfig): Result<List<String>> {
         return runCatching {
             require(config.apiBaseUrl.isNotBlank()) { "请填写 API 地址" }
             val urls = ScriptPluginAgentProviderAdapter.modelRequestUrl(config)?.let(::listOf)
-                ?: candidateModelUrls(ScriptPluginAgentSettings.requestUrl(config, stream = false))
+                ?: ScriptPluginAgentEndpoint.candidateModelUrls(ScriptPluginAgentSettings.requestUrl(config, stream = false))
             for (url in urls) {
                 val models = runCatching {
                     modelHttpClient(config).newCall(
@@ -2384,7 +2372,7 @@ object ScriptPluginAgentClient {
                             .build()
                     ).execute().use { response ->
                         val text = response.body?.string().orEmpty()
-                        if (!response.isSuccessful || text.isBlank()) emptyList() else parseModelList(config, text)
+                        if (!response.isSuccessful || text.isBlank()) emptyList() else ScriptPluginAgentEndpoint.parseModelList(config, text)
                     }
                 }.getOrDefault(emptyList())
                 if (models.isNotEmpty()) return@runCatching models
@@ -2594,7 +2582,7 @@ object ScriptPluginAgentClient {
         )
         val call = modelHttpClient(config).newCall(
             Request.Builder()
-                .url(finalUrl(config, stream = false))
+                .url(ScriptPluginAgentEndpoint.finalUrl(config, stream = false))
                 .addHeader("Content-Type", "application/json")
                 .apply {
                     prepared.headers.forEach { (name, value) -> addHeader(name, value) }
@@ -2628,53 +2616,6 @@ object ScriptPluginAgentClient {
         } finally {
             cancellation?.unbind(call)
         }
-    }
-
-    private fun candidateModelUrls(apiBaseUrl: String): List<String> {
-        val base = apiBaseUrl.trim().trimEnd('/')
-        if (base.isBlank()) return emptyList()
-        val primary = when {
-            base.endsWith("/chat/completions") -> base.removeSuffix("/chat/completions") + "/models"
-            base.endsWith("/models") -> base
-            else -> "$base/models"
-        }
-        val alternate = primary.removeSuffix("/models").removeSuffix("/v1") + "/v1/models"
-        return listOf(primary, alternate).distinct()
-    }
-
-    private fun parseModelList(config: ScriptPluginAgentConfig, text: String): List<String> {
-        return runCatching {
-            val root = JSONObject(text)
-            val result = LinkedHashSet<String>()
-            listOf("data", "models", "result").forEach { key ->
-                val array = root.optJSONArray(key) ?: return@forEach
-                for (index in 0 until array.length()) {
-                    val item = array.opt(index)
-                    if (config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_GEMINI &&
-                        item is JSONObject && key == "models"
-                    ) {
-                        val methods = item.optJSONArray("supportedGenerationMethods")
-                        val supported = methods != null && (0 until methods.length()).any { methodIndex ->
-                            methods.optString(methodIndex).equals("generateContent", ignoreCase = true)
-                        }
-                        if (!supported) continue
-                    }
-                    val id = when (item) {
-                        is JSONObject -> item.optString("id").ifBlank { item.optString("name") }
-                        is String -> item
-                        else -> ""
-                    }.trim()
-                    if (id.isNotBlank()) {
-                        result += if (config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_GEMINI) {
-                            id.removePrefix("models/")
-                        } else {
-                            id
-                        }
-                    }
-                }
-            }
-            result.sorted()
-        }.getOrDefault(emptyList())
     }
 
     private fun ScriptPluginAgentExisting.asDraft(): ScriptPluginAgentDraft {
