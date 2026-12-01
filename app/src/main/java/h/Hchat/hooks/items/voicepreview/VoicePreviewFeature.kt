@@ -172,7 +172,7 @@ private class VoicePreviewRuntime(
         val activity = WeChatApis.currentActivity()?.currentActivity()
             ?: binding?.activity?.get()
             ?: binding?.view?.get()?.let { findActivity(it.context) }
-        HLog.e("Hchat:VoicePreview 点击预览: item=${item.itemId} activity=${activity != null} " +
+        HLog.d("Hchat:VoicePreview 点击预览: item=${item.itemId} activity=${activity != null} " +
             "binding=${binding != null} msgId=${binding?.msgId}")
         if (activity == null || binding == null) {
             toast(activity, "语音消息不可用")
@@ -187,7 +187,7 @@ private class VoicePreviewRuntime(
 
     private fun showPreview(activity: Activity, message: Any) {
         val snapshot = SelectedMessageSnapshot.fromNative(message)
-        HLog.e("Hchat:VoicePreview 展示: message=${message.javaClass.name} " +
+        HLog.d("Hchat:VoicePreview 展示: message=${message.javaClass.name} " +
             "snapshot=${snapshot != null} type=${snapshot?.type} " +
             "path=${snapshot?.voicePath} exists=${snapshot?.voicePath?.let { File(it).isFile }} " +
             "fileName=${snapshot?.voiceFileName}")

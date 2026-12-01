@@ -53,6 +53,7 @@ final class DexCacheGroups {
                                     + " " + e.getMessage(), e);
                 }
             }
+            h.Hchat.utils.HLog.i("[Hchat:DexFinder] 可选缓存分组失效: " + prefix);
             staleGroups.add(prefix);
         }
     }
