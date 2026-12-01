@@ -83,7 +83,6 @@ object ScriptPluginRuntime {
     private val loadedNativeLibraries = ArrayList<LoadedNativeLibrary>()
     private val nativeLoadSequence = AtomicLong(0L)
     private val initialLoadStarted = AtomicBoolean(false)
-    private val invalidProcessWarnings = ConcurrentHashMap.newKeySet<String>()
     private val SCRIPT_FUNCTION_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
     @Volatile
     private var bridge: ScriptPluginBridge? = null
@@ -1396,35 +1395,8 @@ object ScriptPluginRuntime {
         return PluginCatalogSubscription(listener)
     }
 
-    fun listPlugins(context: Context): List<ScriptPlugin> {
-        val root = scriptDir(context)
-        if (!root.isDirectory) return emptyList()
-        return root.listFiles()
-            ?.asSequence()
-            ?.filter(::isPluginDirectory)
-            ?.mapNotNull { dir ->
-                val mainFile = File(dir, MAIN_FILE)
-                if (mainFile.isFile) {
-                    val meta = readPluginMeta(dir)
-                    ScriptPlugin(
-                        id = dir.name,
-                        name = meta.getProperty("name")?.takeIf { it.isNotBlank() } ?: dir.name,
-                        dir = dir,
-                        mainFile = mainFile,
-                        author = meta.getProperty("author").orEmpty(),
-                        version = meta.getProperty("version").orEmpty(),
-                        updateTime = meta.getProperty("updateTime").orEmpty(),
-                        displayName = meta.getProperty("name")?.takeIf { it.isNotBlank() },
-                        processScope = parseProcessScope(dir.name, meta.getProperty("process"))
-                    )
-                } else {
-                    null
-                }
-            }
-            ?.sortedBy { it.id.lowercase(Locale.US) }
-            ?.toList()
-            ?: emptyList()
-    }
+    fun listPlugins(context: Context): List<ScriptPlugin> =
+        ScriptPluginCatalog.list(scriptDir(context))
 
     fun isPluginEnabled(context: Context, pluginId: String): Boolean {
         val prefs = HchatStorage.preferences(context, ScriptPluginSettings.PREFS_NAME)
@@ -2047,41 +2019,6 @@ object ScriptPluginRuntime {
         }
     }
 
-    private fun readPluginMeta(pluginDir: File): Properties =
-        ScriptPluginMetadata.readMeta(pluginDir)
-
-    private fun parseProcessScope(pluginId: String, rawValue: String?): Set<String> {
-        if (rawValue.isNullOrBlank()) return setOf(PROCESS_MAIN)
-        val result = LinkedHashSet<String>()
-        val values = rawValue.lowercase(Locale.US)
-            .split(Regex("[,;|\\s]+"))
-            .filter { it.isNotBlank() }
-        val invalid = values.filterNot {
-            it == PROCESS_MAIN || it == PROCESS_APPBRAND || it == "all"
-        }
-        if (invalid.isNotEmpty()) {
-            val warningKey = "$pluginId:${rawValue.trim()}"
-            if (invalidProcessWarnings.add(warningKey)) {
-                h.Hchat.utils.HLog.e(
-                    "$TAG 插件进程配置无效，已拒绝加载: plugin=$pluginId process=${rawValue.trim()}"
-                )
-            }
-            return emptySet()
-        }
-        values.forEach { value ->
-            when (value) {
-                PROCESS_MAIN -> result += PROCESS_MAIN
-                PROCESS_APPBRAND -> result += PROCESS_APPBRAND
-                "all" -> {
-                    result += PROCESS_MAIN
-                    result += PROCESS_APPBRAND
-                }
-            }
-        }
-        if (result.isEmpty()) return setOf(PROCESS_MAIN)
-        return result
-    }
-
     private fun supportsProcess(plugin: ScriptPlugin, process: String): Boolean {
         return process in plugin.processScope
     }
@@ -2261,7 +2198,7 @@ object ScriptPluginRuntime {
     private fun refreshPluginDirObservers(root: File) {
         val currentIds = root.listFiles()
             ?.asSequence()
-            ?.filter(::isPluginDirectory)
+            ?.filter(ScriptPluginCatalog::isPluginDirectory)
             ?.map { it.name }
             ?.toSet()
             ?: emptySet()
@@ -2271,7 +2208,7 @@ object ScriptPluginRuntime {
             reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
         }
         root.listFiles()
-            ?.filter(::isPluginDirectory)
+            ?.filter(ScriptPluginCatalog::isPluginDirectory)
             ?.forEach { dir ->
                 if (pluginDirObservers.containsKey(dir.name)) return@forEach
                 val observer = object : FileObserver(
@@ -2298,9 +2235,6 @@ object ScriptPluginRuntime {
                 pluginDirObservers[dir.name] = observer
             }
     }
-
-    private fun isPluginDirectory(file: File): Boolean =
-        ScriptPluginMetadata.isPluginDirectory(file)
 
     private fun schedulePluginReload(pluginId: String) {
         if (!loadedPlugins.containsKey(pluginId)) return
