@@ -883,7 +883,7 @@ public class DexFinder {
         netQueueCandidateClasses.clear();
         networkQueueLocatorResolved = false;
         try {
-            collectKnownNetworkQueueClasses();
+            DexFinderQueue.collectKnown(netQueueCandidateClasses, classLoader);
 
             // 已知队列类（8.0.80 的 modelbase.s1）命中后直接结束，
             // 不再跑 15 个 DexKit 锚点查询。
@@ -897,7 +897,7 @@ public class DexFinder {
             }
 
             // 先按真实红包请求类型筛选，避免 doSceneImp 的普通业务类抢到首位。
-            collectNetworkQueueClassesByAnchors();
+            DexFinderQueue.collectByAnchors(dexKit, classLoader, netQueueCandidateClasses);
             for (Class<?> candidate : netQueueCandidateClasses) {
                 if (DexFinderQueue.isVerifiedQueueClassCandidate(candidate, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                     netQueueClass = candidate;
@@ -6482,54 +6482,4 @@ public class DexFinder {
                 && serviceType.isAssignableFrom(method.getReturnType());
     }
 
-    private void collectKnownNetworkQueueClasses() {
-        String[] names = {
-                // 8.0.80 的 NetSceneQueue：g(n1)->Z / h(n1,int)->Z 就是入队发包。
-                "com.tencent.mm.modelbase.s1",
-                "tk0.j1",
-                "gp0.j1",
-                "com.tencent.mm.modelbase.r1",
-                "com.tencent.mm.kernel.h",
-                "com.tencent.mm.kernel.g",
-                "com.tencent.mm.model.bh",
-                "com.tencent.mm.model.ak",
-                "com.tencent.mm.model.az"
-        };
-        for (String name : names) {
-            try {
-                addNetQueueCandidate(KavaReflector.loadClass(name, classLoader));
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    private void collectNetworkQueueClassesByAnchors() {
-        String[][] anchors = {
-                {"MicroMsg.NetSceneQueue"},
-                {"NetSceneQueue"},
-                {"doSceneImp start"},
-                {"doSceneImp mmcgi"},
-                {"On doscene  mmcgi"},
-                {"doscene mmcgi Failed"},
-                {"waitingQueue_size"},
-                {"MicroMsg.MMKernel"},
-                {"Kernel not initialized by MMApplication"},
-                {"Initialize kernel, create whole WeChat world"},
-                {"mCoreNetwork not initialized"},
-                {"MMKernel.CoreNetwork"},
-                {"MicroMsg.CoreNetwork"},
-                {"doSceneImp err"},
-                {"dispatcher is null"}
-        };
-        for (String[] anchor : anchors) {
-            try {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(anchor));
-                int max = Math.min(classes.size(), 30);
-                for (int i = 0; i < max; i++) {
-                    try {
-                        addNetQueueCandidate(KavaReflector.loadClass(classes.get(i).getName(), classLoader));
-                    } catch (Throwable ignored) {}
-                }
-            } catch (Throwable ignored) {}
-        }
-    }
 }

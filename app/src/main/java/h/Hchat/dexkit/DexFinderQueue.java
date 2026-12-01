@@ -1,9 +1,15 @@
 package h.Hchat.dexkit;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 import h.Hchat.utils.KavaReflector;
+import org.luckypray.dexkit.DexKitBridge;
+import org.luckypray.dexkit.query.FindClass;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.result.ClassData;
 
 /** 网络队列类形状判定。 */
 final class DexFinderQueue {
@@ -147,5 +153,64 @@ final class DexFinderQueue {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    static void collectKnown(List<Class<?>> candidates, ClassLoader classLoader) {
+        String[] names = {
+                "com.tencent.mm.modelbase.s1",
+                "tk0.j1",
+                "gp0.j1",
+                "com.tencent.mm.modelbase.r1",
+                "com.tencent.mm.kernel.h",
+                "com.tencent.mm.kernel.g",
+                "com.tencent.mm.model.bh",
+                "com.tencent.mm.model.ak",
+                "com.tencent.mm.model.az"
+        };
+        for (String name : names) {
+            try {
+                Class<?> cl = KavaReflector.loadClass(name, classLoader);
+                if (cl != null && !candidates.contains(cl)) candidates.add(cl);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static void collectByAnchors(DexKitBridge dexKit, ClassLoader classLoader, List<Class<?>> candidates) {
+        String[][] anchors = {
+                {"MicroMsg.NetSceneQueue"},
+                {"NetSceneQueue"},
+                {"doSceneImp start"},
+                {"doSceneImp mmcgi"},
+                {"On doscene  mmcgi"},
+                {"doscene mmcgi Failed"},
+                {"waitingQueue_size"},
+                {"MicroMsg.MMKernel"},
+                {"Kernel not initialized by MMApplication"},
+                {"Initialize kernel, create whole WeChat world"},
+                {"mCoreNetwork not initialized"},
+                {"MMKernel.CoreNetwork"},
+                {"MicroMsg.CoreNetwork"},
+                {"doSceneImp err"},
+                {"dispatcher is null"}
+        };
+        for (String[] anchor : anchors) {
+            try {
+                FindClass fc = new FindClass();
+                ClassMatcher cm = new ClassMatcher();
+                cm.usingStrings(Arrays.asList(anchor));
+                fc.matcher(cm);
+                List<ClassData> classes = dexKit.findClass(fc);
+                int max = Math.min(classes.size(), 30);
+                for (int i = 0; i < max; i++) {
+                    try {
+                        Class<?> cl = KavaReflector.loadClass(classes.get(i).getName(), classLoader);
+                        if (cl != null && !candidates.contains(cl)) candidates.add(cl);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }
