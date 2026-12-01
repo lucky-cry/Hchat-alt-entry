@@ -63,10 +63,6 @@ object ScriptPluginRuntime {
     private const val SEND_BUTTON_DIAGNOSTIC_LOG_COOLDOWN_MS = 10_000L
     private const val PROTOBUF_CALLBACK_QUEUE_CAPACITY = 128
     private const val PROTOBUF_DROP_LOG_COOLDOWN_MS = 10_000L
-    private const val FINDER_MEDIA_DOWNLOAD_CALLBACK_QUEUE_CAPACITY = 32
-    private const val FINDER_MEDIA_DOWNLOAD_DROP_LOG_COOLDOWN_MS = 10_000L
-    private const val FINDER_MEDIA_DOWNLOAD_TASK_DEDUP_WINDOW_MS = 10 * 60_000L
-    private const val FINDER_MEDIA_DOWNLOAD_TASK_RUNNING = Long.MIN_VALUE
     private const val SNS_PREPARE_QUEUE_CAPACITY = 32
     private const val PROCESS_MAIN = "main"
     private const val PROCESS_APPBRAND = "appbrand"
@@ -92,9 +88,6 @@ object ScriptPluginRuntime {
     private val protobufListenerRegistered = AtomicBoolean(false)
     private val protobufDroppedPacketCount = AtomicLong(0L)
     private val protobufDropLogAt = AtomicLong(0L)
-    private val finderMediaDownloadDroppedCount = AtomicLong(0L)
-    private val finderMediaDownloadDropLogAt = AtomicLong(0L)
-    private val finderMediaDownloadTasks = ConcurrentHashMap<String, Long>()
     private val snsPrepareSequence = AtomicLong(0L)
     private val snsPrepareCancellations = ConcurrentHashMap<String, AtomicBoolean>()
     private val snsPrepareExecutor = ThreadPoolExecutor(
@@ -116,17 +109,6 @@ object ScriptPluginRuntime {
         ArrayBlockingQueue(PROTOBUF_CALLBACK_QUEUE_CAPACITY),
         { runnable ->
             Thread(runnable, "Hchat-Script-Protobuf").apply { isDaemon = true }
-        },
-        ThreadPoolExecutor.AbortPolicy()
-    )
-    private val finderMediaDownloadCallbackExecutor = ThreadPoolExecutor(
-        2,
-        2,
-        0L,
-        TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue(FINDER_MEDIA_DOWNLOAD_CALLBACK_QUEUE_CAPACITY),
-        { runnable ->
-            Thread(runnable, "Hchat-Script-FinderDownload").apply { isDaemon = true }
         },
         ThreadPoolExecutor.AbortPolicy()
     )
@@ -875,154 +857,23 @@ object ScriptPluginRuntime {
 
     fun dispatchOnFinderMediaDownload(msgInfoBean: ScriptMessageBean) {
         val targets = loadedPlugins.values
-            .asSequence()
             .filter { it.hasFinderMediaDownloadCallback }
-            .sortedBy { it.plugin.id.lowercase(Locale.US) }
-            .toList()
-        if (targets.isEmpty()) return
-        if (!msgInfoBean.isAppMsg() && !msgInfoBean.isVideoNumberVideo()) return
-        val media = runCatching {
-            FinderMediaDownloadSupport.extractMedia(msgInfoBean.getContent())
-                ?: FinderMediaDownloadSupport.extractMedia(msgInfoBean)
-        }.getOrNull() ?: return
-        if (media.type != FinderMediaDownloadSupport.MEDIA_TYPE_IMAGE &&
-            media.type != FinderMediaDownloadSupport.MEDIA_TYPE_VIDEO
-        ) {
-            return
-        }
-        val currentBridge = bridge ?: return
-        val taskKey = finderMediaDownloadTaskKey(msgInfoBean)
-        if (!acquireFinderMediaDownloadTask(taskKey)) return
-        try {
-            finderMediaDownloadCallbackExecutor.execute {
-                try {
-                    if (targets.none { loadedPlugins[it.plugin.id] === it }) {
-                        finderMediaDownloadTasks.remove(taskKey)
-                        return@execute
-                    }
-                    val paths = downloadCallbackFinderMedia(currentBridge, msgInfoBean, media)
-                    if (paths.isEmpty()) {
-                        finderMediaDownloadTasks.remove(taskKey)
-                        return@execute
-                    }
-                    val talker = msgInfoBean.getTalker()
-                    val senderWxid = msgInfoBean.getSendTalker()
-                    for (path in paths) {
-                        try {
-                            for (loaded in targets) {
-                                if (loadedPlugins[loaded.plugin.id] !== loaded) continue
-                                try {
-                                    withInterpreterLock(loaded.interpreter) {
-                                        if (loadedPlugins[loaded.plugin.id] !== loaded) return@withInterpreterLock
-                                        loaded.interpreter.set("__hchat_finder_msg_info", msgInfoBean)
-                                        loaded.interpreter.set("__hchat_finder_media_path", path)
-                                        loaded.interpreter.set("__hchat_finder_talker", talker)
-                                        loaded.interpreter.set("__hchat_finder_sender", senderWxid)
-                                        loaded.interpreter.eval(
-                                            "onFinderMediaDownload(__hchat_finder_msg_info, " +
-                                                "__hchat_finder_media_path, " +
-                                                "__hchat_finder_talker, " +
-                                                "__hchat_finder_sender);"
-                                        )
-                                    }
-                                } catch (t: Throwable) {
-                                    if (!ScriptPluginCallbackDetector.isMissingCallbackError(t, "onFinderMediaDownload")) {
-                                        h.Hchat.utils.HLog.e(
-                                            "$TAG 视频号媒体下载回调失败: ${loaded.plugin.name} ${t.message}",
-                                            t
-                                        )
-                                        bridge?.log(
-                                            loaded.plugin.name,
-                                            loaded.plugin.dir,
-                                            "视频号媒体下载回调失败: ${t.message}"
-                                        )
-                                    }
-                                }
-                            }
-                        } finally {
-                            runCatching { File(path).delete() }
-                        }
-                    }
-                    finderMediaDownloadTasks[taskKey] = System.currentTimeMillis()
-                } catch (t: Throwable) {
-                    finderMediaDownloadTasks.remove(taskKey)
-                    h.Hchat.utils.HLog.e("$TAG 视频号媒体下载监听任务失败: ${t.message}", t)
-                }
-            }
-        } catch (_: RejectedExecutionException) {
-            finderMediaDownloadTasks.remove(taskKey)
-            logDroppedFinderMediaDownload()
-        }
-    }
-
-    private fun finderMediaDownloadTaskKey(msgInfoBean: ScriptMessageBean): String {
-        val talker = msgInfoBean.getTalker()
-        val stableId = msgInfoBean.getMsgId().takeIf { it > 0L }
-            ?.let { "msg:$it" }
-            ?: msgInfoBean.getMsgSvrId().takeIf { it > 0L }?.let { "svr:$it" }
-            ?: "time:${msgInfoBean.getCreateTime()}:${msgInfoBean.getContent().hashCode()}"
-        return "$talker|$stableId"
-    }
-
-    private fun acquireFinderMediaDownloadTask(taskKey: String): Boolean {
-        val now = System.currentTimeMillis()
-        finderMediaDownloadTasks.entries.forEach { (key, timestamp) ->
-            if (timestamp != FINDER_MEDIA_DOWNLOAD_TASK_RUNNING &&
-                now - timestamp >= FINDER_MEDIA_DOWNLOAD_TASK_DEDUP_WINDOW_MS
-            ) {
-                finderMediaDownloadTasks.remove(key, timestamp)
-            }
-        }
-        while (true) {
-            val previous = finderMediaDownloadTasks.putIfAbsent(
-                taskKey,
-                FINDER_MEDIA_DOWNLOAD_TASK_RUNNING
-            ) ?: return true
-            if (previous == FINDER_MEDIA_DOWNLOAD_TASK_RUNNING) return false
-            if (now - previous < FINDER_MEDIA_DOWNLOAD_TASK_DEDUP_WINDOW_MS) return false
-            if (finderMediaDownloadTasks.replace(
-                    taskKey,
-                    previous,
-                    FINDER_MEDIA_DOWNLOAD_TASK_RUNNING
+            .map {
+                ScriptPluginFinderMediaDownloadCallbacks.Target(
+                    id = it.plugin.id,
+                    name = it.plugin.name,
+                    dir = it.plugin.dir,
+                    interpreter = it.interpreter
                 )
-            ) {
-                return true
             }
-        }
-    }
-
-    private fun downloadCallbackFinderMedia(
-        currentBridge: ScriptPluginBridge,
-        msgInfoBean: ScriptMessageBean,
-        media: FinderMediaDownloadSupport.FinderMedia
-    ): List<String> {
-        val cacheDir = File(currentBridge.scriptDir.parentFile ?: currentBridge.scriptDir, "Cache")
-            .apply { if (!isDirectory) mkdirs() }
-        val messageId = msgInfoBean.getMsgId().takeIf { it > 0L }
-            ?: msgInfoBean.getMsgSvrId().takeIf { it > 0L }
-            ?: msgInfoBean.getCreateTime().takeIf { it > 0L }
-            ?: System.currentTimeMillis()
-        val sender = safeCallbackFilePart(
-            msgInfoBean.getSendTalker().ifBlank { msgInfoBean.getSender() }
+        if (targets.isEmpty()) return
+        ScriptPluginFinderMediaDownloadCallbacks.dispatch(
+            msgInfoBean = msgInfoBean,
+            targets = targets,
+            bridge = bridge,
+            isLoaded = { id -> loadedPlugins[id]?.hasFinderMediaDownloadCallback == true },
+            lock = { interpreter, block -> withInterpreterLock(interpreter) { block() } }
         )
-        val extension = if (media.type == FinderMediaDownloadSupport.MEDIA_TYPE_VIDEO) {
-            "mp4"
-        } else {
-            "jpg"
-        }
-        return media.items.indices.mapNotNull { index ->
-            val file = File(
-                cacheDir,
-                "Hchat_FinderCallback_${sender}_${messageId}_${index + 1}_" +
-                    "${System.currentTimeMillis()}.$extension"
-            )
-            FinderMediaDownloadSupport.downloadItem(
-                currentBridge.hostContext,
-                media,
-                index,
-                file.absolutePath
-            )?.takeIf { it.isFile && it.length() > 0L }?.absolutePath
-        }
     }
 
     fun dispatchOnProtobufPacket(packet: ProtobufPacketRuntime.Packet) {
@@ -1862,16 +1713,6 @@ object ScriptPluginRuntime {
         if (!protobufDropLogAt.compareAndSet(previous, now)) return
         val dropped = protobufDroppedPacketCount.getAndSet(0L)
         h.Hchat.utils.HLog.e("$TAG 数据包回调队列已满，已丢弃 $dropped 个事件")
-    }
-
-    private fun logDroppedFinderMediaDownload() {
-        finderMediaDownloadDroppedCount.incrementAndGet()
-        val now = SystemClock.elapsedRealtime()
-        val previous = finderMediaDownloadDropLogAt.get()
-        if (previous != 0L && now - previous < FINDER_MEDIA_DOWNLOAD_DROP_LOG_COOLDOWN_MS) return
-        if (!finderMediaDownloadDropLogAt.compareAndSet(previous, now)) return
-        val dropped = finderMediaDownloadDroppedCount.getAndSet(0L)
-        h.Hchat.utils.HLog.e("$TAG 视频号媒体下载回调队列已满，已丢弃 $dropped 个事件")
     }
 
     private fun logBusySendButtonPlugin(loaded: LoadedPlugin, longClick: Boolean) {
