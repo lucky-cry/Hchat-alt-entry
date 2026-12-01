@@ -2766,7 +2766,7 @@ public class DexFinder {
     public void resolveVerifyUserApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isVerifyUserClass(verifyUserClass)) return;
+            if (DexFinderPredicates.isVerifyUserClass(verifyUserClass)) return;
 
             List<ClassData> classes = dexKit.findClass(
                     mkClassUsingStrings("/cgi-bin/micromsg-bin/verifyuser",
@@ -2774,7 +2774,7 @@ public class DexFinder {
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                    if (!isVerifyUserClass(cl)) continue;
+                    if (!DexFinderPredicates.isVerifyUserClass(cl)) continue;
                     verifyUserClass = cl;
                     break;
                 } catch (Throwable ignored) {}
@@ -2786,7 +2786,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(methodData.getClassName(), classLoader);
-                        if (!isVerifyUserClass(cl)) continue;
+                        if (!DexFinderPredicates.isVerifyUserClass(cl)) continue;
                         verifyUserClass = cl;
                         break;
                     } catch (Throwable ignored) {}
@@ -4813,7 +4813,7 @@ public class DexFinder {
 
     private boolean isTransferOperationClass(Class<?> clazz) {
         if (clazz == null) return false;
-        if (!hasTransferOperationCtor(clazz)) return false;
+        if (!DexFinderPredicates.hasTransferOperationCtor(clazz)) return false;
         try {
             Object instance = newTransferProbe(clazz);
             if (instance == null) return false;
@@ -4826,149 +4826,12 @@ public class DexFinder {
         }
     }
 
-    private boolean isVerifyUserClass(Class<?> clazz) {
-        if (clazz == null) return false;
-        if (!hasVerifyUserCtor(clazz)) return false;
-        try {
-            Method type = KavaReflector.findMethodRecursive(clazz, "getType");
-            if (type == null) return false;
-            Class<?>[] params = type.getParameterTypes();
-            return params.length == 0
-                    && (type.getReturnType() == int.class || type.getReturnType() == Integer.class);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private boolean hasVerifyUserCtor(Class<?> clazz) {
-        if (clazz == null) return false;
-        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
-            Class<?>[] params = ctor.getParameterTypes();
-            if (params.length == 4
-                    && isIntClass(params[0])
-                    && params[1] == String.class
-                    && params[2] == String.class
-                    && isIntClass(params[3])) {
-                return true;
-            }
-            if (params.length == 6
-                    && isIntClass(params[0])
-                    && params[1] == String.class
-                    && params[2] == String.class
-                    && isIntClass(params[3])
-                    && params[4] == String.class
-                    && isIntClass(params[5])) {
-                return true;
-            }
-            if (params.length == 8
-                    && isIntClass(params[0])
-                    && params[1] == String.class
-                    && params[2] == String.class
-                    && isIntClass(params[3])
-                    && params[4] == String.class
-                    && isIntClass(params[5])
-                    && List.class.isAssignableFrom(params[6])) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasTransferOperationCtor(Class<?> clazz) {
-        if (clazz == null) return false;
-        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
-            if (isTransferOperationCtorTypes(ctor.getParameterTypes())) return true;
-        }
-        return false;
-    }
-
-    private boolean isTransferOperationCtorTypes(Class<?>[] params) {
-        if (params == null || params.length < 6
-                || params[0] != String.class
-                || params[1] != String.class
-                || !isIntClass(params[2])
-                || params[3] != String.class
-                || params[4] != String.class
-                || !isIntClass(params[5])) {
-            return false;
-        }
-        if (params.length == 9) {
-            return params[6] == String.class
-                    && isIntClass(params[7])
-                    && Map.class.isAssignableFrom(params[8]);
-        }
-        if (params.length == 10) {
-            return params[6] == String.class
-                    && params[7] == String.class
-                    && isIntClass(params[8])
-                    && Map.class.isAssignableFrom(params[9]);
-        }
-        if (params.length == 11) {
-            return params[6] == String.class
-                    && isIntClass(params[7])
-                    && Map.class.isAssignableFrom(params[8])
-                    && isLongClass(params[9])
-                    && params[10] == String.class;
-        }
-        if (params.length == 12) {
-            boolean full58 = params[6] == String.class
-                    && params[7] == String.class
-                    && isIntClass(params[8])
-                    && Map.class.isAssignableFrom(params[9])
-                    && isLongClass(params[10])
-                    && params[11] == String.class;
-            boolean short66 = params[6] == String.class
-                    && isIntClass(params[7])
-                    && Map.class.isAssignableFrom(params[8])
-                    && isLongClass(params[9])
-                    && params[10] == String.class
-                    && params[11] == String.class;
-            return full58 || short66;
-        }
-        if (params.length == 13) {
-            boolean full66 = params[6] == String.class
-                    && params[7] == String.class
-                    && isIntClass(params[8])
-                    && Map.class.isAssignableFrom(params[9])
-                    && isLongClass(params[10])
-                    && params[11] == String.class
-                    && params[12] == String.class;
-            boolean short68 = params[6] == String.class
-                    && isIntClass(params[7])
-                    && params[8] == String.class
-                    && Map.class.isAssignableFrom(params[9])
-                    && isLongClass(params[10])
-                    && params[11] == String.class
-                    && params[12] == String.class;
-            return full66 || short68;
-        }
-        if (params.length == 14) {
-            return params[6] == String.class
-                    && params[7] == String.class
-                    && isIntClass(params[8])
-                    && params[9] == String.class
-                    && Map.class.isAssignableFrom(params[10])
-                    && isLongClass(params[11])
-                    && params[12] == String.class
-                    && params[13] == String.class;
-        }
-        return false;
-    }
-
-    private boolean isIntClass(Class<?> clazz) {
-        return clazz == int.class || clazz == Integer.class;
-    }
-
-    private boolean isLongClass(Class<?> clazz) {
-        return clazz == long.class || clazz == Long.class;
-    }
-
     private boolean isSnsUploadPackHelperClass(Class<?> clazz) {
         if (clazz == null) return false;
         boolean hasCtor = false;
         for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
             Class<?>[] params = ctor.getParameterTypes();
-            if (params.length == 2 && isIntClass(params[0])
+            if (params.length == 2 && DexFinderPredicates.isIntClass(params[0])
                     && Context.class.isAssignableFrom(params[1])) {
                 hasCtor = true;
                 break;
@@ -4981,7 +4844,7 @@ public class DexFinder {
         int chainStringMethods = 0;
         for (Method method : KavaReflector.declaredMethods(clazz)) {
             Class<?>[] params = method.getParameterTypes();
-            if (params.length == 0 && isIntClass(method.getReturnType())) {
+            if (params.length == 0 && DexFinderPredicates.isIntClass(method.getReturnType())) {
                 hasCommit = true;
             } else if (params.length == 2
                     && method.getReturnType() == boolean.class
@@ -5124,13 +4987,13 @@ public class DexFinder {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
                     if (method.getDeclaringClass() != helperClass) continue;
-                    if (!isIntClass(method.getReturnType())) continue;
+                    if (!DexFinderPredicates.isIntClass(method.getReturnType())) continue;
                     if (method.getParameterTypes().length == 0) return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         for (Method method : KavaReflector.declaredMethods(helperClass)) {
-            if (method.getParameterTypes().length == 0 && isIntClass(method.getReturnType())) {
+            if (method.getParameterTypes().length == 0 && DexFinderPredicates.isIntClass(method.getReturnType())) {
                 return KavaReflector.accessible(method);
             }
         }
@@ -5192,7 +5055,7 @@ public class DexFinder {
         for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
             try {
                 Class<?>[] params = ctor.getParameterTypes();
-                if (!isTransferOperationCtorTypes(params)) continue;
+                if (!DexFinderPredicates.isTransferOperationCtorTypes(params)) continue;
                 Object[] args = new Object[params.length];
                 for (int i = 0; i < params.length; i++) {
                     if (params[i] == String.class) {
@@ -5215,7 +5078,7 @@ public class DexFinder {
     }
 
     public boolean hasTransferOperationApi() {
-        return transferOperationClass != null && hasTransferOperationCtor(transferOperationClass);
+        return transferOperationClass != null && DexFinderPredicates.hasTransferOperationCtor(transferOperationClass);
     }
 
     public boolean hasTransferQueryApi() {
@@ -5224,7 +5087,7 @@ public class DexFinder {
     }
 
     public boolean hasVerifyUserApi() {
-        return verifyUserClass != null && hasVerifyUserCtor(verifyUserClass);
+        return verifyUserClass != null && DexFinderPredicates.hasVerifyUserCtor(verifyUserClass);
     }
 
     public boolean hasRevokeMsgApi() {

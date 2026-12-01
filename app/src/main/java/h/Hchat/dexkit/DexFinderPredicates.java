@@ -4,6 +4,8 @@ import android.content.Context;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Map;
 
 import h.Hchat.utils.KavaReflector;
 
@@ -161,6 +163,143 @@ final class DexFinderPredicates {
                 && params[2] == String.class
                 && "com.tencent.mm.plugin.msg.MsgIdTalker".equals(params[3].getName())
                 && (params[4] == int.class || params[4] == Integer.class);
+    }
+
+    static boolean isIntClass(Class<?> clazz) {
+        return clazz == int.class || clazz == Integer.class;
+    }
+
+    static boolean isLongClass(Class<?> clazz) {
+        return clazz == long.class || clazz == Long.class;
+    }
+
+    static boolean isVerifyUserClass(Class<?> clazz) {
+        if (clazz == null) return false;
+        if (!hasVerifyUserCtor(clazz)) return false;
+        try {
+            Method type = KavaReflector.findMethodRecursive(clazz, "getType");
+            if (type == null) return false;
+            Class<?>[] params = type.getParameterTypes();
+            return params.length == 0
+                    && (type.getReturnType() == int.class || type.getReturnType() == Integer.class);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static boolean hasVerifyUserCtor(Class<?> clazz) {
+        if (clazz == null) return false;
+        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
+            Class<?>[] params = ctor.getParameterTypes();
+            if (params.length == 4
+                    && isIntClass(params[0])
+                    && params[1] == String.class
+                    && params[2] == String.class
+                    && isIntClass(params[3])) {
+                return true;
+            }
+            if (params.length == 6
+                    && isIntClass(params[0])
+                    && params[1] == String.class
+                    && params[2] == String.class
+                    && isIntClass(params[3])
+                    && params[4] == String.class
+                    && isIntClass(params[5])) {
+                return true;
+            }
+            if (params.length == 8
+                    && isIntClass(params[0])
+                    && params[1] == String.class
+                    && params[2] == String.class
+                    && isIntClass(params[3])
+                    && params[4] == String.class
+                    && isIntClass(params[5])
+                    && List.class.isAssignableFrom(params[6])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasTransferOperationCtor(Class<?> clazz) {
+        if (clazz == null) return false;
+        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
+            if (isTransferOperationCtorTypes(ctor.getParameterTypes())) return true;
+        }
+        return false;
+    }
+
+    static boolean isTransferOperationCtorTypes(Class<?>[] params) {
+        if (params == null || params.length < 6
+                || params[0] != String.class
+                || params[1] != String.class
+                || !isIntClass(params[2])
+                || params[3] != String.class
+                || params[4] != String.class
+                || !isIntClass(params[5])) {
+            return false;
+        }
+        if (params.length == 9) {
+            return params[6] == String.class
+                    && isIntClass(params[7])
+                    && Map.class.isAssignableFrom(params[8]);
+        }
+        if (params.length == 10) {
+            return params[6] == String.class
+                    && params[7] == String.class
+                    && isIntClass(params[8])
+                    && Map.class.isAssignableFrom(params[9]);
+        }
+        if (params.length == 11) {
+            return params[6] == String.class
+                    && isIntClass(params[7])
+                    && Map.class.isAssignableFrom(params[8])
+                    && isLongClass(params[9])
+                    && params[10] == String.class;
+        }
+        if (params.length == 12) {
+            boolean full58 = params[6] == String.class
+                    && params[7] == String.class
+                    && isIntClass(params[8])
+                    && Map.class.isAssignableFrom(params[9])
+                    && isLongClass(params[10])
+                    && params[11] == String.class;
+            boolean short66 = params[6] == String.class
+                    && isIntClass(params[7])
+                    && Map.class.isAssignableFrom(params[8])
+                    && isLongClass(params[9])
+                    && params[10] == String.class
+                    && params[11] == String.class;
+            return full58 || short66;
+        }
+        if (params.length == 13) {
+            boolean full66 = params[6] == String.class
+                    && params[7] == String.class
+                    && isIntClass(params[8])
+                    && Map.class.isAssignableFrom(params[9])
+                    && isLongClass(params[10])
+                    && params[11] == String.class
+                    && params[12] == String.class;
+            boolean short68 = params[6] == String.class
+                    && isIntClass(params[7])
+                    && params[8] == String.class
+                    && Map.class.isAssignableFrom(params[9])
+                    && isLongClass(params[10])
+                    && params[11] == String.class
+                    && params[12] == String.class;
+            return full66 || short68;
+        }
+        if (params.length == 14) {
+            return params[6] == String.class
+                    && params[7] == String.class
+                    && isIntClass(params[8])
+                    && params[9] == String.class
+                    && Map.class.isAssignableFrom(params[10])
+                    && isLongClass(params[11])
+                    && params[12] == String.class
+                    && params[13] == String.class;
+        }
+        return false;
     }
 
 }
