@@ -1473,14 +1473,14 @@ public class DexFinder {
 
     private void resolveImageBestPathApi() {
         try {
-            if (!isImageBestPathMethod(imageBestPathMethod)) {
+            if (!DexFinderPredicates.isImageBestPathMethod(imageBestPathMethod)) {
                 imageBestPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
                         mkMethodUsingStrings("[getBigPicPath] msg is null."));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isImageBestPathMethod(method)) continue;
+                        if (!DexFinderPredicates.isImageBestPathMethod(method)) continue;
                         KavaReflector.accessible(method);
                         imageBestPathMethod = method;
                         break;
@@ -1489,10 +1489,10 @@ public class DexFinder {
             }
             Class<?> storageClass = imageBestPathMethod != null
                     ? imageBestPathMethod.getDeclaringClass() : null;
-            if (!isImageStorageGetter(imageStorageGetterMethod, storageClass)) {
+            if (!DexFinderPredicates.isImageStorageGetter(imageStorageGetterMethod, storageClass)) {
                 imageStorageGetterMethod = findImageStorageGetter(storageClass);
             }
-            if (!isImageTokenPathMethod(imageTokenPathMethod)) {
+            if (!DexFinderPredicates.isImageTokenPathMethod(imageTokenPathMethod)) {
                 imageTokenPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
                         mkMethodUsingStrings(
@@ -1502,7 +1502,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isImageTokenPathMethod(method)) continue;
+                        if (!DexFinderPredicates.isImageTokenPathMethod(method)) continue;
                         imageTokenPathMethod = KavaReflector.accessible(method);
                         break;
                     } catch (Throwable ignored) {}
@@ -1527,7 +1527,7 @@ public class DexFinder {
             for (MethodData methodData : dexKit.findMethod(fm)) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isImageStorageGetter(method, storageClass)) continue;
+                    if (!DexFinderPredicates.isImageStorageGetter(method, storageClass)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
@@ -1995,7 +1995,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isVoiceStartRecordMethod(method)) continue;
+                        if (!DexFinderPredicates.isVoiceStartRecordMethod(method)) continue;
                         KavaReflector.accessible(method);
                         voiceStartRecordMethod = method;
                         break;
@@ -2009,7 +2009,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isVoiceFullPathMethod(method)) continue;
+                        if (!DexFinderPredicates.isVoiceFullPathMethod(method)) continue;
                         KavaReflector.accessible(method);
                         voiceFullPathMethod = method;
                         break;
@@ -2023,7 +2023,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isVoiceMessagePathMethod(method)) continue;
+                        if (!DexFinderPredicates.isVoiceMessagePathMethod(method)) continue;
                         voiceMessagePathMethod = KavaReflector.accessible(method);
                         break;
                     } catch (Throwable ignored) {}
@@ -2034,7 +2034,7 @@ public class DexFinder {
             if (voiceFinishRecordMethod == null && voiceStartRecordMethod != null) {
                 Class<?> owner = voiceStartRecordMethod.getDeclaringClass();
                 for (Method method : KavaReflector.declaredMethods(owner)) {
-                    if (!isVoiceFinishRecordMethod(method)) continue;
+                    if (!DexFinderPredicates.isVoiceFinishRecordMethod(method)) continue;
                     KavaReflector.accessible(method);
                     voiceFinishRecordMethod = method;
                     break;
@@ -4252,12 +4252,12 @@ public class DexFinder {
             voiceStartRecordMethod = cacheSerializer.loadMethod("voiceStartRecordMethod");
             voiceFullPathMethod = cacheSerializer.loadMethod("voiceFullPathMethod");
             voiceMessagePathMethod = cacheSerializer.loadMethod("voiceMessagePathMethod");
-            if (!isVoiceMessagePathMethod(voiceMessagePathMethod)) voiceMessagePathMethod = null;
+            if (!DexFinderPredicates.isVoiceMessagePathMethod(voiceMessagePathMethod)) voiceMessagePathMethod = null;
             voiceMessagePathLookupComplete = voiceMessagePathMethod != null
                     || (cachePrefs.getBoolean("voiceMessagePathLookupComplete", false)
                     && cachePrefs.getString("voiceMessagePathMethod", "").isEmpty());
             voiceFinishRecordMethod = cacheSerializer.loadMethod("voiceFinishRecordMethod");
-            if (!isVoiceFinishRecordMethod(voiceFinishRecordMethod)) voiceFinishRecordMethod = null;
+            if (!DexFinderPredicates.isVoiceFinishRecordMethod(voiceFinishRecordMethod)) voiceFinishRecordMethod = null;
             voiceInfoQueryMethod = cacheSerializer.loadMethod("voiceInfoQueryMethod");
             voiceUploadClass = cacheSerializer.loadClass("voiceUploadClass");
             voiceUploadCdnCtor = DexFinderCtors.findByExactTypes(voiceUploadClass, String.class, boolean.class);
@@ -4394,79 +4394,6 @@ public class DexFinder {
                     .commit();
         } catch (Throwable ignored) {
         }
-    }
-
-    private boolean isImageBestPathMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != String.class) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && params[0].getName().startsWith("com.tencent.mm.storage.");
-    }
-
-    private boolean isImageStorageGetter(Method method, Class<?> storageClass) {
-        return method != null
-                && storageClass != null
-                && KavaReflector.isStatic(method)
-                && method.getParameterTypes().length == 0
-                && method.getReturnType() == storageClass;
-    }
-
-    private boolean isImageTokenPathMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != String.class) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && params[0] == String.class
-                && (params[1] == boolean.class || params[1] == Boolean.class);
-    }
-
-    private boolean isVoiceStartRecordMethod(Method method) {
-        if (method == null || method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return KavaReflector.isStatic(method)
-                && params.length == 2
-                && params[0] == String.class
-                && params[1] == String.class;
-    }
-
-    private boolean isVoiceFullPathMethod(Method method) {
-        if (method == null || method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length == 2) {
-            return KavaReflector.isStatic(method)
-                    && params[0] == String.class
-                    && (params[1] == boolean.class || params[1] == Boolean.class);
-        }
-        return params.length == 3
-                && !params[0].isPrimitive()
-                && params[1] == String.class
-                && (params[2] == boolean.class || params[2] == Boolean.class);
-    }
-
-    private boolean isVoiceFinishRecordMethod(Method method) {
-        if (method == null || method.getReturnType() != boolean.class) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length < 3 || params.length > 5) return false;
-        if (params.length >= 4 && !params[3].getName().startsWith("com.tencent.mm.storage.")) return false;
-        if (params.length == 5 && params[4] != String.class) return false;
-        return params[0] == String.class
-                && (params[1] == int.class || params[1] == Integer.class)
-                && (params[2] == int.class || params[2] == Integer.class);
-    }
-
-    private boolean isVoiceMessagePathMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)
-                || java.lang.reflect.Modifier.isAbstract(method.getModifiers())
-                || method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 3
-                && params[0].getName().startsWith("com.tencent.mm.storage.")
-                && params[1] == String.class
-                && params[2] == boolean.class;
     }
 
     private boolean isSendImageAppInfoMethod(Method method) {

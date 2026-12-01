@@ -324,4 +324,77 @@ final class DexFinderPredicates {
                 && method.getReturnType() != void.class;
     }
 
+    static boolean isImageBestPathMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != String.class) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && params[0].getName().startsWith("com.tencent.mm.storage.");
+    }
+
+    static boolean isImageStorageGetter(Method method, Class<?> storageClass) {
+        return method != null
+                && storageClass != null
+                && KavaReflector.isStatic(method)
+                && method.getParameterTypes().length == 0
+                && method.getReturnType() == storageClass;
+    }
+
+    static boolean isImageTokenPathMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != String.class) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && params[0] == String.class
+                && (params[1] == boolean.class || params[1] == Boolean.class);
+    }
+
+    static boolean isVoiceStartRecordMethod(Method method) {
+        if (method == null || method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return KavaReflector.isStatic(method)
+                && params.length == 2
+                && params[0] == String.class
+                && params[1] == String.class;
+    }
+
+    static boolean isVoiceFullPathMethod(Method method) {
+        if (method == null || method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length == 2) {
+            return KavaReflector.isStatic(method)
+                    && params[0] == String.class
+                    && (params[1] == boolean.class || params[1] == Boolean.class);
+        }
+        return params.length == 3
+                && !params[0].isPrimitive()
+                && params[1] == String.class
+                && (params[2] == boolean.class || params[2] == Boolean.class);
+    }
+
+    static boolean isVoiceFinishRecordMethod(Method method) {
+        if (method == null || method.getReturnType() != boolean.class) return false;
+        if (!KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length < 3 || params.length > 5) return false;
+        if (params.length >= 4 && !params[3].getName().startsWith("com.tencent.mm.storage.")) return false;
+        if (params.length == 5 && params[4] != String.class) return false;
+        return params[0] == String.class
+                && (params[1] == int.class || params[1] == Integer.class)
+                && (params[2] == int.class || params[2] == Integer.class);
+    }
+
+    static boolean isVoiceMessagePathMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)
+                || java.lang.reflect.Modifier.isAbstract(method.getModifiers())
+                || method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 3
+                && params[0].getName().startsWith("com.tencent.mm.storage.")
+                && params[1] == String.class
+                && params[2] == boolean.class;
+    }
+
 }
