@@ -1836,7 +1836,7 @@ public class DexFinder {
     }
 
     public void resolveSendVideoTaskApi() {
-        if (ensureSnapshotLoaded()) return;
+        if (ensureSnapshotLoaded() && sendVideoTaskClass != null) return;
         try {
             if (sendVideoTaskClass != null) return;
             sendVideoTaskClass = findFirstClassByStrings(

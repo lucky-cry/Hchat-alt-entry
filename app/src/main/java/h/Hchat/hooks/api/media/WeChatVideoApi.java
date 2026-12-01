@@ -375,6 +375,11 @@ public final class WeChatVideoApi {
             return false;
         }
         if (!isAvailable()) {
+            // 缓存命中时 resolvedAll 可能已置位，但 sendVideoTaskClass 仍为空；
+            // 发送前强制补一次定位，避免一直提示 API 未就绪。
+            if (dexFinder != null) dexFinder.resolveSendVideoTaskApi();
+        }
+        if (!isAvailable()) {
             log("发送视频失败: API未就绪");
             return false;
         }
