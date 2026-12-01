@@ -131,7 +131,6 @@ private class HchatExtraHooker(
     private val holderRootMissing = ConcurrentHashMap.newKeySet<Class<*>>()
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val holderTimeFieldCache = ConcurrentHashMap<Class<*>, Field>()
-    private val holderAvatarFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderClickAreaFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderMainContainerMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val holderWithoutMainContainerMethod = ConcurrentHashMap.newKeySet<Class<*>>()
@@ -412,7 +411,7 @@ private class HchatExtraHooker(
     private fun captureMessageDetailsBindState(args: Array<Any?>?): MessageDetailsBindState {
         val (adapterHolder, holderRoot) = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView)
             ?: return MessageDetailsBindState(null)
-        if (isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
+        if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
         val root = messageRowRoot(holderRoot)
         val holder = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
         val state = MessageDetailsBindState(holder, root, HchatExtraMessageResolver.resolveFromBindArgs(args))
@@ -608,7 +607,7 @@ private class HchatExtraHooker(
             val resolved = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView) ?: return false
             holder = resolved.first
             holderRoot = resolved.second
-            if (isScrollingContainer(holderRoot)) return false
+            if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return false
         }
         val root = capturedRoot ?: messageRowRoot(holderRoot)
         messageDetailsRetryListeners.cancel(root)
@@ -647,7 +646,7 @@ private class HchatExtraHooker(
         val key = "$reason|${holder.javaClass.name}"
         if (!messageDetailsFailureKeys.add(key)) return
         val hasTime = findHolderTextView(holder, "timeTV", holderTimeFieldCache) != null
-        val hasAvatar = findHolderAvatarView(holder) != null || findChattingAvatarView(root) != null
+        val hasAvatar = HchatExtraAvatarLocator.findHolderAvatarView(holder) != null || HchatExtraAvatarLocator.findChattingAvatarView(root) != null
         val hasClickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache) != null
         logger(
             "消息详情绑定失败 reason=$reason holder=${holder.javaClass.name} " +
@@ -703,8 +702,12 @@ private class HchatExtraHooker(
             clearExcludedMessageDetails(root)
             return true
         }
-        val configuredAvatarHidden = configuredAvatarHidden(details.isSelf)
-        val avatarAnchor = findAvatarDetailsAnchor(root, holder, configuredAvatarHidden)
+        val configuredAvatarHidden = HchatExtraAvatarLocator.configuredHidden(
+            details.isSelf, hideSelfAvatar, hideOtherAvatar
+        )
+        val avatarAnchor = HchatExtraAvatarLocator.findAvatarAnchor(
+            root, holder, configuredAvatarHidden, ::isViewWithinRoot
+        )
         if (avatarAnchor == null) {
             removeMessageDetailsFromRoot(root)
             return false
@@ -1085,86 +1088,6 @@ private class HchatExtraHooker(
         return KavaReflector.readField(field, holder) as? View
     }
 
-    private fun findHolderAvatarView(holder: Any): View? {
-        holderAvatarFieldCache[holder.javaClass]?.let {
-            return KavaReflector.readField(it, holder) as? View
-        }
-        val fields = fieldsRecursive(holder.javaClass)
-            .filter { View::class.java.isAssignableFrom(it.type) }
-        val field = fields.firstOrNull { it.name.equals("avatarIV", ignoreCase = true) }
-            ?: fields.firstOrNull { it.name.contains("avatar", ignoreCase = true) }
-            ?: return null
-        holderAvatarFieldCache[holder.javaClass] = field
-        return KavaReflector.readField(field, holder) as? View
-    }
-
-    private fun findAvatarDetailsAnchor(
-        root: View,
-        holder: Any,
-        expectedHidden: Boolean = false
-    ): AvatarDetailsAnchor? {
-        // Some message holders keep several avatar fields and reuse the same holder class.
-        // Prefer the avatar that is actually attached to this message row so a cached field
-        // from another layout variant cannot move the label to a different horizontal anchor.
-        val holderAvatar = findHolderAvatarView(holder)
-            ?.takeIf { isViewWithinRoot(it, root) }
-        val avatar = holderAvatar?.takeIf {
-            it.javaClass.name == CHATTING_AVATAR_VIEW_CLASS &&
-                (expectedHidden || isVisibleAvatar(it))
-        } ?: findChattingAvatarView(root)
-            ?: holderAvatar
-            ?: return null
-        var child = avatar
-        var relativeParent: RelativeLayout? = null
-        var mask: View? = null
-        val directParent = avatar.parent as? View
-        while (child !== root) {
-            val parent = child.parent as? ViewGroup ?: return null
-            if (parent.javaClass.name == MASK_LAYOUT_CLASS) {
-                mask = parent
-            }
-            if (parent is RelativeLayout) {
-                relativeParent = parent
-            }
-            if (parent === root) {
-                val targetParent = relativeParent ?: return null
-                val hidden = expectedHidden || avatar.visibility != View.VISIBLE || mask?.layoutParams?.width == 0
-                val positionView = if (hidden) mask ?: directParent ?: avatar else avatar
-                return AvatarDetailsAnchor(targetParent, positionView, hidden)
-            }
-            if (isScrollingContainer(parent)) return null
-            child = parent
-        }
-        return null
-    }
-
-    private fun findChattingAvatarView(root: View): View? {
-        findChattingAvatarView(root, visibleOnly = true)?.let { return it }
-        return findChattingAvatarView(root, visibleOnly = false)
-    }
-
-    private fun findChattingAvatarView(root: View, visibleOnly: Boolean): View? {
-        if (root.javaClass.name == CHATTING_AVATAR_VIEW_CLASS && (!visibleOnly || isVisibleAvatar(root))) {
-            return root
-        }
-        if (root !is ViewGroup) return null
-        for (index in 0 until root.childCount) {
-            findChattingAvatarView(root.getChildAt(index), visibleOnly)?.let { return it }
-        }
-        return null
-    }
-
-    private fun isVisibleAvatar(view: View): Boolean {
-        return view.visibility == View.VISIBLE &&
-            (view.width > 0 || view.measuredWidth > 0) &&
-            (view.height > 0 || view.measuredHeight > 0)
-    }
-
-    private fun isScrollingContainer(view: View): Boolean {
-        val name = view.javaClass.name
-        return name.contains("RecyclerView") || name.contains("ListView") || name.contains("ScrollView")
-    }
-
     private fun clearExcludedMessageDetails(root: View) {
         messageDetailsAttachCallbacks.cancel(root)
         messageDetailsRetryListeners.cancel(root)
@@ -1191,15 +1114,11 @@ private class HchatExtraHooker(
         messageDetailsConfig.tokens
     )
 
-    private fun configuredAvatarHidden(isSelf: Boolean): Boolean {
-        return if (isSelf) hideSelfAvatar else hideOtherAvatar
-    }
-
     private fun messageRowRoot(view: View): View {
         var current = view
         repeat(10) {
             val parent = current.parent as? ViewGroup ?: return view
-            if (isScrollingContainer(parent)) return current
+            if (HchatExtraAvatarLocator.isScrollingContainer(parent)) return current
             current = parent
         }
         return view
@@ -1341,8 +1260,6 @@ private class HchatExtraHooker(
             private val MESSAGE_DETAILS_TOKEN_PATTERN = Regex("\\$\\{([A-Za-z][A-Za-z0-9]*)\\}|\\$([A-Za-z][A-Za-z0-9]*)")
         private val DEFAULT_MESSAGE_DETAILS_TIME_FORMATTER =
             DateTimeFormatter.ofPattern(HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT)
-        private const val MASK_LAYOUT_CLASS = "com.tencent.mm.ui.base.MaskLayout"
-        private const val CHATTING_AVATAR_VIEW_CLASS = "com.tencent.mm.ui.chatting.view.ChattingAvatarImageView"
             private val RED_PACKET_TIME_SECONDS_RANGE = 1_262_304_000L..4_102_444_800L
         private val RED_PACKET_TIME_MILLIS_RANGE = 1_262_304_000_000L..4_102_444_800_000L
         private const val PREF_PROFILE_ID = "hchat_profile_id"
