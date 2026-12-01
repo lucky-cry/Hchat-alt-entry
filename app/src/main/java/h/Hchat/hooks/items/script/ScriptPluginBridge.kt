@@ -166,6 +166,13 @@ class ScriptPluginBridge internal constructor(
         title, summary, initialValue, placeholder, position, trackDialogCallback(pluginId, callback)
     )
 
+    fun showModuleInputDialogForPlugin(
+        pluginId: String?, title: String?, summary: String?, initialValue: String?,
+        placeholder: String?, callback: Consumer<String>?, position: String?
+    ): Boolean = showModuleInputDialog(
+        title, summary, initialValue, placeholder, position, trackDialogCallback(pluginId, callback)
+    )
+
     fun showModuleInputDialog(
         title: String?,
         summary: String?,
