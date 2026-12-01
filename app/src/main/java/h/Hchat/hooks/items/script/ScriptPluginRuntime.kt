@@ -50,15 +50,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import java.util.function.Consumer
-import javax.crypto.SecretKey
-import javax.crypto.spec.SecretKeySpec
 
 object ScriptPluginRuntime {
     private const val TAG = "[Hchat:Script]"
     private const val MAIN_FILE = "main.java"
     private const val INFO_FILE = "info.prop"
     private const val README_FILE = "README.md"
-    private const val SNAPSHOT_SUFFIX = ".bshs"
     private const val RELOAD_DEBOUNCE_MS = 500L
     private const val INITIAL_LOAD_READY_TIMEOUT_MS = 30_000L
     private const val INITIAL_LOAD_POLL_MIN_MS = 250L
@@ -493,15 +490,9 @@ object ScriptPluginRuntime {
     fun compileSnapshot(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String): String {
         val sourceFile = resolvePluginFile(pluginDir, path)
         require(sourceFile.isFile) { "源脚本不存在: ${sourceFile.absolutePath}" }
-        val outputFile = File(sourceFile.absolutePath + SNAPSHOT_SUFFIX)
-        withInterpreterLock(interpreter) {
-            interpreter.compileSnapshot(
-                sourceFile.absolutePath,
-                outputFile.absolutePath,
-                snapshotKey(pluginId)
-            )
+        return ScriptPluginSnapshot.compile(sourceFile, pluginId, interpreter) { target, block ->
+            withInterpreterLock(target) { block() }
         }
-        return outputFile.absolutePath
     }
 
     fun evalSnapshot(pluginId: String, path: String): Any? {
@@ -512,26 +503,27 @@ object ScriptPluginRuntime {
     fun evalSnapshot(pluginId: String, pluginDir: File, interpreter: Interpreter, path: String): Any? {
         val snapshotFile = resolvePluginFile(pluginDir, path)
         require(snapshotFile.isFile) { "快照文件不存在: ${snapshotFile.absolutePath}" }
-        val result = withInterpreterLock(interpreter) {
-            interpreter.evalSnapshot(
-                snapshotFile.absolutePath,
-                snapshotKey(pluginId)
-            )
+        val result = ScriptPluginSnapshot.evalFile(snapshotFile, pluginId, interpreter) { target, block ->
+            withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
     }
 
     fun evalSnapshot(pluginId: String, interpreter: Interpreter, inputStream: InputStream): Any? {
-        val result = withInterpreterLock(interpreter) {
-            interpreter.evalSnapshot(inputStream, snapshotKey(pluginId))
+        val result = ScriptPluginSnapshot.evalStream(pluginId, interpreter, inputStream) { target, block ->
+            withInterpreterLock(target) { block() }
         }
         refreshCallbacks(pluginId, interpreter)
         return result
     }
 
     fun evalSnapshot(pluginId: String, interpreter: Interpreter, data: ByteArray): Any? {
-        return evalSnapshot(pluginId, interpreter, ByteArrayInputStream(data))
+        val result = ScriptPluginSnapshot.evalBytes(pluginId, interpreter, data) { target, block ->
+            withInterpreterLock(target) { block() }
+        }
+        refreshCallbacks(pluginId, interpreter)
+        return result
     }
 
     fun hasOpenSettings(pluginId: String): Boolean {
@@ -2300,18 +2292,4 @@ object ScriptPluginRuntime {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun snapshotKey(pluginId: String): SecretKey {
-        return SecretKeySpec(snapshotKeyBytes(), "AES")
-    }
-
-    private fun snapshotKeyBytes(): ByteArray {
-        val mask = 0x5a
-        val data = byteArrayOf(
-            0x6a, 0x6b, 0x68, 0x69,
-            0x6e, 0x6f, 0x6c, 0x6d,
-            0x62, 0x63, 0x3b, 0x38,
-            0x39, 0x3e, 0x3f, 0x3c
-        )
-        return ByteArray(data.size) { index -> (data[index].toInt() xor mask).toByte() }
-    }
 }
