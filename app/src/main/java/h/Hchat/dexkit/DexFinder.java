@@ -324,6 +324,12 @@ public class DexFinder {
                 resolveSendTextMsg();
                 repaired = true;
             }
+            if (staleCacheGroups.remove("voice")) {
+                h.Hchat.utils.HLog.i(TAG + " 语音缓存版本变化，仅补解析语音 API");
+                resolveSendVoiceApi();
+                resolveVoicePlaybackApi();
+                repaired = true;
+            }
             if (sqliteDbWrapperClass == null) {
                 // 旧快照可能把「解析失败」也缓存了，这里补一次，避免消息变更监听永久失效。
                 h.Hchat.utils.HLog.e(TAG + " 缓存缺少 sqliteWrapper，补解析一次");
