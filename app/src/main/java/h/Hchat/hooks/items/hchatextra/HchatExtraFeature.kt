@@ -551,130 +551,19 @@ private class HchatExtraHooker(
 
     private fun bindRedPacketRecordTime(holder: Any?, record: Any?) {
         val timestamp = getTimestampFromRecord(record) ?: return
-        val text = HchatExtraTimeFormatter.formatRecordTime(timestamp)
-        var applied = setRedPacketRecordTimeByHolder(holder, text)
-        val textView = getRedPacketRecordTimeTextView(holder, timestamp)
-        if (textView != null) {
-            textView.text = text
-            textView.post {
-                if (enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) {
-                    textView.text = text
-                }
-            }
-            applied = true
-        }
-        if (!applied) {
-            val itemView = holder?.let { findRootView(it) }
-            itemView?.post {
-                setRedPacketRecordTimeByHolder(holder, text)
-                getRedPacketRecordTimeTextView(holder, timestamp)?.text = text
-            }
-        }
-    }
-
-    private fun getRedPacketRecordTimeTextView(holder: Any?, timestamp: Long): TextView? {
-        findRedPacketRecordTimeTextViewByHolder(holder)?.let { return it }
-        val itemView = holder?.let { findRootView(it) } as? ViewGroup ?: return null
-        findRedPacketRecordTimeTextViewById(itemView)?.let { return it }
-        findRedPacketRecordTimeTextViewByText(itemView, timestamp)?.let { return it }
-        return findViewByChildIndexes(itemView, 0, 1, 1, 1, 1) as? TextView
-    }
-
-    private fun setRedPacketRecordTimeByHolder(holder: Any?, text: String): Boolean {
-        if (holder == null) return false
-        val resId = redPacketRecordTimeResId() ?: return false
-        var ok = false
-        methodsRecursive(holder.javaClass).forEach { method ->
-            if (method.parameterTypes.size != 2 ||
-                method.parameterTypes[0] != Integer.TYPE ||
-                !method.parameterTypes[1].isAssignableFrom(String::class.java)
-            ) {
-                return@forEach
-            }
-            val result = runCatching {
-                method.isAccessible = true
-                method.invoke(holder, resId, text)
-                true
-            }.getOrDefault(false)
-            if (result) ok = true
-        }
-        return ok
-    }
-
-    private fun findRedPacketRecordTimeTextViewByHolder(holder: Any?): TextView? {
-        if (holder == null) return null
-        val resId = redPacketRecordTimeResId() ?: return null
-        return methodsRecursive(holder.javaClass).firstNotNullOfOrNull { method ->
-            if (method.parameterTypes.size != 1 ||
-                method.parameterTypes[0] != Integer.TYPE ||
-                !View::class.java.isAssignableFrom(method.returnType)
-            ) {
-                return@firstNotNullOfOrNull null
-            }
-            runCatching {
-                method.isAccessible = true
-                method.invoke(holder, resId) as? TextView
-            }.getOrNull()
-        }
-    }
-
-    private fun redPacketRecordTimeResId(): Int? {
-        return runCatching {
-            context.hostContext().resources.getIdentifier(
-                RED_PACKET_RECORD_TIME_ID_NAME,
-                "id",
-                context.hostContext().packageName
-            ).takeIf { it != 0 }
-        }.getOrNull()
-    }
-
-    private fun findRedPacketRecordTimeTextViewById(root: ViewGroup): TextView? {
-        return runCatching {
-            val resId = root.resources.getIdentifier(
-                RED_PACKET_RECORD_TIME_ID_NAME,
-                "id",
-                root.context.packageName
-            )
-            if (resId == 0) null else root.findViewById<TextView>(resId)
-        }.getOrNull()
-    }
-
-    private fun findRedPacketRecordTimeTextViewByText(root: View, timestamp: Long): TextView? {
-        val candidates = HchatExtraTimeFormatter.recordTimeWithoutSecondsCandidates(timestamp)
-            .map { HchatExtraTimeFormatter.normalizeTimeText(it) }
-            .filter { it.isNotEmpty() }
-            .toSet()
-        if (candidates.isEmpty()) return null
-        val shortTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
-            .format(HchatExtraTimeFormatter.timeFormatter("HH:mm"))
-        return findTextViewRecursive(root) { textView ->
-            val text = HchatExtraTimeFormatter.normalizeTimeText(textView.text)
-            text in candidates || (
-                text.endsWith(shortTime) &&
-                    text.length <= 20 &&
-                    !text.contains("元") &&
-                    !text.contains("/")
+        HchatExtraRedPacketTimeBinder.bind(
+            holder = holder,
+            timestamp = timestamp,
+            hostContext = context.hostContext(),
+            isEnabled = {
+                enabled(
+                    HchatExtraSettings.KEY_RED_PACKET_DETAILS,
+                    HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS
                 )
-        }
-    }
-
-    private fun findTextViewRecursive(root: View, predicate: (TextView) -> Boolean): TextView? {
-        if (root is TextView && root.visibility == View.VISIBLE && predicate(root)) return root
-        if (root !is ViewGroup) return null
-        for (index in 0 until root.childCount) {
-            findTextViewRecursive(root.getChildAt(index), predicate)?.let { return it }
-        }
-        return null
-    }
-
-    private fun findViewByChildIndexes(root: ViewGroup, vararg indexes: Int): View? {
-        var current: View = root
-        indexes.forEach { index ->
-            val group = current as? ViewGroup ?: return null
-            if (index < 0 || index >= group.childCount) return null
-            current = group.getChildAt(index)
-        }
-        return current
+            },
+            findRoot = ::findRootView,
+            methodsOf = ::methodsRecursive
+        )
     }
 
     private fun getTimestampFromRecord(record: Any?): Long? {
@@ -2745,8 +2634,7 @@ private class HchatExtraHooker(
             DateTimeFormatter.ofPattern(HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT)
         private const val MASK_LAYOUT_CLASS = "com.tencent.mm.ui.base.MaskLayout"
         private const val CHATTING_AVATAR_VIEW_CLASS = "com.tencent.mm.ui.chatting.view.ChattingAvatarImageView"
-        private const val RED_PACKET_RECORD_TIME_ID_NAME = "j6q"
-        private val RED_PACKET_TIME_SECONDS_RANGE = 1_262_304_000L..4_102_444_800L
+            private val RED_PACKET_TIME_SECONDS_RANGE = 1_262_304_000L..4_102_444_800L
         private val RED_PACKET_TIME_MILLIS_RANGE = 1_262_304_000_000L..4_102_444_800_000L
         private const val PREF_PROFILE_ID = "hchat_profile_id"
         private const val MESSAGE_DETAILS_MAX_RETRY = 2
