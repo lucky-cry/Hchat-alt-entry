@@ -721,8 +721,17 @@ object ScriptPluginRuntime {
         }
     }
 
+    private fun ensureLoadedForInteraction(pluginId: String): LoadedPlugin? {
+        loadedPlugins[pluginId]?.let { return it }
+        val context = appContext ?: return null
+        val plugin = listPlugins(context).firstOrNull { it.id == pluginId } ?: return null
+        if (!isPluginEnabled(context, pluginId)) return null
+        loadPlugin(context, currentBridge(context), plugin, forceReload = false)
+        return loadedPlugins[pluginId]
+    }
+
     fun callOpenSettings(pluginId: String): Result<Unit> {
-        val loaded = loadedPlugins[pluginId]
+        val loaded = ensureLoadedForInteraction(pluginId)
             ?: return Result.failure(IllegalStateException("插件未开启"))
         if (!loaded.hasOpenSettingsCallback) {
             return Result.failure(IllegalStateException("插件没有设置入口"))
@@ -738,7 +747,7 @@ object ScriptPluginRuntime {
     }
 
     fun callPluginFunction(pluginId: String, functionName: String, vararg args: Any?): Result<Any?> {
-        val loaded = loadedPlugins[pluginId]
+        val loaded = ensureLoadedForInteraction(pluginId)
             ?: return Result.failure(IllegalStateException("插件未开启: $pluginId"))
         if (!functionName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
             return Result.failure(IllegalArgumentException("非法函数名: $functionName"))
