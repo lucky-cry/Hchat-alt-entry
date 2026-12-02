@@ -782,9 +782,9 @@ private class HchatExtraHooker(
     }
 
     private fun applyMessageDetailsColors(label: TextView) {
-        val textColor = messageDetailsResolvedTextColor(label.context)
+        val textColor = MessageDetailsViewSupport.resolvedTextColor(label.context, messageDetailsConfig)
         if (label.currentTextColor != textColor) label.setTextColor(textColor)
-        val bgColor = messageDetailsResolvedBgColor(label.context)
+        val bgColor = MessageDetailsViewSupport.resolvedBgColor(label.context, messageDetailsConfig)
         val currentBgColor = (label.background as? ColorDrawable)?.color
         if (currentBgColor != bgColor && !(currentBgColor == null && bgColor == Color.TRANSPARENT)) {
             label.setBackgroundColor(bgColor)
@@ -1168,20 +1168,6 @@ private class HchatExtraHooker(
         if (view.contentDescription?.toString().orEmpty().contains("avatar", ignoreCase = true)) score -= 600
         if (width in 1..HchatExtraReflection.dp(view.context, 72f) && height in 1..HchatExtraReflection.dp(view.context, 72f)) score -= 500
         return score
-    }
-
-    private fun messageDetailsResolvedTextColor(context: Context): Int {
-        val config = messageDetailsConfig
-        return if (isNightMode(context)) config.darkTextColor else config.lightTextColor
-    }
-
-    private fun messageDetailsResolvedBgColor(context: Context): Int {
-        val config = messageDetailsConfig
-        return if (isNightMode(context)) config.darkBgColor else config.lightBgColor
-    }
-
-    private fun isNightMode(context: Context): Boolean {
-        return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
     private fun methodsRecursive(clazz: Class<*>?): List<Method> {

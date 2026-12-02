@@ -1,5 +1,7 @@
 package h.Hchat.hooks.items.hchatextra
 
+import android.content.Context
+import android.content.res.Configuration
 import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
@@ -50,5 +52,17 @@ internal object MessageDetailsViewSupport {
         if (label.ellipsize != TextUtils.TruncateAt.END) label.ellipsize = TextUtils.TruncateAt.END
         if (label.minWidth != 0) label.minWidth = 0
         if (label.maxWidth != Int.MAX_VALUE) label.maxWidth = Int.MAX_VALUE
+    }
+
+    fun resolvedTextColor(context: Context, config: MessageDetailsConfigStore.MessageDetailsConfig): Int {
+        return if (isNightMode(context)) config.darkTextColor else config.lightTextColor
+    }
+
+    fun resolvedBgColor(context: Context, config: MessageDetailsConfigStore.MessageDetailsConfig): Int {
+        return if (isNightMode(context)) config.darkBgColor else config.lightBgColor
+    }
+
+    fun isNightMode(context: Context): Boolean {
+        return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 }
