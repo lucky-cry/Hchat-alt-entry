@@ -77,7 +77,6 @@ object ScriptPluginRuntime {
     private var scriptRootObserver: FileObserver? = null
     private val loadedPlugins = ConcurrentHashMap<String, LoadedPlugin>()
     private val pluginDirObservers = ConcurrentHashMap<String, FileObserver>()
-    private val pluginCatalogListeners = CopyOnWriteArrayList<() -> Unit>()
     private val reloadTasks = ConcurrentHashMap<String, Runnable>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val protobufListenerLock = Any()
@@ -175,7 +174,7 @@ object ScriptPluginRuntime {
         private val listener: () -> Unit
     ) {
         fun unsubscribe() {
-            pluginCatalogListeners.remove(listener)
+            ScriptPluginCatalogEvents.remove(listener)
         }
     }
 
@@ -371,7 +370,7 @@ object ScriptPluginRuntime {
                 .putBoolean(ScriptPluginSettings.pluginEnableKey(pluginId), enabled)
                 .apply()
         }
-        notifyPluginCatalogChanged()
+        ScriptPluginCatalogEvents.notifyChanged()
         return result
     }
 
@@ -990,7 +989,7 @@ object ScriptPluginRuntime {
         this.appContext = appContext
         ensureDirs(appContext)
         startPluginObservers(appContext)
-        pluginCatalogListeners.add(listener)
+        ScriptPluginCatalogEvents.add(listener)
         return PluginCatalogSubscription(listener)
     }
 
@@ -1134,7 +1133,7 @@ object ScriptPluginRuntime {
             updateProtobufPacketListener()
             // Async entry scripts can finish between initial detection and plugin registration.
             refreshCallbacks(plugin.id, interpreter)
-            notifyPluginCatalogChanged()
+            ScriptPluginCatalogEvents.notifyChanged()
         }.onFailure {
             pendingWaBridge?.dispose()
             loadedPlugins.remove(plugin.id)
@@ -1143,7 +1142,7 @@ object ScriptPluginRuntime {
             currentBridge.unhookPlugin(plugin.id)
             h.Hchat.utils.HLog.e("$TAG 插件加载失败: ${plugin.name} ${it.message}", it)
             ScriptPluginDiagnostics.writePluginLoadError(plugin, it)
-            notifyPluginCatalogChanged()
+            ScriptPluginCatalogEvents.notifyChanged()
         }
     }
 
@@ -1160,7 +1159,7 @@ object ScriptPluginRuntime {
             h.Hchat.utils.HLog.e("$TAG 插件卸载回调失败: ${loaded.plugin.name} ${it.message}", it)
         }
         bridge?.unhookPlugin(pluginId)
-        notifyPluginCatalogChanged()
+        ScriptPluginCatalogEvents.notifyChanged()
         return Result.success(Unit)
     }
 
@@ -1679,7 +1678,7 @@ object ScriptPluginRuntime {
             ) {
                 override fun onEvent(event: Int, path: String?) {
                     refreshPluginDirObservers(root)
-                    notifyPluginCatalogChanged()
+                    ScriptPluginCatalogEvents.notifyChanged()
                 }
             }.also { it.startWatching() }
         }
@@ -1710,16 +1709,16 @@ object ScriptPluginRuntime {
                     override fun onEvent(event: Int, path: String?) {
                         val fileName = path?.substringAfterLast('/') ?: ""
                         if (fileName.isEmpty()) {
-                            notifyPluginCatalogChanged()
+                            ScriptPluginCatalogEvents.notifyChanged()
                             return
                         }
                         if (fileName == MAIN_FILE) {
-                            notifyPluginCatalogChanged()
+                            ScriptPluginCatalogEvents.notifyChanged()
                             schedulePluginReload(dir.name)
                             return
                         }
                         if (fileName == INFO_FILE || fileName == README_FILE) {
-                            notifyPluginCatalogChanged()
+                            ScriptPluginCatalogEvents.notifyChanged()
                         }
                     }
                 }
@@ -1756,16 +1755,10 @@ object ScriptPluginRuntime {
                     ).show()
                 }
             }
-            notifyPluginCatalogChanged()
+            ScriptPluginCatalogEvents.notifyChanged()
         }, "Hchat-Script-AutoReload-$pluginId").start()
     }
 
-    private fun notifyPluginCatalogChanged() {
-        if (pluginCatalogListeners.isEmpty()) return
-        pluginCatalogListeners.forEach { listener ->
-            runCatching { listener() }
-        }
-    }
 
 
 }
