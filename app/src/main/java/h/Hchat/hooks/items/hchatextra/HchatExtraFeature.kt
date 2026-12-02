@@ -678,7 +678,7 @@ private class HchatExtraHooker(
 
     private fun isMessageDetailsHolder(holder: Any, root: View): Boolean {
         val timeView = findHolderTextView(holder, "timeTV", holderTimeFieldCache) ?: return false
-        return isViewWithinRoot(timeView, root)
+        return MessageDetailsViewSupport.isViewWithinRoot(timeView, root)
     }
 
     private fun insertMessageDetailsLabel(
@@ -698,14 +698,14 @@ private class HchatExtraHooker(
             details.isSelf, hideSelfAvatar, hideOtherAvatar
         )
         val avatarAnchor = HchatExtraAvatarLocator.findAvatarAnchor(
-            root, holder, configuredAvatarHidden, ::isViewWithinRoot
+            root, holder, configuredAvatarHidden, MessageDetailsViewSupport::isViewWithinRoot
         )
         if (avatarAnchor == null) {
             removeMessageDetailsFromRoot(root)
             return false
         }
         val label = preferredLabel?.takeIf { it.tag == TAG_MESSAGE_DETAILS_VIEW }
-            ?: attachedMessageDetailsLabel(root)
+            ?: MessageDetailsViewSupport.attachedMessageDetailsLabel(root)
             ?: TextView(nativeTimeLabel?.context ?: root.context).also {
                 it.tag = TAG_MESSAGE_DETAILS_VIEW
             }
@@ -733,11 +733,6 @@ private class HchatExtraHooker(
     }
 
     /** 取消息行里已经挂过的标签，复用同一实例，避免每次 bind 新建 TextView。 */
-    private fun attachedMessageDetailsLabel(root: View): TextView? {
-        val group = root as? ViewGroup ?: return null
-        return group.findViewWithTag(TAG_MESSAGE_DETAILS_VIEW) as? TextView
-    }
-
     private fun observeMessageDetailsAttachment(root: View, label: TextView) {
         val reference = WeakReference(label)
         val token = messageDetailsBindToken(root)
@@ -863,17 +858,17 @@ private class HchatExtraHooker(
         isSelf: Boolean
     ): View? {
         val relativeRoot = root as? RelativeLayout ?: return null
-        val anchor = directChildWithin(relativeRoot, positionView) ?: return null
+        val anchor = MessageDetailsViewSupport.directChildWithin(relativeRoot, positionView) ?: return null
         val timeAnchor = nativeTimeLabel
-            ?.takeIf { isViewWithinRoot(it, relativeRoot) }
-            ?.let { directChildWithin(relativeRoot, it) }
+            ?.takeIf { MessageDetailsViewSupport.isViewWithinRoot(it, relativeRoot) }
+            ?.let { MessageDetailsViewSupport.directChildWithin(relativeRoot, it) }
             ?.takeIf { it !== anchor }
         if (label.parent !== relativeRoot) {
             (label.parent as? ViewGroup)?.removeView(label)
             relativeRoot.addView(label)
         }
-        val anchorId = ensureViewId(anchor)
-        val timeAnchorId = timeAnchor?.let(::ensureViewId)
+        val anchorId = MessageDetailsViewSupport.ensureViewId(anchor)
+        val timeAnchorId = timeAnchor?.let(MessageDetailsViewSupport::ensureViewId)
         // 布局规则、间距、字号都没变时复用上次结果：setLayoutParams 会向整行请求重新布局，
         // 滚动时每条消息都设一次会把列表变成持续的测量/布局。
         var signature = anchorId
@@ -919,20 +914,6 @@ private class HchatExtraHooker(
     }
 
     /** RelativeLayout 的相对规则必须引用根容器的直接子 View。 */
-    private fun directChildWithin(root: ViewGroup, view: View): View? {
-        if (view === root || !isViewWithinRoot(view, root)) return null
-        var current = view
-        while (current.parent !== root) {
-            current = current.parent as? View ?: return null
-        }
-        return current
-    }
-
-    private fun ensureViewId(view: View): Int {
-        if (view.id == View.NO_ID) view.id = View.generateViewId()
-        return view.id
-    }
-
     /** 只补偿头像容器的顶部空间，避免撑高整条消息；回收时恢复原始 padding。 */
     private fun applyMessageDetailsReservedPadding(container: View, labelHeight: Int) {
         if (labelHeight <= 0) return
@@ -992,15 +973,6 @@ private class HchatExtraHooker(
             messageDetailsBindings.entries.filter { it.value.root === root }.map { it.key }
         }
         labels.forEach { removeMessageDetailsLabel(it) }
-    }
-
-    private fun isViewWithinRoot(view: View, root: View): Boolean {
-        var current: View? = view
-        while (current != null) {
-            if (current === root) return true
-            current = current.parent as? View
-        }
-        return false
     }
 
     /** 时间标签固定单行；文本过长时省略，避免撑开消息行。 */
@@ -1133,14 +1105,14 @@ private class HchatExtraHooker(
             resolved
         }
         val view = KavaReflector.invoke(method, holder) as? View ?: return null
-        if (view.visibility == View.GONE || !isViewWithinRoot(view, parent)) return null
+        if (view.visibility == View.GONE || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return null
         val clickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache)
         if (view === clickArea && !hasMessageSizedBounds(view, parent)) return null
         return view
     }
 
     private fun hasMessageSizedBounds(view: View, parent: ViewGroup): Boolean {
-        if (view.width <= 0 || parent.width <= 0 || !isViewWithinRoot(view, parent)) return false
+        if (view.width <= 0 || parent.width <= 0 || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return false
         val bounds = Rect(0, 0, view.width, view.height)
         parent.offsetDescendantRectToMyCoords(view, bounds)
         val inset = HchatExtraReflection.dp(view.context, 8f)
@@ -1168,7 +1140,7 @@ private class HchatExtraHooker(
             .distinct()
             .filter {
                 it !== excluded && it !== rootView && it !== clickArea &&
-                    it.visibility != View.GONE && isViewWithinRoot(it, parent)
+                    it.visibility != View.GONE && MessageDetailsViewSupport.isViewWithinRoot(it, parent)
             }
             .maxByOrNull { viewScoreForBottomDetails(it) }
             ?.takeIf { viewScoreForBottomDetails(it) > 0 }
@@ -1245,7 +1217,7 @@ private class HchatExtraHooker(
 
     companion object {
         private const val PREF_GROUP_MEMBER_HISTORY = "hchat_group_member_history"
-        private const val TAG_MESSAGE_DETAILS_VIEW = "hchat_message_details_view"
+        internal const val TAG_MESSAGE_DETAILS_VIEW = "hchat_message_details_view"
 
         /** 记录上次布局参数签名，命中时跳过 setLayoutParams 与同步测量。 */
         private const val TAG_MESSAGE_DETAILS_LAYOUT = 0x4A484354
