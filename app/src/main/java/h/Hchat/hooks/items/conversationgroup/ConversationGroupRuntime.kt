@@ -1449,56 +1449,6 @@ object ConversationGroupRuntime {
         effectiveConversationIds: Map<String, List<String>> = emptyMap()
     ): Set<String> = ConversationGroupSnapshotSupport.descendantConversationIds(groups, rootId, effectiveConversationIds)
 
-    private fun loadRecords(ids: Collection<String>): Map<String, ConversationRecord> {
-        if (ids.isEmpty()) return emptyMap()
-        val database = WeChatApis.database() ?: throw IllegalStateException("消息数据库不可用，保留现有归属")
-        val conversationApi = WeChatApis.conversations()
-        val result = linkedMapOf<String, ConversationRecord>()
-        ids.filter { it.isNotBlank() }.distinct().chunked(400).forEach { chunk ->
-            val placeholders = List(chunk.size) { "?" }.joinToString(",")
-            val cursor = database.rawQuery(
-                "SELECT username,unReadCount,unReadMuteCount,status,isSend,conversationTime,content,msgType,flag,digest,digestUser " +
-                    "FROM rconversation WHERE username IN ($placeholders)",
-                chunk.toTypedArray()
-            ) ?: throw IllegalStateException("读取分组会话失败，保留现有归属")
-            try {
-                while (cursor.moveToNext()) {
-                    val row = cursor.columnNames.mapIndexedNotNull { index, column ->
-                        ConversationGroupRowSupport.cursorValue(cursor, index)?.let { column to it }
-                    }.toMap()
-                    val username = ConversationGroupUtils.value(row, "username")
-                    if (username.isBlank()) continue
-                    val unreadCount = ConversationGroupUtils.intValue(row, "unReadCount").coerceAtLeast(0)
-                    val unreadMuteCount = ConversationGroupUtils.intValue(row, "unReadMuteCount").coerceAtLeast(0)
-                    val totalUnreadCount = maxOf(unreadCount, unreadMuteCount)
-                    val wechatMuted = if (totalUnreadCount > 0) {
-                        runCatching { conversationApi?.getWechatDoNotDisturbState(username) }
-                            .getOrNull() ?: (unreadMuteCount > 0)
-                    } else {
-                        false
-                    }
-                    val record = ConversationRecord(
-                        username = username,
-                        unreadCount = totalUnreadCount,
-                        wechatMuted = wechatMuted,
-                        status = ConversationGroupUtils.intValue(row, "status"),
-                        isSend = ConversationGroupUtils.intValue(row, "isSend"),
-                        conversationTime = ConversationGroupUtils.longValue(row, "conversationTime"),
-                        content = ConversationGroupUtils.value(row, "content"),
-                        messageType = ConversationGroupUtils.intValue(row, "msgType"),
-                        flag = ConversationGroupUtils.longValue(row, "flag"),
-                        digest = ConversationGroupUtils.value(row, "digest"),
-                        digestUser = ConversationGroupUtils.value(row, "digestUser")
-                    )
-                    result[record.username] = record
-                }
-            } finally {
-                cursor.close()
-            }
-        }
-        return result
-    }
-
     private data class ConversationParents(
         val parents: Map<String, String>,
         val verifyFlags: Map<String, Int>
@@ -1674,7 +1624,7 @@ object ConversationGroupRuntime {
                 effectiveConversationIds
             )
         }
-        val records = if (enabled) loadRecords(effectiveConversationIds.values.flatten()) else emptyMap()
+        val records = if (enabled) ConversationGroupRecordLoader.loadRecords(effectiveConversationIds.values.flatten()) else emptyMap()
         val activeGroups = if (enabled) {
             groups.mapNotNull { group ->
                 val state = ConversationGroupSnapshotSupport.snapshot(groups, group.id, records, effectiveConversationIds)
