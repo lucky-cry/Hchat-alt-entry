@@ -1,41 +1,28 @@
+// Compile the file-picker production sources with test doubles, without Gradle or Android.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
+const env = require('./lib/kotlin_test_env.cjs');
 
-const root = path.resolve(__dirname, '..');
-const build = fs.readFileSync(path.join(root, 'build.gradle.kts'), 'utf8');
-const kotlin = build.match(/id\("org\.jetbrains\.kotlin\.plugin\.compose"\)\s+version\s+"([^"]+)"/);
-if (!kotlin) throw new Error('Cannot determine the project Kotlin version');
+const root = env.root;
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'hchat-conversation-file-tests-'));
 function run(command, args, timeout = 180000) {
     const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', timeout });
     process.stdout.write(result.stdout || '');
     process.stderr.write(result.stderr || '');
-    if (result.error || result.status !== 0) throw result.error || new Error(`Command failed: ${command} (${result.status})`);
+    if (result.error || result.status !== 0) throw result.error || new Error('Command failed: ' + command + ' (' + result.status + ')');
+}
+function runGradle(args, timeout = 600000) {
+    if (process.platform === 'win32') {
+        run('cmd.exe', ['/d', '/c', path.join(root, 'gradlew.bat'), ...args], timeout);
+    } else {
+        run(path.join(root, 'gradlew'), args, timeout);
+    }
 }
 try {
-    // Resolve the compiler and transitive dependencies through the project wrapper; no
-    // assumption about a particular machine's Gradle cache or dependency versions.
-    fs.writeFileSync(path.join(output, 'settings.gradle'), "rootProject.name = 'conversation-file-regression'\n");
-    fs.writeFileSync(path.join(output, 'build.gradle'), `
-repositories { mavenCentral(); maven { url = "https://api.xposed.info/" } }
-configurations { compiler; xposed }
-dependencies {
-    compiler 'org.jetbrains.kotlin:kotlin-compiler-embeddable:${kotlin[1]}'
-    compiler 'org.jetbrains.kotlin:kotlin-stdlib:${kotlin[1]}'
-    compiler 'org.jetbrains:annotations:13.0'
-    xposed 'de.robv.android.xposed:api:82'
-}
-tasks.register('writeXposedClasspath') {
-    doLast { file('xposed.txt').text = configurations.xposed.asPath }
-}
-tasks.register('writeCompilerClasspath') {
-    doLast { file('classpath.txt').text = configurations.compiler.asPath }
-}
-`);
-    run(path.join(root, 'gradlew'), ['--no-daemon', '--console=plain', '-q', '-p', output, 'writeCompilerClasspath']);
-    const classpath = fs.readFileSync(path.join(output, 'classpath.txt'), 'utf8');
+    // 编译器依赖直接取自 Gradle 缓存，避免依赖本机 gradlew 与 JDK 版本。
+    const classpath = env.kotlinClasspath().compiler.join(path.delimiter);
     const artifact = path.join(output, 'file.jar');
     const quick = fs.readFileSync(path.join(root, 'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupQuickDialog.kt'), 'utf8');
     const start = quick.indexOf('private object ConversationGroupDocumentBridge {');
@@ -70,10 +57,22 @@ import java.util.concurrent.atomic.AtomicInteger
         const compileSdk = fs.readFileSync(path.join(root, 'app/build.gradle.kts'), 'utf8').match(/compileSdk\s*=\s*(\d+)/);
         if (!compileSdk) throw new Error('Cannot determine compileSdk');
         const platforms = path.join(sdk, 'platforms');
-        const match = fs.readdirSync(platforms).find(name => name === `android-${compileSdk[1]}` || name === `android-${compileSdk[1]}.0`);
+        const match = fs.readdirSync(platforms).find(name => name === 'android-' + compileSdk[1] || name === 'android-' + compileSdk[1] + '.0');
         const androidJar = match && path.join(platforms, match, 'android.jar');
-        if (!androidJar || !fs.existsSync(androidJar)) throw new Error(`Missing Android SDK ${compileSdk[1]} android.jar`);
-        run(path.join(root, 'gradlew'), ['--no-daemon', '--console=plain', '-q', '-p', output, 'writeXposedClasspath']);
+        if (!androidJar || !fs.existsSync(androidJar)) throw new Error('Missing Android SDK ' + compileSdk[1] + ' android.jar');
+        const kotlin = env.kotlinVersion();
+        fs.writeFileSync(path.join(output, 'settings.gradle'), "rootProject.name = 'conversation-file-regression'\n");
+        fs.writeFileSync(path.join(output, 'build.gradle'), `
+repositories { mavenCentral(); maven { url = "https://api.xposed.info/" } }
+configurations { xposed }
+dependencies {
+    xposed 'de.robv.android.xposed:api:82'
+}
+tasks.register('writeXposedClasspath') {
+    doLast { file('xposed.txt').text = configurations.xposed.asPath }
+}
+`);
+        runGradle(['--no-daemon', '--console=plain', '-q', '-p', output, 'writeXposedClasspath']);
         const xposed = fs.readFileSync(path.join(output, 'xposed.txt'), 'utf8');
         const realClasspath = [androidJar, xposed, classpath].join(path.delimiter);
         run(java, ['-Xmx256m', '-cp', classpath, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',

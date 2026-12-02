@@ -3,24 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
-const cache = process.argv[2] || path.join(os.homedir(), '.gradle/caches/modules-2/files-2.1');
-function jar(group, name, version) {
-    const directory = path.join(cache, group, name, version);
-    for (const hash of fs.readdirSync(directory)) {
-        const candidate = path.join(directory, hash, name + '-' + version + '.jar');
-        if (fs.existsSync(candidate)) return candidate;
-    }
-    throw new Error('Missing dependency: ' + directory);
-}
-const stdlib = jar('org.jetbrains.kotlin', 'kotlin-stdlib', '2.4.0');
-const compiler = [
-    jar('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', '2.4.0'), stdlib,
-    jar('org.jetbrains.kotlin', 'kotlin-reflect', '2.3.20'),
-    jar('org.jetbrains.kotlin', 'kotlin-script-runtime', '2.4.0'),
-    jar('org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', '1.8.0'),
-    jar('org.jetbrains', 'annotations', '13.0')
-];
-const root = path.resolve(__dirname, '..');
+const env = require('./lib/kotlin_test_env.cjs');
+const root = env.root;
+const { compiler, stdlib } = env.kotlinClasspath();
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'hchat-conversation-official-tests-'));
 const artifact = path.join(output, 'cursors.jar');
 const java = process.env.JAVA || 'java';

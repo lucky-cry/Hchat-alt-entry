@@ -33,6 +33,13 @@ reverse_case/
 *.log
 *.kva
 *.tmp
+Hchat-log-*.txt
+log.txt
+LSPosed_*.zip
+.tmp-*/
+
+# Local test dependencies
+scripts/tests/lib/
 
 # Temporary media/test output
 tmp_video_frames/

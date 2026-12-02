@@ -4,25 +4,8 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
-const cache = path.join(os.homedir(), '.gradle/caches/modules-2/files-2.1');
-function jar(group, name, version) {
-    const dir = path.join(cache, group, name, version);
-    for (const hash of fs.readdirSync(dir)) {
-        const candidate = path.join(dir, hash, `${name}-${version}.jar`);
-        if (fs.existsSync(candidate)) return candidate;
-    }
-    throw new Error(`Missing dependency: ${dir}`);
-}
-
-const stdlib = jar('org.jetbrains.kotlin', 'kotlin-stdlib', '2.4.0');
-const coroutines = jar('org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', '1.8.0');
-const compiler = [
-    jar('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', '2.4.0'),
-    stdlib,
-    jar('org.jetbrains.kotlin', 'kotlin-reflect', '2.3.20'),
-    coroutines,
-    jar('org.jetbrains', 'annotations', '13.0')
-];
+const env = require('./lib/kotlin_test_env.cjs');
+const { compiler, stdlib } = env.kotlinClasspath();
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'hchat-conversation-home-tests-'));
 const artifact = path.join(output, 'home.jar');
 function run(args) {
