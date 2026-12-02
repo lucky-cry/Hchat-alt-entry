@@ -1227,7 +1227,7 @@ object ConversationGroupRuntime {
             }
         }
         // Recovery information must reach disk before any native parent mutation.
-        saveOriginalParentRefs(prefs, account, plan.originalParents, forceWrite = plan.updates.isNotEmpty())
+        ConversationGroupParentRestoreStore.save(prefs, account, plan.originalParents, forceWrite = plan.updates.isNotEmpty())
         val successful = linkedSetOf<String>()
         plan.updates.entries.groupBy({ it.value }, { it.key }).forEach { (parent, talkers) ->
             talkers.chunked(200).forEach { chunk ->
@@ -1236,7 +1236,7 @@ object ConversationGroupRuntime {
             }
         }
         val remaining = plan.originalParents - successful.intersect(plan.restoring)
-        saveOriginalParentRefs(prefs, account, remaining)
+        ConversationGroupParentRestoreStore.save(prefs, account, remaining)
         return successful
     }
 
@@ -1246,7 +1246,7 @@ object ConversationGroupRuntime {
         if (account.isBlank()) return
         val database = WeChatApis.database() ?: return
         val prefs = HchatStorage.preferences(context, ConversationGroupStore.PREFS_NAME)
-        val originals = loadOriginalParentRefs(prefs, account)
+        val originals = ConversationGroupParentRestoreStore.load(prefs, account)
         val enabled = ConversationGroupStore.isEnabled(context)
         if (!enabled) {
             synchronized(lifecycleLock) {
@@ -1760,45 +1760,6 @@ object ConversationGroupRuntime {
             conversationStorage = candidate
         }
         syncAsync(context)
-    }
-
-    private fun loadOriginalParentRefs(
-        prefs: SharedPreferences,
-        account: String
-    ): Map<String, String> {
-        val root = JSONObject(prefs.getString(KEY_ORIGINAL_PARENT_REFS, "{}").orEmpty().ifBlank { "{}" })
-        if (!root.has(account)) return emptyMap()
-        val accountObject = root.getJSONObject(account)
-        return buildMap {
-            val keys = accountObject.keys()
-            while (keys.hasNext()) {
-                val talker = keys.next()
-                val parent = accountObject.get(talker)
-                require(parent is String) { "原始会话父级格式异常: account=$account talker=$talker" }
-                if (talker.isNotBlank()) put(talker, parent)
-            }
-        }
-    }
-
-    private fun saveOriginalParentRefs(
-        prefs: SharedPreferences,
-        account: String,
-        values: Map<String, String>,
-        forceWrite: Boolean = false
-    ) {
-        val root = JSONObject(prefs.getString(KEY_ORIGINAL_PARENT_REFS, "{}").orEmpty().ifBlank { "{}" })
-        if (values.isEmpty()) {
-            root.remove(account)
-        } else {
-            val accountObject = JSONObject()
-            values.forEach { (talker, parentRef) -> accountObject.put(talker, parentRef) }
-            root.put(account, accountObject)
-        }
-        val updated = root.toString()
-        if (!forceWrite && updated == prefs.getString(KEY_ORIGINAL_PARENT_REFS, "{}")) return
-        check(prefs.edit().putString(KEY_ORIGINAL_PARENT_REFS, updated).commit()) {
-            "保存原始 parentRef 失败: account=$account"
-        }
     }
 
     private class ConversationMenuTarget(activity: Activity, val talker: String) {
