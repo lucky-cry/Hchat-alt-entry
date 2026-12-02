@@ -137,27 +137,7 @@ for (const entry of notBaseFeature) {
         errors.push('功能未继承 BaseFeature，生命周期清理不受保护: ' + entry);
     }
 }
-const MAX_HARD = 2000;
-const MAX_WATCH = 1500;
-const NEW_FILE_LIMIT = 1200;
-const GROWTH_TOLERANCE = 25;
-
-// 文件规模只作观察指标：维护性优先按职责边界拆，禁止为了过门禁而硬拆。
-// 这里只在文件比基线明显变长时提示，不阻塞提交。
-for (const [rel, lines] of size) {
-    const known = baseline.files[rel];
-    if (known === undefined) {
-        if (lines > NEW_FILE_LIMIT) warnings.push('新增较大文件（' + lines + ' 行，观察）: ' + rel);
-        continue;
-    }
-    if (lines > known + GROWTH_TOLERANCE) {
-        warnings.push('文件明显变长（' + known + ' -> ' + lines + '，观察）: ' + rel);
-    } else if (lines > MAX_HARD) {
-        warnings.push('超大文件（' + lines + ' 行，观察）: ' + rel);
-    } else if (lines > MAX_WATCH) {
-        warnings.push('大文件（' + lines + ' 行，观察）: ' + rel);
-    }
-}
+// 文件规模不再作为门禁或拆分依据：只看职责边界，不看行数。
 
 const isLocatorFile = rel =>
     rel.startsWith('app/src/main/java/h/Hchat/dexkit/') ||
@@ -196,8 +176,6 @@ for (const rel of baseline.slicingScripts) {
 }
 
 const totalLines = [...size.values()].reduce((sum, value) => sum + value, 0);
-const above2000 = [...size.values()].filter(value => value > MAX_HARD).length;
-const above1500 = [...size.values()].filter(value => value > MAX_WATCH).length;
 const dexkitTotal = [...dexkit.entries()]
     .filter(([rel]) => !isLocatorFile(rel))
     .reduce((sum, [, calls]) => sum + calls, 0);
@@ -205,7 +183,6 @@ const dexkitTotal = [...dexkit.entries()]
 if (updateBaseline) {
     const next = {
         generatedAt: new Date().toISOString(),
-        files: Object.fromEntries([...size.entries()].filter(([, lines]) => lines > NEW_FILE_LIMIT).sort()),
         dexkit: Object.fromEntries([...dexkit.entries()].filter(([rel]) => !isLocatorFile(rel)).sort()),
         uiEntry: uiEntry.slice().sort(),
         pinnedKotlin: pinnedKotlin.slice().sort(),
@@ -216,8 +193,8 @@ if (updateBaseline) {
     console.log('已更新基线: ' + path.relative(root, baselinePath));
 }
 
-console.log('源码文件: ' + size.size + '，总行数: ' + totalLines);
-console.log('>2000 行: ' + above2000 + '，>1500 行: ' + above1500 + '，DexKit 直调: ' + dexkitTotal);
+console.log('源码文件: ' + size.size + '，总行数: ' + totalLines + '（仅统计，不作门禁）');
+console.log('DexKit 直调: ' + dexkitTotal);
 console.log('UI 入口反向依赖: ' + uiEntry.length + '，版本硬编码脚本: ' + pinnedKotlin.length + '，源码切片测试: ' + slicingScripts.length);
 console.log('功能注册: ' + registered.length + '，可解析 featureId: ' + featureIds.size + '，未继承 BaseFeature: ' + notBaseFeature.length);
 for (const warning of warnings.slice(0, 40)) console.log('WARN  ' + warning);

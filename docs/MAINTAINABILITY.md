@@ -45,7 +45,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 
 门禁会检查：注册类是否存在、是否继承 `BaseFeature`、`featureId` 是否重复（当前 93 个可解析 ID，无重复）。
 
-## 三、硬规则与观察指标
+## 三、硬规则
 
 **硬规则（违反会失败）**
 
@@ -53,11 +53,10 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 2. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
 3. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
 
-**观察指标（只提示，不阻塞）**
+**没有行数要求**
 
-- 文件行数（>1500 / >2000）与"比基线明显变长"：只作提示。
-- **不要为了过门禁而硬拆文件**；拆分只按职责边界做。维护性的目标是"改一个行为只改一处、出问题能顺着日志找到入口"，
-  不是"每个文件都小于 N 行"。见第四节重构手册与 [DEBUGGING.md](DEBUGGING.md)。
+文件行数**不在门禁里，也不作为拆分依据**。拆分只按职责边界；判断标准是"改一个行为只改一处、出问题能顺着日志找到入口"，不是"每个文件小于 N 行"。
+需要合并时也照样合并：把只为减少行数而被搬到顶层的私有状态/常量/辅助函数收回原类，恢复封装。见第四节重构手册与 [DEBUGGING.md](DEBUGGING.md)。
 
 ### 测试策略
 
@@ -75,7 +74,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 
 ### 基线制度
 
-- 基线文件：`scripts/architecture-baseline.json`；硬规则的基线（DexKit/UI/版本）只允许**下调**，文件行数基线仅用于观察。
+- 基线文件：`scripts/architecture-baseline.json`；硬规则的基线（DexKit/UI/版本/切片测试）只允许**下调**。
 - 需要更新基线时，必须是独立提交，并在提交信息里写清楚"为什么增加/为什么降低"。
 - 新增代码触发的失败不要靠改基线绕过；先改代码，改不动再讨论。
 
@@ -90,7 +89,9 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 - **actions**：一次性的业务动作；
 - **support**：纯函数与格式转换。
 
-按行数拆只会得到更多互相引用的碎片。
+按行数拆只会得到更多互相引用的碎片；反过来说，**发现某次拆分只是为了压行数、反而破坏了封装（私有状态/常量被提到顶层、调用方要补 import），就直接合并回去**，不用顾虑文件变大。
+
+已合并的例子：`CustomNotificationSupport`、`MessageForwardSupport/Types`、`VoiceForwardSupport`、`ScriptPluginAgentWorkspaceSupport` 均收回到原 `Runtime/Hooker/Tools` 类，恢复 `private` 可见性与对象内状态所有权。
 
 ### 4.2 状态外移必须保留并发语义
 
@@ -138,20 +139,18 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 - 关键路径至少记录：入口、关键 ID/参数、分支、最终结果；
 - 失败分支必须带异常与关键参数；正式版保留少量关键失败日志。
 
-## 六、度量基线（2026-12-02）
+## 六、度量基线（只记录事实，不设行数目标）
 
 | 指标 | 当前 | 目标 |
 | --- | --- | --- |
-| 源码文件 / 总行数 | 990 / 325815 | 只增功能，不增碎片 |
-| >1500 行文件 | 12 | ≤8 |
-| >2000 行文件 | 2 | 0 |
-| DexKit 直调点 | 38 原始 / 0 在功能包 | 保持 0，新增只在定位器 |
+| DexKit 直调点 | 0 在功能包 | 保持 0，新增只在定位器 |
 | hooks→UI 入口依赖 | 2 | 0 |
 | 硬编码 Kotlin 版本的测试脚本 | 12 | 0 |
-| 源码切片式测试 | 5 个分组脚本中 9 处切片 | 逐步改为"真实文件 + 测试桩" |
+| 源码切片式测试脚本 | 7 | 只减不增 |
+| 功能注册 / 可解析 featureId | 94 / 93 | 保持无重复 |
 
 > 基线以 `scripts/check_architecture.cjs` 的输出为准；上表只用于阶段汇报。
-> 第三方 vendored 代码（`app/src/main/java/bsh/**`，BeanShell）不参与文件规模统计。
+> 文件行数只统计不设限。第三方 vendored 代码（`app/src/main/java/bsh/**`，BeanShell）仍在统计外。
 
 ## 七、阶段路线
 
@@ -160,7 +159,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 | 0 止血 | 修行为偏差、修测试链、推 CI | 5 个分组回归全绿、CI 有结果、工作区干净 |
 | 1 定契约 | 本文档、门禁脚本、生命周期审视 | 门禁可跑、基线入库 |
 | 2 定位层收敛 | 90 处 findMethod 归并到 `dexkit/locators` 与 `*Locator.kt` | 功能包内 0（已达），新增直调即失败 |
-| 3 按边界拆分 | DexFinder、脚本 Agent、通知/语音等大件 | >2000 行归零，>1500 行 ≤8 |
+| 3 按边界整理 | 只在职责真实分界处拆分；不按行数 | 无行数指标；合并回破坏封装的拆分 |
 | 4 验证体系 | 源码切片测试改造、CI 常态化、冒烟清单 | 切片测试为 0，push 即绿 |
 
 ## 八、禁止事项

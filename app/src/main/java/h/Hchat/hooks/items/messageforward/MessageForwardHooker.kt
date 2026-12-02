@@ -1463,8 +1463,6 @@ internal class MessageForwardHooker(
     }
 
 
-
-
     private fun toast(activity: Activity?, message: String) {
         val target = activity?.takeUnless { it.isFinishing } ?: currentActivity() ?: return
         main.post { Toast.makeText(target, message, Toast.LENGTH_SHORT).show() }
@@ -1486,5 +1484,144 @@ internal class MessageForwardHooker(
             MessageForwardSettings.KEY_FAVORITE_FORWARD_ENABLE,
             MessageForwardSettings.DEFAULT_ENABLE
         )
+    }
+
+    private val bindingsByItem = Collections.synchronizedMap(WeakHashMap<MenuItem, MessageBinding>())
+    private val bindingsByGroup = ConcurrentHashMap<Int, MessageBinding>()
+    private val messageIdMethods = ConcurrentHashMap<Class<*>, Method>()
+    private fun menuIconResId(view: View?, iconName: String): Int {
+        val iconContext = view?.context ?: WeChatApis.currentActivity()?.currentActivity() ?: return 0
+        val resources = iconContext.resources
+        val packageName = iconContext.packageName
+        for (type in arrayOf("raw", "drawable")) {
+            val id = resources.getIdentifier(iconName, type, packageName)
+            if (id != 0) return id
+        }
+        return 0
+    }
+
+    private fun readMenuGroupId(menu: Any): Int {
+        val size = (KavaReflector.invokeMethod(menu, "size") as? Number)?.toInt() ?: 0
+        for (index in 0 until size) {
+            val item = KavaReflector.invokeMethod(menu, "getItem", index) as? MenuItem ?: continue
+            return item.groupId
+        }
+        return 0
+    }
+
+    private fun resolveNativeMessage(source: Any?): Any? {
+        val tag = if (source is View) source.tag else source
+        if (tag == null) return null
+        if (isNativeMessageClass(tag.javaClass) && messageId(tag) > 0L) return tag
+        var current: Class<*>? = tag.javaClass
+        while (current != null && current != Any::class.java) {
+            for (field in KavaReflector.declaredFields(current)) {
+                if (KavaReflector.isStatic(field) || !isNativeMessageClass(field.type)) continue
+                val value = KavaReflector.readField(field, tag) ?: continue
+                if (messageId(value) > 0L) return value
+            }
+            current = current.superclass
+        }
+        current = tag.javaClass
+        while (current != null && current != Any::class.java) {
+            for (method in KavaReflector.declaredMethods(current)) {
+                if (KavaReflector.isStatic(method) || method.parameterTypes.isNotEmpty()) continue
+                if (!isNativeMessageClass(method.returnType)) continue
+                val value = KavaReflector.invoke(method, tag) ?: continue
+                if (messageId(value) > 0L) return value
+            }
+            current = current.superclass
+        }
+        return null
+    }
+
+    private fun isNativeMessageClass(clazz: Class<*>): Boolean {
+        return clazz.name.startsWith("com.tencent.mm.storage.")
+    }
+
+    private fun nativeMessageType(message: Any): Int? {
+        val type = (KavaReflector.invokeMethod(message, "getType") as? Number)?.toInt()
+            ?: (KavaReflector.readField(message, "field_type") as? Number)?.toInt()
+            ?: (KavaReflector.readField(message, "type") as? Number)?.toInt()
+            ?: return null
+        return WeChatMessageTypes.normalize(type)
+    }
+
+    private fun messageId(message: Any): Long {
+        messageIdMethods[message.javaClass]?.let { method ->
+            (KavaReflector.invoke(method, message) as? Number)?.toLong()?.let { return it }
+        }
+        val method = KavaReflector.declaredMethods(message.javaClass).firstOrNull { candidate ->
+            candidate.parameterTypes.isEmpty() &&
+                candidate.name in setOf("getMsgId", "getMsgID", "getId") &&
+                (candidate.returnType == java.lang.Long.TYPE || candidate.returnType == java.lang.Long::class.java)
+        }
+        if (method != null) {
+            messageIdMethods.putIfAbsent(message.javaClass, method)
+            (KavaReflector.invoke(method, message) as? Number)?.toLong()?.let { return it }
+        }
+        for (name in arrayOf("field_msgId", "msgId", "msgID")) {
+            (KavaReflector.readField(message, name) as? Number)?.toLong()?.let { return it }
+        }
+        return 0L
+    }
+    private fun consumeBinding(item: MenuItem): MessageBinding? {
+        val binding = bindingsByItem.remove(item) ?: bindingsByGroup.remove(item.groupId)
+        clearBindings()
+        return binding
+    }
+
+    private fun clearBindings() {
+        bindingsByItem.clear()
+        bindingsByGroup.clear()
+    }
+    private fun findActivity(context: Context?): Activity? {
+        var current = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
+    }
+
+    private fun currentActivity(): Activity? {
+        return (WeChatApis.currentActivity()?.currentActivity() as? Activity)
+            ?.takeUnless { it.isFinishing || it.isDestroyed }
+    }
+
+    private data class MessageBinding(
+        val nativeMessage: Any,
+        val activity: WeakReference<Activity>? = null,
+        val view: WeakReference<View>? = null
+    )
+
+    private data class MomentsPreparation(
+        val intent: Intent? = null,
+        val error: String = ""
+    )
+
+    private data class FavoriteShareData(
+        val type: Int,
+        val text: String,
+        val path: String?
+    )
+
+    private data class LabelTargets(
+        val title: String,
+        val summary: String,
+        val targetIds: List<String>
+    )
+
+    private companion object {
+        private const val MENU_TITLE = "转发[H]"
+        private const val MULTI_MOMENTS_MENU_ITEM_ID = 0x48434d50
+        private const val MULTI_MOMENTS_MENU_TITLE = "转发到朋友圈[H]"
+        private const val FAVORITE_FORWARD_MENU_ITEM_ID = 0x48434641
+        private const val FAVORITE_FORWARD_MENU_TITLE = "转发[H]"
+        private const val FAVORITE_CLICK_DEDUP_MS = 1_500L
+        private const val SNS_FORWARD_MENU_TITLE = "转发[H]"
+        private const val SNS_UPLOAD_ACTIVITY = "com.tencent.mm.plugin.sns.ui.SnsUploadUI"
+        private const val MAX_MOMENTS_IMAGES = 9
+        private val MOMENTS_VIDEO_TYPES = setOf(WeChatMessageTypes.VIDEO, 62)
     }
 }

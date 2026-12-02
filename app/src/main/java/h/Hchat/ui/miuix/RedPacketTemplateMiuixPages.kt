@@ -18,7 +18,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import h.Hchat.hooks.items.customnotify.CustomNotificationRuntime
-import h.Hchat.hooks.items.customnotify.freezeRingtoneUri
 import h.Hchat.hooks.items.payment.core.RedPacketRuleBinding
 import h.Hchat.hooks.items.payment.core.RedPacketRuleConfig
 import h.Hchat.hooks.items.payment.core.RedPacketRuleTemplate
@@ -472,7 +471,7 @@ internal fun RedPacketTemplatePage(
                                 val onPicked: (String) -> Unit = { uri ->
                                     if (uri.isNotBlank()) {
                                         notifySoundUri = if (notifySoundMode == RedPacketSettings.NOTIFY_SOUND_MODE_CUSTOM) {
-                                            freezeRingtoneUri(context, uri)
+                                            CustomNotificationRuntime.freezeRingtoneUri(context, uri)
                                         } else {
                                             uri
                                         }

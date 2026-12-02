@@ -1979,4 +1979,74 @@ internal class VoiceForwardHooker(
         }
     }
 
+    private fun unwrapActivity(context: Context?): Activity? {
+        var current = context
+        repeat(6) {
+            when (current) {
+                is Activity -> return current
+                is ContextWrapper -> current = current.baseContext
+                else -> return null
+            }
+        }
+        return null
+    }
+
+    private fun menuIconResId(view: View?, iconName: String): Int {
+        val iconContext = view?.context ?: WeChatApis.currentActivity()?.currentActivity() ?: return 0
+        val resources = iconContext.resources
+        val packageName = iconContext.packageName
+        for (type in arrayOf("raw", "drawable")) {
+            val id = resources.getIdentifier(iconName, type, packageName)
+            if (id != 0) return id
+        }
+        return 0
+    }
+
+    private data class ContactRow(
+        val id: String,
+        val label: String,
+        val group: Boolean,
+        val avatarUrl: String,
+        val avatarBackupUrl: String,
+        val labels: List<String>,
+        val searchAliases: List<String>
+    )
+
+    private data class CachedContacts(
+        val contacts: List<ContactRow>,
+        val cachedAt: Long
+    ) {
+        fun isValid(): Boolean = contacts.isNotEmpty() && System.currentTimeMillis() - cachedAt <= 60_000L
+    }
+
+    private data class VoiceSource(
+        val path: String,
+        val durationMillis: Int,
+        val deleteAfterUse: Boolean = false
+    )
+    private data class SaveResult(val success: Boolean, val file: File?, val error: String)
+    private companion object {
+        private val FAVORITE_SEARCH_UI_NAMES = setOf(
+            "com.tencent.mm.plugin.fav.ui.FavSearchUI",
+            "com.tencent.mm.plugin.fav.ui.FavFilterUI"
+        )
+        private const val FAVORITE_SELECT_UI_CLASS = "com.tencent.mm.plugin.fav.ui.FavSelectUI"
+        private val FAVORITE_SELECTOR_UI_NAMES = setOf(
+            FAVORITE_SELECT_UI_CLASS,
+            "com.tencent.mm.plugin.fav.ui.FavSearchUI",
+            "com.tencent.mm.plugin.fav.ui.FavFilterUI"
+        )
+        private const val DEFAULT_VOICE_DURATION_MS = 1000
+        private const val MULTI_VOICE_NATIVE_FORWARD_ID = 0x4843564d
+        private const val MULTI_VOICE_NATIVE_FORWARD_TITLE = "逐条转发语音[H]"
+        private const val MULTI_VOICE_MERGE_ID = 0x4843564e
+        private const val MULTI_VOICE_MERGE_TITLE = "合并语音[H]"
+        private const val MENU_FORWARD_ID = 0x48435646
+        private const val MENU_SAVE_ID = 0x48435653
+        private const val MENU_FORWARD_TITLE = "转发[H]"
+        private const val MENU_SAVE_TITLE = "保存[H]"
+        private const val SAVE_MP3_HZ = 24000
+        private const val FILE_TYPE_SILK = 1
+        private const val FAVORITE_VOICE_TYPE = 3
+    }
 }
