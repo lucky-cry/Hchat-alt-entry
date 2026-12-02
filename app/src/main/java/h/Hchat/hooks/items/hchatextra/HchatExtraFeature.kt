@@ -125,7 +125,6 @@ private class HchatExtraHooker(
         HideChatAvatarSettings.PREFS_NAME
     )
     private val methodPrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache")
-    private val hookedMethods = Collections.newSetFromMap(ConcurrentHashMap<Method, Boolean>())
     private val hookedClasses = Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val holderTimeFieldCache = ConcurrentHashMap<Class<*>, Field>()
@@ -225,7 +224,7 @@ private class HchatExtraHooker(
             "web_risk_intercept_enabled",
             listOf("MicroMsg.WebViewHighRiskAdH5Interceptor", "isInterceptEnabled, expt=")
         ) ?: return false
-        hooked = hookOnce(intercept) { param ->
+        hooked = HchatExtraHookSupport.hookOnce(intercept) { param ->
             if (enabled(HchatExtraSettings.KEY_SKIP_WEB_RISK, HchatExtraSettings.DEFAULT_SKIP_WEB_RISK)) {
                 param.result = false
             }
@@ -236,7 +235,7 @@ private class HchatExtraHooker(
             listOf("http", "https")
         ).firstOrNull { it.returnType == java.lang.Boolean.TYPE || it.returnType == java.lang.Boolean::class.java }
             ?: return hooked
-        hooked = hookOnce(safe) { param ->
+        hooked = HchatExtraHookSupport.hookOnce(safe) { param ->
             if (enabled(HchatExtraSettings.KEY_SKIP_WEB_RISK, HchatExtraSettings.DEFAULT_SKIP_WEB_RISK)) {
                 param.result = true
             }
@@ -247,7 +246,7 @@ private class HchatExtraHooker(
     private fun installRedPacketDetails(): Boolean {
         var hooked = false
         locateRedPacketTimeFormatterMethod()?.let { method ->
-            hooked = hookAfterOnce(method) { param ->
+            hooked = HchatExtraHookSupport.hookAfterOnce(method) { param ->
                 if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookAfterOnce
                 val timestamp = (param.args?.getOrNull(1) as? Number)?.toLong()
                     ?.takeIf { it in RED_PACKET_TIME_MILLIS_RANGE }
@@ -260,7 +259,7 @@ private class HchatExtraHooker(
             listOf("MicroMsg.LuckyMoneyDetailUI", "try get user contact: %s")
         )
         if (bindMethod != null) {
-            hooked = hookAfterOnce(bindMethod) { param ->
+            hooked = HchatExtraHookSupport.hookAfterOnce(bindMethod) { param ->
                 if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookAfterOnce
                 HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, MessageDetailsHolderLocator::findRootView, HchatExtraReflection::methodsRecursive, HchatExtraReflection::fieldsRecursive)
             } || hooked
@@ -282,7 +281,7 @@ private class HchatExtraHooker(
                         method.parameterTypes[1] == String::class.java &&
                         JSONObject::class.java.isAssignableFrom(method.parameterTypes[2])
                 }?.let { method ->
-                    hooked = hookOnce(method) { param ->
+                    hooked = HchatExtraHookSupport.hookOnce(method) { param ->
                         if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookOnce
                         val json = param.args?.getOrNull(2) as? JSONObject ?: return@hookOnce
                         HchatExtraRedPacketData.processRedPacketJson(json)
@@ -324,14 +323,14 @@ private class HchatExtraHooker(
             ?: return false
         val firstInstall = hookedClasses.add(clazz)
         KavaReflector.findMethodRecursive(clazz, "initView")?.let { method ->
-            hooked = hookAfterOnce(method) { param ->
+            hooked = HchatExtraHookSupport.hookAfterOnce(method) { param ->
                 val activity = param.thisObject as? Activity ?: return@hookAfterOnce
                 if (!enabled(HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY, HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY)) return@hookAfterOnce
                 HchatExtraGroupHistory.installFromList(activity, context)
             } || hooked
         }
         HchatExtraReflection.methodsRecursive(clazz).firstOrNull { it.name == "onPreferenceTreeClick" }?.let { method ->
-            hooked = hookOnce(method) { param ->
+            hooked = HchatExtraHookSupport.hookOnce(method) { param ->
                 val activity = param.thisObject as? Activity ?: return@hookOnce
                 if (!enabled(HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY, HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY)) return@hookOnce
                 val pref = HchatExtraGroupHistory.clickedPreference(param.args)
@@ -408,38 +407,6 @@ private class HchatExtraHooker(
         messageDetailsRetryListeners.cancel(root)
         removeMessageDetailsFromRoot(root)
         return state
-    }
-
-    private fun hookOnce(method: Method, block: (HookParam) -> Unit): Boolean {
-        if (!hookedMethods.add(method)) return true
-        return runCatching {
-            HookRegistry.get().hook(method, object : HookCallback {
-                override fun before(param: HookParam) {
-                    runCatching { block(param) }.onFailure { logger("Hchat扩展Hook执行失败: ${method.name}", it) }
-                }
-            })
-            true
-        }.getOrElse {
-            hookedMethods.remove(method)
-            logger("Hchat扩展Hook安装失败: ${method.name}", it)
-            false
-        }
-    }
-
-    private fun hookAfterOnce(method: Method, block: (HookParam) -> Unit): Boolean {
-        if (!hookedMethods.add(method)) return true
-        return runCatching {
-            HookRegistry.get().hook(method, object : HookCallback {
-                override fun after(param: HookParam) {
-                    runCatching { block(param) }.onFailure { logger("Hchat扩展Hook执行失败: ${method.name}", it) }
-                }
-            })
-            true
-        }.getOrElse {
-            hookedMethods.remove(method)
-            logger("Hchat扩展Hook安装失败: ${method.name}", it)
-            false
-        }
     }
 
     private fun locateMethod(cacheName: String, strings: List<String>, searchPackage: String? = null): Method? {
