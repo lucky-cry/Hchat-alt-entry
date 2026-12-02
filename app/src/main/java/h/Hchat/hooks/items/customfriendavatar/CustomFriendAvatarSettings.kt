@@ -20,8 +20,8 @@ object CustomFriendAvatarSettings {
     const val KEY_CONFIGURED_FRIENDS = "configured_friends"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_SCOPE = true
-    const val DEFAULT_MENU = true
+    const val DEFAULT_SCOPE = false
+    const val DEFAULT_MENU = false
 
     fun enabled(context: Context): Boolean = preferences(context).getBoolean(KEY_ENABLE, DEFAULT_ENABLE)
 

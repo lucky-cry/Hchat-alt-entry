@@ -12,7 +12,7 @@ object ChatTimeStyleSettings {
     const val MODE_CUSTOM = "custom"
     const val MODE_HIDDEN = "hidden"
 
-    const val DEFAULT_ENABLE = true
+    const val DEFAULT_ENABLE = false
     const val DEFAULT_MODE = MODE_ORIGINAL
     const val DEFAULT_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss"
 

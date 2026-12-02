@@ -271,7 +271,7 @@ class MessageBlockSettings(context: Context?) {
                     result += MessageBlockTemplate(
                         id = obj.optString("id").ifBlank { System.currentTimeMillis().toString() + "_" + i },
                         name = obj.optString("name").ifBlank { "模板 ${i + 1}" },
-                        enabled = obj.optBoolean("enabled", true),
+                        enabled = obj.optBoolean("enabled", false),
                         mode = obj.optInt("mode", MODE_TARGETS),
                         targets = obj.optString("targets"),
                         targetGroupMembers = obj.optString("targetGroupMembers"),

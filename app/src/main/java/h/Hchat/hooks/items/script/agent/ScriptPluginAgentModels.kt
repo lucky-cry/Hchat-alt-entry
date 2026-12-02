@@ -14,9 +14,9 @@ data class ScriptPluginAgentConfig(
     val apiKey: String,
     val model: String,
     val mcpServers: List<ScriptPluginAgentMcpServer> = emptyList(),
-    val autoCompactEnabled: Boolean = true,
+    val autoCompactEnabled: Boolean = false,
     val compactTokenThreshold: Int = 24_000,
-    val webSearchEnabled: Boolean = true,
+    val webSearchEnabled: Boolean = false,
     val workspaceWriteApprovalMode: String = ScriptPluginAgentSettings.WRITE_APPROVAL_ASK,
     val promptCacheMode: String = ScriptPluginAgentSettings.DEFAULT_PROMPT_CACHE_MODE,
     val endpointMode: String = ScriptPluginAgentSettings.ENDPOINT_MODE_OPENAI_COMPATIBLE,
@@ -28,7 +28,7 @@ data class ScriptPluginAgentConfig(
 data class ScriptPluginAgentMcpServer(
     val id: String,
     val name: String,
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val endpoint: String = "",
     val authorization: String = ""
 )
@@ -149,7 +149,7 @@ data class ScriptPluginAgentResumeState(
     val taskGoal: String = "",
     val workContext: String = "",
     val workspaceCheckpoint: ScriptPluginAgentWorkspaceCheckpoint? = null,
-    val autoOpen: Boolean = true,
+    val autoOpen: Boolean = false,
     val startedAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = startedAt
 )

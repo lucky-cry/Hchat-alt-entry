@@ -208,10 +208,10 @@ private class MomentsAutoCommentRuntime(
         val ageSeconds = nowSeconds() - post.createTimeSeconds
         if (ageSeconds !in 0..maxAge * 3600L) return "超过${maxAge}小时"
         val typeAllowed = when (post.type) {
-            SnsContentKind.TEXT -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_TEXT, true)
+            SnsContentKind.TEXT -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_TEXT, false)
             SnsContentKind.IMAGE,
-            SnsContentKind.LIVE_PHOTO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_IMAGE, true)
-            SnsContentKind.VIDEO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_VIDEO, true)
+            SnsContentKind.LIVE_PHOTO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_IMAGE, false)
+            SnsContentKind.VIDEO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_VIDEO, false)
             SnsContentKind.LINK,
             SnsContentKind.VIDEO_LINK -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_LINK, false)
             SnsContentKind.MUSIC -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_ALLOW_MUSIC, false)
@@ -220,15 +220,15 @@ private class MomentsAutoCommentRuntime(
         }
         if (!typeAllowed) return "已过滤${post.type.label}类型"
         val keywordEnabled = when (post.type) {
-            SnsContentKind.TEXT -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_TEXT, true)
+            SnsContentKind.TEXT -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_TEXT, false)
             SnsContentKind.IMAGE,
-            SnsContentKind.LIVE_PHOTO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_IMAGE, true)
-            SnsContentKind.VIDEO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_VIDEO, true)
+            SnsContentKind.LIVE_PHOTO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_IMAGE, false)
+            SnsContentKind.VIDEO -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_VIDEO, false)
             SnsContentKind.LINK,
             SnsContentKind.MUSIC,
             SnsContentKind.VIDEO_LINK,
             SnsContentKind.OTHER,
-            SnsContentKind.UNKNOWN -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_CARD, true)
+            SnsContentKind.UNKNOWN -> prefs.getBoolean(MomentsAutoCommentSettings.KEY_KEYWORD_CARD, false)
         }
         val keywordRaw = when (post.type) {
             SnsContentKind.TEXT -> prefs.getString(MomentsAutoCommentSettings.KEY_KEYWORDS_TEXT, "")

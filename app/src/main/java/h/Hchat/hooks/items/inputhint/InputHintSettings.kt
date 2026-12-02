@@ -33,7 +33,7 @@ object InputHintSettings {
     const val KEY_FILE_MESSAGES = "input_hint_file_messages"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_STATISTICS_ENABLE = true
+    const val DEFAULT_STATISTICS_ENABLE = false
 
     const val VAR_TOTAL_MESSAGES = "\${totalMsg}"
     const val VAR_TEXT_MESSAGES = "\${textMsg}"

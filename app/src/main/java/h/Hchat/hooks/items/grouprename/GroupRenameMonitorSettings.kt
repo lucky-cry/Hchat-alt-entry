@@ -69,7 +69,7 @@ object GroupRenameMonitorSettings {
                         GroupRenameReplyTemplate(
                             id = obj.optString("id").ifBlank { "rename_${System.currentTimeMillis()}_$index" },
                             name = obj.optString("name").ifBlank { "模板 ${index + 1}" },
-                            enabled = obj.optBoolean("enabled", true),
+                            enabled = obj.optBoolean("enabled", false),
                             delaySeconds = obj.optInt("delaySeconds", DEFAULT_DELAY_SECONDS).coerceIn(0, 600),
                             promptType = normalizePromptType(obj.optString("promptType", DEFAULT_PROMPT_TYPE)),
                             bothOrder = normalizeBothOrder(obj.optString("bothOrder", DEFAULT_BOTH_ORDER)),

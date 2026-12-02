@@ -15,7 +15,7 @@ object ScriptPluginAgentPrompt {
     fun build(
         context: Context,
         request: ScriptPluginAgentRequest,
-        webSearchEnabled: Boolean = true,
+        webSearchEnabled: Boolean = false,
         nativeToolsEnabled: Boolean = false
     ): String {
         val parts = buildParts(context, request, webSearchEnabled, nativeToolsEnabled)
@@ -27,7 +27,7 @@ object ScriptPluginAgentPrompt {
     fun buildParts(
         context: Context,
         request: ScriptPluginAgentRequest,
-        webSearchEnabled: Boolean = true,
+        webSearchEnabled: Boolean = false,
         nativeToolsEnabled: Boolean = false
     ): Parts {
         val guide = loadGuide(context)

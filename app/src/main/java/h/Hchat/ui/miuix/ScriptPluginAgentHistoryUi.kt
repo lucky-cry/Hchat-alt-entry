@@ -591,7 +591,7 @@ internal fun ScriptPluginAgentHistoryDrawer(
     var dragOrderChanged by remember { mutableStateOf(false) }
     var orderedSessions by remember { mutableStateOf(sessions) }
     var showGestureHint by remember {
-        mutableStateOf(uiPrefs.getBoolean(KEY_AGENT_HISTORY_GESTURE_HINT, true))
+        mutableStateOf(uiPrefs.getBoolean(KEY_AGENT_HISTORY_GESTURE_HINT, false))
     }
     var titleDraft by remember { mutableStateOf("") }
     val actionSession = actionSessionId?.let { id -> orderedSessions.firstOrNull { it.id == id } }

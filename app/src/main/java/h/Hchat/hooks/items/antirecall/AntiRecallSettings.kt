@@ -9,5 +9,5 @@ object AntiRecallSettings {
 
     const val DEFAULT_ENABLE = false
     const val DEFAULT_KEEP_SELF_RECALL = false
-    const val DEFAULT_SHOW_NOTICE = true
+    const val DEFAULT_SHOW_NOTICE = false
 }

@@ -91,14 +91,14 @@ class KeywordNotificationSettings(context: Context?) {
         const val KEY_AT_ALL_TOAST = "keyword_notify_at_all_toast"
 
         const val DEFAULT_ENABLE = false
-        const val DEFAULT_NOTIFY = true
-        const val DEFAULT_NOTIFY_SOUND = true
-        const val DEFAULT_NOTIFY_VIBRATE = true
-        const val DEFAULT_TOAST = true
+        const val DEFAULT_NOTIFY = false
+        const val DEFAULT_NOTIFY_SOUND = false
+        const val DEFAULT_NOTIFY_VIBRATE = false
+        const val DEFAULT_TOAST = false
         const val DEFAULT_ANY_GROUP = false
         const val DEFAULT_ANY_PRIVATE = false
-        const val DEFAULT_AT_ME = true
-        const val DEFAULT_AT_ALL = true
+        const val DEFAULT_AT_ME = false
+        const val DEFAULT_AT_ALL = false
         const val DEFAULT_QUIET = false
         const val DEFAULT_FILTER_MODE = false
         const val DEFAULT_QUIET_START = "22:00:00"

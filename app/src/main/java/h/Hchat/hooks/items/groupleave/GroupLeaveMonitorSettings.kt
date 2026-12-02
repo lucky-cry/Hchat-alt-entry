@@ -61,8 +61,8 @@ object GroupLeaveMonitorSettings {
     const val DEFAULT_INVITE_DETAIL_ENABLE = false
     const val DEFAULT_INVITE_NOTICE_TEXT = "邀请者：%inviterName% (%inviterWxid%)\n被邀请者：%inviteeName% (%inviteeWxid%)\n累计邀请：%inviteCount%"
     const val DEFAULT_REPLY_ENABLE = false
-    const val DEFAULT_JOIN_REPLY_ENABLE = true
-    const val DEFAULT_LEFT_REPLY_ENABLE = true
+    const val DEFAULT_JOIN_REPLY_ENABLE = false
+    const val DEFAULT_LEFT_REPLY_ENABLE = false
     const val DEFAULT_DELAY_SECONDS = 0
     const val PROMPT_TEXT = "text"
     const val PROMPT_CARD = "card"
@@ -100,7 +100,7 @@ object GroupLeaveMonitorSettings {
                 result += GroupLeaveReplyTemplate(
                     id = obj.optString("id").ifBlank { System.currentTimeMillis().toString() + "_" + i },
                     name = obj.optString("name").ifBlank { "模板 ${i + 1}" },
-                    enabled = obj.optBoolean("enabled", true),
+                    enabled = obj.optBoolean("enabled", false),
                     joinEnabled = obj.optBoolean("joinEnabled", DEFAULT_JOIN_REPLY_ENABLE),
                     leftEnabled = obj.optBoolean("leftEnabled", DEFAULT_LEFT_REPLY_ENABLE),
                     promptType = normalizePromptType(obj.optString("promptType", DEFAULT_PROMPT_TYPE)),

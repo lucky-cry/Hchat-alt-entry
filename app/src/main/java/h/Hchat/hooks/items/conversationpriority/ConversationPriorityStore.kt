@@ -9,7 +9,7 @@ import org.json.JSONObject
 internal object ConversationPriorityStore {
     const val PREFS_NAME = "Hchat_conversation_priority"
     const val KEY_ENABLE = "enabled"
-    const val DEFAULT_ENABLE = true
+    const val DEFAULT_ENABLE = false
 
     @Volatile private var current: Map<String, Int> = emptyMap()
     @Volatile private var initialized = false

@@ -78,7 +78,7 @@ class ScheduledTaskSettings(context: Context?) {
         const val KEY_TASKS = "scheduled_task_items_v1"
 
         const val DEFAULT_ENABLE = false
-        const val DEFAULT_SEND_ON_TIMEOUT = true
+        const val DEFAULT_SEND_ON_TIMEOUT = false
 
         const val TYPE_TEXT = 0
         const val TYPE_IMAGE = 1

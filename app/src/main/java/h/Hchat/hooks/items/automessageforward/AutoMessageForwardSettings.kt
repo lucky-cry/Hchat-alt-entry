@@ -70,7 +70,7 @@ object AutoMessageForwardSettings {
                         AutoMessageForwardRule(
                             id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
                             name = item.optString("name", "转发规则 ${index + 1}"),
-                            enabled = item.optBoolean("enabled", true),
+                            enabled = item.optBoolean("enabled", false),
                             forwardOwnMessages = item.optBoolean("forwardOwnMessages", false),
                             followSourceRecall = item.optBoolean("followSourceRecall", false),
                             sourceIds = stringSet(item.optJSONArray("sourceIds")),
@@ -149,7 +149,7 @@ object AutoMessageForwardSettings {
 data class AutoMessageForwardRule(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "新规则",
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val forwardOwnMessages: Boolean = false,
     val followSourceRecall: Boolean = false,
     val sourceIds: Set<String> = emptySet(),

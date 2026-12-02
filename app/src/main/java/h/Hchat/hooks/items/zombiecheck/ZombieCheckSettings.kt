@@ -136,7 +136,7 @@ class ZombieCheckSettings(context: Context) {
         const val DEFAULT_MAX_DELAY_SECONDS = 4
         const val DEFAULT_TIMEOUT_SECONDS = 15
         const val DEFAULT_MAX_RETRIES = 2
-        const val DEFAULT_AUTO_TAG = true
+        const val DEFAULT_AUTO_TAG = false
         const val DEFAULT_LABEL_NAME = "僵尸粉"
         const val DEFAULT_AUTO_DELETE = false
         const val DEFAULT_CLEAR_RECORD = false

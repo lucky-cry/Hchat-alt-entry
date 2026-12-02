@@ -29,7 +29,7 @@ internal object ScriptPluginAgentProviderAdapter {
         config: ScriptPluginAgentConfig,
         openAiBody: JSONObject,
         stream: Boolean,
-        promptCacheEnabled: Boolean = true
+        promptCacheEnabled: Boolean = false
     ): PreparedRequest {
         if (config.endpointMode == ScriptPluginAgentSettings.ENDPOINT_MODE_DEEPSEEK && hasImageInput(openAiBody)) {
             throw IllegalArgumentException("DeepSeek 原生 Chat Completions 不支持图片输入")

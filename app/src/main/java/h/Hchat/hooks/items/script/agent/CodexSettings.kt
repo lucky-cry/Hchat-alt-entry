@@ -35,7 +35,7 @@ object CodexSettings {
     data class McpServer(
         val id: String = UUID.randomUUID().toString().replace("-", ""),
         val name: String = "",
-        val enabled: Boolean = true,
+        val enabled: Boolean = false,
         val url: String = "",
         val token: String = ""
     ) {
@@ -430,7 +430,7 @@ object CodexSettings {
             list += McpServer(
                 id = server.optString("id").ifBlank { UUID.randomUUID().toString().replace("-", "") },
                 name = server.optString("name"),
-                enabled = server.optBoolean("enabled", true),
+                enabled = server.optBoolean("enabled", false),
                 url = server.optString("url"),
                 token = server.optString("token")
             )

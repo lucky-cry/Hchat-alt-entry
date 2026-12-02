@@ -68,7 +68,7 @@ class TextSpeechSettings(context: Context?) {
         const val DEFAULT_ANNOUNCE_SENDER = false
         const val DEFAULT_ANNOUNCEMENT_TEMPLATE = "{播报来源}{消息正文}"
         const val DEFAULT_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss"
-        const val DEFAULT_RESPECT_WECHAT_DND = true
+        const val DEFAULT_RESPECT_WECHAT_DND = false
         const val DEFAULT_QUIET_ENABLE = false
         const val DEFAULT_QUIET_START = "23:00"
         const val DEFAULT_QUIET_END = "08:00"

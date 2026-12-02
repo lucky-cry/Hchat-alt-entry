@@ -13,7 +13,7 @@ data class FloatingShortcutItem(
     val target: String,
     val iconPath: String = "",
     val darkIconPath: String = "",
-    val enabled: Boolean = true
+    val enabled: Boolean = false
 )
 
 object FloatingShortcutSettings {
@@ -101,7 +101,7 @@ object FloatingShortcutSettings {
                             target = target,
                             iconPath = obj.optString("iconPath").trim(),
                             darkIconPath = obj.optString("darkIconPath").trim(),
-                            enabled = obj.optBoolean("enabled", true)
+                            enabled = obj.optBoolean("enabled", false)
                         )
                     )
                 }

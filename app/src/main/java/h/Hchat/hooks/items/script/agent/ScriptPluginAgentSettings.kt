@@ -159,7 +159,7 @@ object ScriptPluginAgentSettings {
         apiAddress: String,
         endpointMode: String,
         model: String = "",
-        stream: Boolean = true,
+        stream: Boolean = false,
         legacyPath: String = ""
     ): String {
         val mode = normalizedEndpointMode(endpointMode)
@@ -232,12 +232,12 @@ object ScriptPluginAgentSettings {
                     endpoint = sp.getString(KEY_MCP_ENDPOINT, "").orEmpty(),
                     authorization = sp.getString(KEY_MCP_AUTHORIZATION, "").orEmpty()
                 ),
-                autoCompactEnabled = sp.getBoolean(KEY_AUTO_COMPACT, true),
+                autoCompactEnabled = sp.getBoolean(KEY_AUTO_COMPACT, false),
                 compactTokenThreshold = sp.getInt(
                     KEY_COMPACT_TOKEN_THRESHOLD,
                     DEFAULT_COMPACT_TOKEN_THRESHOLD
                 ).coerceIn(2_000, 1_000_000),
-                webSearchEnabled = sp.getBoolean(KEY_WEB_SEARCH_ENABLED, true),
+                webSearchEnabled = sp.getBoolean(KEY_WEB_SEARCH_ENABLED, false),
                 workspaceWriteApprovalMode = sp.getString(
                     KEY_WORKSPACE_WRITE_APPROVAL,
                     WRITE_APPROVAL_ASK
@@ -371,7 +371,7 @@ object ScriptPluginAgentSettings {
                         ScriptPluginAgentMcpServer(
                             id = item.optString("id", "mcp-${index + 1}"),
                             name = item.optString("name", "MCP ${index + 1}"),
-                            enabled = item.optBoolean("enabled", true),
+                            enabled = item.optBoolean("enabled", false),
                             endpoint = item.optString("endpoint", ""),
                             authorization = item.optString("authorization", "")
                         )
@@ -400,12 +400,12 @@ object ScriptPluginAgentSettings {
                 }.orEmpty(),
                 allowAuthHeaderOverride = json.optBoolean("allowAuthHeaderOverride", false),
                 mcpServers = servers,
-                autoCompactEnabled = json.optBoolean("autoCompactEnabled", true),
+                autoCompactEnabled = json.optBoolean("autoCompactEnabled", false),
                 compactTokenThreshold = json.optInt(
                     "compactTokenThreshold",
                     DEFAULT_COMPACT_TOKEN_THRESHOLD
                 ),
-                webSearchEnabled = json.optBoolean("webSearchEnabled", true),
+                webSearchEnabled = json.optBoolean("webSearchEnabled", false),
                 workspaceWriteApprovalMode = json.optString(
                     "workspaceWriteApprovalMode",
                     WRITE_APPROVAL_ASK

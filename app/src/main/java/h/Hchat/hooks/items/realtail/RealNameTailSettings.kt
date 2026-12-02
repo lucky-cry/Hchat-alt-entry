@@ -23,8 +23,8 @@ object RealNameTailSettings {
 
     const val CACHE_PREFIX = "tail_"
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_MESSAGE_QUERY = true
-    const val DEFAULT_VISIBLE_QUERY = true
+    const val DEFAULT_MESSAGE_QUERY = false
+    const val DEFAULT_VISIBLE_QUERY = false
     const val DEFAULT_SHOW_GENDER = false
     const val DEFAULT_SHOW_REGION = false
     const val DEFAULT_GENDER_MALE_TEXT = "男"

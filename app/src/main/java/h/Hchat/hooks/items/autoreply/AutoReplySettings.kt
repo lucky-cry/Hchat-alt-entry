@@ -322,7 +322,7 @@ class AutoReplySettings(context: Context?) {
         const val DEFAULT_AI_SYSTEM_PROMPT = "你是一个简洁、有帮助的聊天助手"
         const val DEFAULT_AI_CONTEXT_LIMIT = 10
         const val DEFAULT_AI_STREAM = false
-        const val DEFAULT_AI_CLEAR_CONTEXT_ON_SAVE = true
+        const val DEFAULT_AI_CLEAR_CONTEXT_ON_SAVE = false
         const val DEFAULT_XIAOZHI_SERVE_URL = "wss://api.tenclass.net/xiaozhi/v1/"
         const val DEFAULT_XIAOZHI_OTA_URL = "https://api.tenclass.net/xiaozhi/ota/"
         const val DEFAULT_XIAOZHI_CONSOLE_URL = "https://xiaozhi.me/console/agents"
@@ -384,7 +384,7 @@ class AutoReplySettings(context: Context?) {
                             AutoReplyRule(
                                 id = obj.optString("id").ifBlank { System.currentTimeMillis().toString() + "_$i" },
                                 name = obj.optString("name", "规则 ${i + 1}"),
-                                enabled = obj.optBoolean("enabled", true),
+                                enabled = obj.optBoolean("enabled", false),
                                 keyword = obj.optString("keyword", ""),
                                 excludedKeywords = obj.optString("excludedKeywords", ""),
                                 matchType = obj.optInt("matchType", MATCH_FUZZY),
@@ -505,7 +505,7 @@ class AutoReplySettings(context: Context?) {
 data class AutoReplyRule(
     val id: String = System.currentTimeMillis().toString(),
     val name: String = "新规则",
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val keyword: String = "",
     val excludedKeywords: String = "",
     val matchType: Int = AutoReplySettings.MATCH_FUZZY,

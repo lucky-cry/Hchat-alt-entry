@@ -11,8 +11,8 @@ object WeChatKeepAliveSettings {
     const val KEY_NETWORK_HEARTBEAT = "wechat_keep_alive_network_heartbeat"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_FOREGROUND_SERVICE = true
-    const val DEFAULT_WAKE_LOCK = true
+    const val DEFAULT_FOREGROUND_SERVICE = false
+    const val DEFAULT_WAKE_LOCK = false
     const val DEFAULT_ROOT_DOZE_WHITELIST = false
     const val DEFAULT_WATCHDOG = false
     const val DEFAULT_ROOT_APP_OPS = false

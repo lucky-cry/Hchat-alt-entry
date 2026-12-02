@@ -20,11 +20,11 @@ object FloatingBottomBarSettings {
     const val MAX_VIBRATION_STRENGTH = 100
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_GLASS = true
+    const val DEFAULT_GLASS = false
     const val DEFAULT_BLUR_RADIUS = 8
     const val DEFAULT_HIDE_LABELS = false
-    const val DEFAULT_SHOW_BADGES = true
-    const val DEFAULT_VIBRATION_ENABLED = true
+    const val DEFAULT_SHOW_BADGES = false
+    const val DEFAULT_VIBRATION_ENABLED = false
     const val DEFAULT_VIBRATION_STRENGTH = 50
 
     fun normalizeBlurRadius(value: Int): Int = value.coerceIn(MIN_BLUR_RADIUS, MAX_BLUR_RADIUS)
@@ -51,8 +51,8 @@ object CustomBottomBarSettings {
     const val KEY_ICON_ME = "icon_me"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_MODIFY_ICONS = true
-    const val DEFAULT_MODIFY_TITLES = true
+    const val DEFAULT_MODIFY_ICONS = false
+    const val DEFAULT_MODIFY_TITLES = false
     const val DEFAULT_HIDE_TITLES = false
     const val DEFAULT_HIDE_BAR = false
 

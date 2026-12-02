@@ -65,7 +65,7 @@ class QQMusicOrderSettings(context: Context?) {
 
         const val DEFAULT_ENABLE = false
         const val DEFAULT_INTERCEPT_OWN_COMMAND = false
-        const val DEFAULT_SEND_AS_CARD = true
+        const val DEFAULT_SEND_AS_CARD = false
         const val DEFAULT_SEND_AS_VOICE = false
         const val DEFAULT_CUSTOM_SINGER = false
         const val DEFAULT_SINGER = ""

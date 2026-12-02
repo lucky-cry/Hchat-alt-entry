@@ -21,7 +21,7 @@ object MemberTitleSettings {
     const val CUSTOM_TEXT_COLOR_PREFIX = "custom_text_color_"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_SHOW_MEMBER = true
+    const val DEFAULT_SHOW_MEMBER = false
     const val DEFAULT_OWNER_COLOR = "#F59E0B"
     const val DEFAULT_ADMIN_COLOR = "#22C55E"
     const val DEFAULT_MEMBER_COLOR = "#64748B"

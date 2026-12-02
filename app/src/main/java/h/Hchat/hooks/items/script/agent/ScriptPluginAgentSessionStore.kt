@@ -490,7 +490,7 @@ object ScriptPluginAgentSessionStore {
                 workContext = state.optString("workContext", ""),
                 workspaceCheckpoint = state.optJSONObject("workspaceCheckpoint")
                     ?.let(::decodeWorkspaceCheckpoint),
-                autoOpen = state.optBoolean("autoOpen", true),
+                autoOpen = state.optBoolean("autoOpen", false),
                 startedAt = state.optLong("startedAt", updatedAt),
                 updatedAt = state.optLong("updatedAt", updatedAt)
             )

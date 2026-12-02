@@ -31,6 +31,6 @@ class SettingsEntrySettings(context: Context) {
         const val DEFAULT_PLUS_MENU_ENABLE = false
         const val DEFAULT_PLUS_LONG_PRESS_ENABLE = false
         const val DEFAULT_PLUGIN_AGENT_PLUS_MENU_ENABLE = false
-        const val DEFAULT_SAFE_MODE_PLUS_MENU_ENABLE = true
+        const val DEFAULT_SAFE_MODE_PLUS_MENU_ENABLE = false
     }
 }

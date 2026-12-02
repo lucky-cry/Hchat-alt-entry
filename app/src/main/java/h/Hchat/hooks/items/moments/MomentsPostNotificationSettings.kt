@@ -13,8 +13,8 @@ object MomentsPostNotificationSettings {
     const val KEY_TOAST_TEMPLATE = "toast_template"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_SYSTEM_NOTIFICATION = true
-    const val DEFAULT_TOAST = true
+    const val DEFAULT_SYSTEM_NOTIFICATION = false
+    const val DEFAULT_TOAST = false
     const val DEFAULT_TITLE_TEMPLATE = ""
     const val DEFAULT_BODY_TEMPLATE = ""
     const val DEFAULT_TOAST_TEMPLATE = ""

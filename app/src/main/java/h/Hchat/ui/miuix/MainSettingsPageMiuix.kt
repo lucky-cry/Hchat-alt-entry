@@ -595,8 +595,8 @@ internal fun MainSettingsPage(
 ) {
     val uiPrefs = remember(configVersion) { HchatStorage.preferences(context, UI_PREFS_NAME) }
     val glassSupported = remember { isLiquidGlassSupported() }
-    var floatingNav by remember(configVersion) { mutableStateOf(uiPrefs.getBoolean(KEY_FLOATING_NAV, true)) }
-    var glassNav by remember(configVersion) { mutableStateOf(glassSupported && uiPrefs.getBoolean(KEY_GLASS_NAV, true)) }
+    var floatingNav by remember(configVersion) { mutableStateOf(uiPrefs.getBoolean(KEY_FLOATING_NAV, false)) }
+    var glassNav by remember(configVersion) { mutableStateOf(glassSupported && uiPrefs.getBoolean(KEY_GLASS_NAV, false)) }
     val entertainmentListState = rememberLazyListState()
     val pluginListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()

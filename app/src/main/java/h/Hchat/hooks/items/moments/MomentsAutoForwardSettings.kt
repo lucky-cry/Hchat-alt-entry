@@ -50,10 +50,10 @@ object MomentsAutoForwardSettings {
     const val DEFAULT_ENABLE = false
     const val DEFAULT_ENABLED_AT_SECONDS = 0L
     const val DEFAULT_TARGETS = ""
-    const val DEFAULT_ALLOW_TEXT = true
-    const val DEFAULT_ALLOW_IMAGE = true
-    const val DEFAULT_ALLOW_VIDEO = true
-    const val DEFAULT_ALLOW_LIVE_PHOTO = true
+    const val DEFAULT_ALLOW_TEXT = false
+    const val DEFAULT_ALLOW_IMAGE = false
+    const val DEFAULT_ALLOW_VIDEO = false
+    const val DEFAULT_ALLOW_LIVE_PHOTO = false
     const val DEFAULT_ALLOW_LINK = false
     const val DEFAULT_ALLOW_MUSIC = false
     const val DEFAULT_ALLOW_OTHER = false

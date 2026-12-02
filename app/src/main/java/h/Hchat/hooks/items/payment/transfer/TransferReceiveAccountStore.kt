@@ -81,7 +81,7 @@ object TransferReceiveAccountStore {
                             accountType = type,
                             subChannelId = subId,
                             bindSerial = item.optString("bindSerial"),
-                            available = item.optBoolean("available", true)
+                            available = item.optBoolean("available", false)
                         )
                     )
                 }
