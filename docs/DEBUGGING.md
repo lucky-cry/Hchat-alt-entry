@@ -36,6 +36,26 @@
 - 失败分支必须带异常对象：`HLog.e("$TAG hookMenu 失败", throwable)`。
 - 不要打整段 JSON 或聊天内容；只打定位需要的 ID 与状态。
 
+### 骨架日志（不用翻代码就能判断"装没装上"）
+
+`FeatureManager` 在安装/销毁/配置变更时输出统一事件，TAG 固定为 `[Hchat:FeatureManager]`：
+
+| 事件 | 含义 |
+| --- | --- |
+| `install.start: features=94 termsAccepted=true` | 安装开始，含功能总数与协议状态 |
+| `install.skip: id=xxx reason=disabled` | 开关关闭，未安装 |
+| `install.ok: id=xxx name=...` | 该功能安装成功 |
+| `install.error: phase=init/install id=xxx ...` | 初始化或安装抛错（带堆栈） |
+| `install.done: installed=32/94` | 安装结束，成功数/总数 |
+| `config.changed: id=xxx key=...` | 设置项变更被分发 |
+| `destroy.ok: id=xxx` / `destroy.done` | 功能卸载 |
+
+典型判断：
+
+- 功能"完全没反应"：先 grep 它的 featureId，看是 `install.skip`（开关没开）还是根本没出现（没注册/协议未接受）。
+- 功能"时好时坏"：看 `install.error` 是否出现在启动日志里。
+- 设置改了没生效：看 `config.changed` 是否打出对应 featureId 与 key。
+
 ### 查 LSPosed 日志
 
     # 取最新模块日志
