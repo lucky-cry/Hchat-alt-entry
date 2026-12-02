@@ -2551,14 +2551,14 @@ public class DexFinder {
     public void resolvePatMessageApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (!isPatDisplayTemplateMethod(patDisplayTemplateMethod)) {
+            if (!DexFinderPredicates.isPatDisplayTemplateMethod(patDisplayTemplateMethod)) {
                 List<MethodData> methods = dexKit.findMethod(
                         DexFinderMatchers.methodUsingStrings("MicroMsg.PluginPatMsg",
                                 "parseDisplayTemplate realtime templateStr:%s"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isPatDisplayTemplateMethod(method)) continue;
+                        if (!DexFinderPredicates.isPatDisplayTemplateMethod(method)) continue;
                         KavaReflector.accessible(method);
                         patDisplayTemplateMethod = method;
                         break;
@@ -3087,7 +3087,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isLocalMessageInsertMethod(method)) continue;
+                    if (!DexFinderPredicates.isLocalMessageInsertMethod(method)) continue;
                     setLocalMessageApi(method);
                     break;
                 } catch (Throwable ignored) {}
@@ -3551,7 +3551,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isChatPageStartMethod(method)) continue;
+                        if (!DexFinderPredicates.isChatPageStartMethod(method)) continue;
                         KavaReflector.accessible(method);
                         chatPageStartMethod = method;
                         break;
@@ -4447,30 +4447,11 @@ public class DexFinder {
     private Method findSnsShareAppMsgMethod(Class<?> managerClass) {
         if (managerClass == null) return null;
         for (Method method : KavaReflector.declaredMethods(managerClass)) {
-            if (isSnsShareAppMsgMethod(method)) {
+            if (DexFinderPredicates.isSnsShareAppMsgMethod(method)) {
                 return KavaReflector.accessible(method);
             }
         }
         return null;
-    }
-
-    private boolean isSnsShareAppMsgMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() == void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 4
-                && "com.tencent.mm.opensdk.modelmsg.WXMediaMessage".equals(params[0].getName())
-                && params[1] == String.class
-                && params[2] == String.class
-                && params[3] == String.class;
-    }
-
-    private boolean isPatDisplayTemplateMethod(Method method) {
-        if (method == null || method.getReturnType() == void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && !params[0].isPrimitive()
-                && params[1] == String.class;
     }
 
     private Object newTransferProbe(Class<?> clazz) {
@@ -4821,17 +4802,6 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isLocalMessageInsertMethod(Method method) {
-        if (method == null || method.getReturnType() != long.class) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 1) return false;
-        Class<?> msgClass = params[0];
-        if (msgClass == null || !msgClass.getName().startsWith("com.tencent.mm.storage.")) return false;
-        return KavaReflector.findConstructor(msgClass) != null
-                || KavaReflector.findConstructor(msgClass, String.class) != null;
-    }
-
     public void resolveGroupSolitaireApi() {
         if (ensureSnapshotLoaded()) return;
         try {
@@ -4884,7 +4854,7 @@ public class DexFinder {
         if (owner == null) return null;
         Method fallback = null;
         for (Method method : KavaReflector.declaredMethods(owner)) {
-            if (!isLocalMessageCreateTimeMethod(method)) continue;
+            if (!DexFinderPredicates.isLocalMessageCreateTimeMethod(method)) continue;
             if ("m".equals(method.getName())) {
                 return KavaReflector.accessible(method);
             }
@@ -4900,22 +4870,13 @@ public class DexFinder {
             Class<?> clazz = KavaReflector.loadClass("w41.ba", classLoader);
             if (clazz == null) return null;
             for (Method method : KavaReflector.declaredMethods(clazz)) {
-                if ("o".equals(method.getName()) && isLocalMessageCreateTimeMethod(method)) {
+                if ("o".equals(method.getName()) && DexFinderPredicates.isLocalMessageCreateTimeMethod(method)) {
                     return KavaReflector.accessible(method);
                 }
             }
         } catch (Throwable ignored) {
         }
         return null;
-    }
-
-    private boolean isLocalMessageCreateTimeMethod(Method method) {
-        if (method == null || method.getReturnType() != long.class) return false;
-        if (!KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && params[0] == String.class
-                && (params[1] == long.class || params[1] == Long.class);
     }
 
     private void collectAppMsgLogicCandidates(List<Class<?>> out, int maxCount, String[][] anchors) {
@@ -5499,15 +5460,6 @@ public class DexFinder {
                 && params[2] == boolean.class
                 && protobufNetSceneBaseClass != null
                 && method.getReturnType() == protobufNetSceneBaseClass;
-    }
-
-    private boolean isChatPageStartMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 3
-                && params[0] == String.class
-                && params[1] == Bundle.class
-                && (params[2] == boolean.class || params[2] == Boolean.class);
     }
 
     private boolean isNoArgVoidMethod(Method method) {

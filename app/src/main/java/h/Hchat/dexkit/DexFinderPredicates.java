@@ -1,6 +1,7 @@
 package h.Hchat.dexkit;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.util.Pair;
 import android.database.Cursor;
 
@@ -806,6 +807,54 @@ final class DexFinderPredicates {
         if (method == null || method.getReturnType() != void.class) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && DexFinderPredicates.isEmojiInfoClass(params[0]);
+    }
+
+    static boolean isSnsShareAppMsgMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)) return false;
+        if (method.getReturnType() == void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 4
+                && "com.tencent.mm.opensdk.modelmsg.WXMediaMessage".equals(params[0].getName())
+                && params[1] == String.class
+                && params[2] == String.class
+                && params[3] == String.class;
+    }
+
+    static boolean isPatDisplayTemplateMethod(Method method) {
+        if (method == null || method.getReturnType() == void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && !params[0].isPrimitive()
+                && params[1] == String.class;
+    }
+
+    static boolean isLocalMessageInsertMethod(Method method) {
+        if (method == null || method.getReturnType() != long.class) return false;
+        if (!KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length != 1) return false;
+        Class<?> msgClass = params[0];
+        if (msgClass == null || !msgClass.getName().startsWith("com.tencent.mm.storage.")) return false;
+        return KavaReflector.findConstructor(msgClass) != null
+                || KavaReflector.findConstructor(msgClass, String.class) != null;
+    }
+
+    static boolean isLocalMessageCreateTimeMethod(Method method) {
+        if (method == null || method.getReturnType() != long.class) return false;
+        if (!KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && params[0] == String.class
+                && (params[1] == long.class || params[1] == Long.class);
+    }
+
+    static boolean isChatPageStartMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 3
+                && params[0] == String.class
+                && params[1] == Bundle.class
+                && (params[2] == boolean.class || params[2] == Boolean.class);
     }
 
 }
