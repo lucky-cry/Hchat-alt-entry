@@ -1210,35 +1210,6 @@ object ConversationGroupRuntime {
         effectiveConversationIds: Map<String, List<String>> = emptyMap()
     ): Set<String> = ConversationGroupSnapshotSupport.descendantConversationIds(groups, rootId, effectiveConversationIds)
 
-    private fun loadNativeHomeMembers(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi
-    ): Map<String, Set<String>>? {
-        val nativeParents = ConversationGroupHomeVisibility.nativeParents.toList()
-        return runCatching {
-            val cursor = database.rawQuery(
-                "SELECT username,parentRef FROM rconversation WHERE parentRef IN (?,?,?)",
-                nativeParents.toTypedArray()
-            ) ?: throw IllegalStateException("读取原生公众号汇总成员失败")
-            try {
-                val username = cursor.getColumnIndexOrThrow("username")
-                val parent = cursor.getColumnIndexOrThrow("parentRef")
-                val result = linkedMapOf<String, MutableSet<String>>()
-                while (cursor.moveToNext()) {
-                    val talker = cursor.getString(username).orEmpty()
-                    val parentRef = cursor.getString(parent).orEmpty()
-                    if (talker.isNotBlank() && parentRef in ConversationGroupHomeVisibility.nativeParents) {
-                        result.getOrPut(parentRef) { linkedSetOf() }.add(talker)
-                    }
-                }
-                result.mapValues { it.value.toSet() }
-            } finally {
-                cursor.close()
-            }
-        }.onFailure {
-            HLog.e("$TAG 读取原生公众号汇总成员失败", it)
-        }.getOrNull()
-    }
-
     private fun loadConversationParents(
         database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
         assignedTalkers: Set<String>
@@ -1402,7 +1373,7 @@ object ConversationGroupRuntime {
         if (!isRuntimeGenerationActive(generation) || ConversationGroupStore.accountKey() != account) return
         val projectedOfficialIds = officialIds.intersect(assigned.keys)
         val nativeHomeMembers = if (projectedOfficialIds.isNotEmpty()) {
-            loadNativeHomeMembers(database)
+            ConversationGroupHomeMembersLoader.load(database)
         } else {
             emptyMap()
         }
