@@ -576,7 +576,11 @@ class AntiRecallFeature : BaseFeature() {
         }
         val result = localMessages.insertSystemMessageAt(talker, notice, targetCreateTime + 1L)
         if (result <= 0L) {
-            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker=$talker newmsgid=$svrId")
+            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker=$talker newmsgid=$svrId time=$targetCreateTime")
+        } else {
+            h.Hchat.utils.HLog.i(
+                "$TAG 插入撤回提示: talker=$talker newmsgid=$svrId rowid=$result time=$targetCreateTime notice=$notice"
+            )
         }
     }
 
