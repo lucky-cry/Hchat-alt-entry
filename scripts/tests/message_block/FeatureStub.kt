@@ -12,6 +12,16 @@ open class BaseFeature {
     fun registerSettingsProvider(provider: Any) {}
     fun logError(message: String, error: Throwable?) {}
 }
+interface HookCallback {
+    fun before(param: HookParam) {}
+}
+
+class HookParam {
+    var args: Array<Any?>? = null
+    var result: Any? = null
+    var thisObject: Any? = null
+}
+
 class FeatureContext {
     fun hostContext(): Context = Context()
     fun dexFinder(): Finder = Finder()
@@ -25,5 +35,6 @@ object DexInstallScheduler {
 }
 object HookRegistry {
     fun get(): HookRegistry = this
+    fun hook(method: Method, callback: HookCallback) {}
     fun hook(method: Method, callback: XC_MethodHook) {}
 }
