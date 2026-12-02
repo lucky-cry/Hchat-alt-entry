@@ -2279,7 +2279,7 @@ public class DexFinder {
                     && DexFinderPredicates.isFavoriteListMethod(favoriteListMethod)
                     && DexFinderPredicates.isFavoriteListNextMethod(favoriteListNextMethod)
                     && DexFinderPredicates.isFavoriteListCursorMethod(favoriteListCursorMethod)
-                    && isFavoriteGetMethod(favoriteGetMethod)) return;
+                    && DexFinderPredicates.isFavoriteGetMethod(favoriteItemClass, favoriteGetMethod)) return;
 
             favoriteServiceClass = null;
             favoriteServiceResolverMethod = null;
@@ -2382,18 +2382,10 @@ public class DexFinder {
     private Method findFavoriteGetMethod(Class<?> storageClass) {
         if (storageClass == null || favoriteItemClass == null) return null;
         for (Method method : KavaReflector.declaredMethods(storageClass)) {
-            if (!isFavoriteGetMethod(method)) continue;
+            if (!DexFinderPredicates.isFavoriteGetMethod(favoriteItemClass, method)) continue;
             return method;
         }
         return null;
-    }
-
-    private boolean isFavoriteGetMethod(Method method) {
-        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return p.length == 1 && p[0] == long.class
-                && favoriteItemClass != null
-                && favoriteItemClass.isAssignableFrom(method.getReturnType());
     }
 
     private void resolveFavoriteItemApi() {
@@ -2456,9 +2448,9 @@ public class DexFinder {
 
     private Method findFavoriteSendDispatchMethod(Method anchor) {
         if (anchor == null) return null;
-        if (isFavoriteSendMethod(anchor)) return KavaReflector.accessible(anchor);
+        if (DexFinderPredicates.isFavoriteSendMethod(favoriteItemClass, anchor)) return KavaReflector.accessible(anchor);
         for (Method method : KavaReflector.declaredMethods(anchor.getDeclaringClass())) {
-            if (!isFavoriteSendMethod(method)) continue;
+            if (!DexFinderPredicates.isFavoriteSendMethod(favoriteItemClass, method)) continue;
             return KavaReflector.accessible(method);
         }
         return null;
@@ -2505,27 +2497,6 @@ public class DexFinder {
             current = current.getSuperclass();
         }
         return null;
-    }
-
-    private boolean isFavoriteSendMethod(Method method) {
-        if (method == null || !KavaReflector.isStatic(method) || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length == 6) {
-            return Context.class.isAssignableFrom(params[0])
-                    && params[1] == String.class
-                    && params[2] == String.class
-                    && params[3] == boolean.class
-                    && favoriteItemClass != null
-                    && (params[4].isAssignableFrom(favoriteItemClass)
-                        || favoriteItemClass.isAssignableFrom(params[4]))
-                    && Runnable.class.isAssignableFrom(params[5]);
-        }
-        return params.length == 5
-                && Context.class.isAssignableFrom(params[0])
-                && params[1] == String.class
-                && params[2] == String.class
-                && List.class.isAssignableFrom(params[3])
-                && Runnable.class.isAssignableFrom(params[4]);
     }
 
     public void resolveTransferOperationApi() {

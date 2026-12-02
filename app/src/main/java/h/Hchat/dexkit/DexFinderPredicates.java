@@ -545,4 +545,33 @@ final class DexFinderPredicates {
                 && params[0] == String.class;
     }
 
+    static boolean isFavoriteGetMethod(Class<?> favoriteItemClass, Method method) {
+        if (method == null || java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return p.length == 1 && p[0] == long.class
+                && favoriteItemClass != null
+                && favoriteItemClass.isAssignableFrom(method.getReturnType());
+    }
+
+    static boolean isFavoriteSendMethod(Class<?> favoriteItemClass, Method method) {
+        if (method == null || !KavaReflector.isStatic(method) || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length == 6) {
+            return Context.class.isAssignableFrom(params[0])
+                    && params[1] == String.class
+                    && params[2] == String.class
+                    && params[3] == boolean.class
+                    && favoriteItemClass != null
+                    && (params[4].isAssignableFrom(favoriteItemClass)
+                        || favoriteItemClass.isAssignableFrom(params[4]))
+                    && Runnable.class.isAssignableFrom(params[5]);
+        }
+        return params.length == 5
+                && Context.class.isAssignableFrom(params[0])
+                && params[1] == String.class
+                && params[2] == String.class
+                && List.class.isAssignableFrom(params[3])
+                && Runnable.class.isAssignableFrom(params[4]);
+    }
+
 }
