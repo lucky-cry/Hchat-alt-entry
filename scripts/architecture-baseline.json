@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T10:32:30.381Z",
+  "generatedAt": "2026-12-02T10:40:55.670Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -22,7 +22,7 @@
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptWaBridge.kt": 1949,
     "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentClient.kt": 2045,
     "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentLocalReverseTools.kt": 1711,
-    "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentWorkspaceTools.kt": 2412,
+    "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentWorkspaceTools.kt": 1804,
     "app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt": 1644,
     "app/src/main/java/h/Hchat/hooks/items/textspeech/TextSpeechRuntime.kt": 1286,
     "app/src/main/java/h/Hchat/hooks/items/voiceforward/VoiceForwardFeature.kt": 2091,
