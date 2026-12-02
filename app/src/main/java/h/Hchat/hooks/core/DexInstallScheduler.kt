@@ -51,7 +51,13 @@ object DexInstallScheduler {
         state.stage = stage
         state.priority = priority
         state.installer = installer
-        if (!isReady(stage)) return@synchronized
+        if (!isReady(stage)) {
+            if (!state.deferredLogged) {
+                state.deferredLogged = true
+                HLog.e("$TAG defer: key=$key label=$label stage=${stage.name} reason=not-ready")
+            }
+            return@synchronized
+        }
         if (!state.running.get() && !state.retryScheduled.get() &&
             state.retryIndex.get() >= MAX_RETRY_ATTEMPTS
         ) state.retryIndex.set(0)
@@ -77,10 +83,14 @@ object DexInstallScheduler {
     }
 
     private fun advanceReady(stage: Stage) {
+        val previousLevel = readyLevel.get()
         while (true) {
             val current = readyLevel.get()
             if (current >= stage.level) break
             if (readyLevel.compareAndSet(current, stage.level)) break
+        }
+        if (readyLevel.get() != previousLevel) {
+            HLog.e("$TAG ready: stage=${stage.name} level=${readyLevel.get()} pending=${states.size}")
         }
         runReadyStates()
     }
@@ -159,6 +169,7 @@ object DexInstallScheduler {
                         states.remove(key, state)
                         cancelState(state)
                     } else if (ok || state.installed.get()) {
+                        HLog.e("$TAG done: key=$key label=${state.label} ok=$ok")
                         state.installed.set(true)
                         state.installer = null
                         state.retryTask?.let(mainHandler::removeCallbacks)
@@ -187,6 +198,7 @@ object DexInstallScheduler {
             HLog.e("$TAG ${state.label} 多次安装失败，停止本轮重试")
             return
         }
+        HLog.e("$TAG retry: key=$key label=${state.label} attempt=${index + 1} delayMs=${retryDelayMs(index)}")
         val retry = Runnable {
             synchronized(stateLock) {
                 if (!isCurrent(key, state)) return@synchronized
@@ -210,6 +222,7 @@ object DexInstallScheduler {
     private class State(@Volatile var label: String, val generation: Long) {
         @Volatile var stage: Stage = Stage.BRIDGE
         @Volatile var priority: Int = 0
+        @Volatile var deferredLogged: Boolean = false
         @Volatile var installer: (() -> Boolean)? = null
         var future: FutureTask<Unit>? = null
         var retryTask: Runnable? = null

@@ -50,6 +50,15 @@
 | `config.changed: id=xxx key=...` | 设置项变更被分发 |
 | `destroy.ok: id=xxx` / `destroy.done` | 功能卸载 |
 
+定位调度器 `DexInstallScheduler` 另有一组事件，TAG 为 `[Hchat:DexInstall]`：
+
+| 事件 | 含义 |
+| --- | --- |
+| `defer: key=xxx label=... reason=not-ready` | 该功能在等 DexKit 就绪（"装不上"常见原因） |
+| `ready: stage=BRIDGE/WARMUP level=.. pending=..` | DexKit 桥接/预热就绪时间点 |
+| `retry: key=xxx attempt=2 delayMs=6000` | 定位失败后第 N 次重试 |
+| `done: key=xxx ok=true` | 该功能的延迟安装流程结束 |
+
 典型判断：
 
 - 功能"完全没反应"：先 grep 它的 featureId，看是 `install.skip`（开关没开）还是根本没出现（没注册/协议未接受）。
