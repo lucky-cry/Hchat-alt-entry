@@ -15,6 +15,33 @@ internal object SnsLocators {
     /** 朋友圈 Improve 时间线 MVVM 列表类名。 */
     const val IMPROVE_MVVM_LIST_CLASS = "com.tencent.mm.plugin.mvvmlist.MvvmList"
 
+    fun findSnsTimelineQueryMethods(context: FeatureContext): List<Method> =
+        methods(
+            context,
+            MethodMatcher().usingEqStrings("rawQuery", "com.tencent.mm.plugin.sns.storage.SnsSqliteDB")
+        )
+
+    fun findMethodsByStrings(context: FeatureContext, vararg strings: String): List<Method> =
+        methods(context, MethodMatcher().usingStrings(strings.toList()))
+
+    fun findMethodsByExactStrings(context: FeatureContext, vararg strings: String): List<Method> =
+        methods(context, MethodMatcher().usingEqStrings(*strings))
+
+    fun findFirstMethod(
+        context: FeatureContext,
+        matcher: MethodMatcher,
+        accept: (Method) -> Boolean
+    ): Method? = methods(context, matcher).firstOrNull(accept)
+
+    fun findEnableFlutterSnsPage(context: FeatureContext, accept: (Method) -> Boolean): Method? =
+        methods(
+            context,
+            MethodMatcher().usingEqStrings(
+                "enableFlutterSNSPage",
+                "com.tencent.mm.plugin.sns.router.SnsRouter"
+            )
+        ).firstOrNull(accept)
+
     fun findImprovePageQuery(context: FeatureContext, accept: (Method) -> Boolean): Method? =
         methods(
             context,

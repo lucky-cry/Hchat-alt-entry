@@ -4,6 +4,7 @@ import android.content.Intent
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.SnsLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -12,8 +13,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -226,15 +225,7 @@ private class OriginalMomentsUploadHooker(
 
     private fun findMethodsByStrings(vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(strings.toList())
-                        }
-                    )
-                }
-            ).mapNotNull { it.getMethodInstance(context.hostClassLoader()) }
+            SnsLocators.findMethodsByStrings(context, *strings)
         }.getOrElse {
             HLog.e("$TAG DexKit 定位失败(${strings.joinToString()}): ${it.message}", it)
             emptyList()
@@ -243,15 +234,7 @@ private class OriginalMomentsUploadHooker(
 
     private fun findMethodsByExactStrings(vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(*strings)
-                        }
-                    )
-                }
-            ).mapNotNull { it.getMethodInstance(context.hostClassLoader()) }
+            SnsLocators.findMethodsByExactStrings(context, *strings)
         }.getOrElse {
             HLog.e("$TAG DexKit 精确定位失败(${strings.joinToString()}): ${it.message}", it)
             emptyList()

@@ -5,6 +5,7 @@ import android.widget.TextView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.SnsLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.sns.SnsContentTypes
 import h.Hchat.hooks.core.BaseFeature
@@ -13,7 +14,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.text.SimpleDateFormat
@@ -377,11 +377,7 @@ private class MomentsBottomDetailRuntime(
         predicate: (Method) -> Boolean
     ): Method? {
         return runCatching {
-            context.dexKitBridge().findMethod(FindMethod().apply { matcher(methodMatcher) })
-                .mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
-                .firstOrNull(predicate)
+            SnsLocators.findFirstMethod(context, methodMatcher, predicate)
         }.onFailure {
             logger("朋友圈底部详情 DexKit 定位失败", it)
         }.getOrNull()

@@ -13,6 +13,7 @@ import android.widget.Adapter
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.SnsLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.runtime.WeChatVersionApi
@@ -22,7 +23,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -936,17 +936,8 @@ private class MomentsKeywordBlockRuntime(
         )?.takeIf(::isSnsTimelineQueryMethod)?.let { return it }
 
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(SNS_SQLITE_RAW_QUERY_ANCHOR, SNS_SQLITE_OWNER_ANCHOR)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(::isSnsTimelineQueryMethod)
+            SnsLocators.findSnsTimelineQueryMethods(context)
+                .filter(::isSnsTimelineQueryMethod)
                 .distinctBy(Method::toGenericString)
         }.onFailure {
             logger("定位朋友圈数据库查询方法失败", it)
@@ -1085,11 +1076,7 @@ private class MomentsKeywordBlockRuntime(
 
     private fun findMethod(methodMatcher: MethodMatcher, predicate: (Method) -> Boolean): Method? {
         return runCatching {
-            context.dexKitBridge().findMethod(FindMethod().apply { matcher(methodMatcher) })
-                .mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
-                .firstOrNull(predicate)
+            SnsLocators.findFirstMethod(context, methodMatcher, predicate)
         }.onFailure {
             logger("朋友圈关键词屏蔽 DexKit 定位失败", it)
         }.getOrNull()
@@ -1202,8 +1189,6 @@ private class MomentsKeywordBlockRuntime(
         private const val FLUTTER_PROFILE_OWNER_ANCHOR = "com.tencent.mm.plugin.sns.router.SnsRouter"
         private const val IMPROVE_MVVM_LIST_CLASS = "com.tencent.mm.plugin.mvvmlist.MvvmList"
         private const val RECYCLER_VIEW_CLASS = "androidx.recyclerview.widget.RecyclerView"
-        private const val SNS_SQLITE_RAW_QUERY_ANCHOR = "rawQuery"
-        private const val SNS_SQLITE_OWNER_ANCHOR = "com.tencent.mm.plugin.sns.storage.SnsSqliteDB"
         private const val SNS_STORAGE_PACKAGE = "com.tencent.mm.plugin.sns.storage."
         private const val IMPROVE_MIN_VERSION_CODE = 3020L
         private const val MAX_TIMELINE_OBJECT_SEARCH_DEPTH = 4

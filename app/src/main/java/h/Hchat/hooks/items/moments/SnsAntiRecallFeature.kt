@@ -6,6 +6,7 @@ import android.database.Cursor
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.SnsLocators
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
@@ -13,8 +14,6 @@ import h.Hchat.hooks.items.momentsfake.MomentsFakeInteractionNodeIdentity
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Method
 import java.nio.charset.StandardCharsets
@@ -213,16 +212,7 @@ private class SnsAntiRecallHooker(
             ?.let { return it }
 
         val method = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings("enableFlutterSNSPage", "com.tencent.mm.plugin.sns.router.SnsRouter")
-                        }
-                    )
-                }
-            ).mapNotNull { it.getMethodInstance(context.hostClassLoader()) }
-                .firstOrNull { isEnableFlutterSnsPageMethod(it) }
+            SnsLocators.findEnableFlutterSnsPage(context, ::isEnableFlutterSnsPageMethod)
         }.getOrElse {
             HLog.e("[Hchat:SnsAntiRecall] 定位旧版朋友圈主页开关失败: ${it.message}", it)
             null
