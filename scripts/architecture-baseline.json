@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T12:49:49.913Z",
+  "generatedAt": "2026-12-02T12:50:16.877Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -68,7 +68,6 @@
     "scripts/run_conversation_tabs_lifecycle_tests.cjs",
     "scripts/run_message_block_tests.cjs",
     "scripts/run_send_text_request_compat_tests.cjs",
-    "scripts/run_sns_video_compat_tests.cjs",
     "scripts/run_sns_video_locator_runtime_tests.cjs",
     "scripts/run_voice_compat_tests.cjs"
   ]

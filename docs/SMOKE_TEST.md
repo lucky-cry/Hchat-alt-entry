@@ -73,6 +73,13 @@
 - 预期：能生成草稿/回复，终端输出正常
 - 日志：ScriptPluginAgent 相关；失败看模型配置与网络
 
+### 1.8 朋友圈视频发送（SNS）
+
+- 开关：无独立开关（原生兼容）
+- 触发：朋友圈发布一条视频
+- 预期：视频正常上传/发送，无崩溃
+- 日志：失败看 `locate.miss: domain=SnsLocators`；参数兼容由 Gradle 单测 SnsVideoRequestArgumentsTest 覆盖
+
 ## 第 2 步：定位自检（微信升级后必做）
 
     adb exec-out su -c "grep -a 'Hchat:DexKit' /data/adb/lspd/log/<modules日志> | grep locate.miss | tail -n 50"
