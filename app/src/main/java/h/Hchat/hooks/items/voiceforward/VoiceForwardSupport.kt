@@ -123,4 +123,3 @@ internal const val MENU_SAVE_TITLE = "保存[H]"
 internal const val SAVE_MP3_HZ = 24000
 internal const val FILE_TYPE_SILK = 1
 internal const val FAVORITE_VOICE_TYPE = 3
-
