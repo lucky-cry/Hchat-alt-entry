@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.text.TextUtils
 import android.util.TypedValue
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -86,6 +87,62 @@ internal object MessageDetailsViewSupport {
         if (currentBgColor != bgColor && !(currentBgColor == null && bgColor == Color.TRANSPARENT)) {
             label.setBackgroundColor(bgColor)
         }
+    }
+
+
+    fun messageRowRoot(view: View): View {
+        var current = view
+        repeat(10) {
+            val parent = current.parent as? ViewGroup ?: return view
+            if (HchatExtraAvatarLocator.isScrollingContainer(parent)) return current
+            current = parent
+        }
+        return view
+    }
+
+    fun hasMessageSizedBounds(view: View, parent: ViewGroup): Boolean {
+        if (view.width <= 0 || parent.width <= 0 || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return false
+        val bounds = Rect(0, 0, view.width, view.height)
+        parent.offsetDescendantRectToMyCoords(view, bounds)
+        val inset = HchatExtraReflection.dp(view.context, 8f)
+        return bounds.width() < parent.width - parent.paddingLeft - parent.paddingRight - inset ||
+            bounds.left > parent.paddingLeft + inset ||
+            bounds.right < parent.width - parent.paddingRight - inset
+    }
+
+    fun isAuxiliaryMessageViewField(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower == "timetv" ||
+            lower == "avatariv" ||
+            lower == "usertv" ||
+            lower == "clickarea" ||
+            lower.contains("time") ||
+            lower.contains("avatar") ||
+            lower.contains("click") ||
+            lower.contains("history") ||
+            lower.contains("nomore") ||
+            lower.contains("mask") ||
+            lower.contains("checkbox") ||
+            lower.contains("check")
+    }
+
+    fun viewScoreForBottomDetails(view: View): Int {
+        val params = view.layoutParams
+        val width = view.width.takeIf { it > 0 }
+            ?: view.measuredWidth.takeIf { it > 0 }
+            ?: params?.width?.takeIf { it > 0 }
+            ?: 0
+        val height = view.height.takeIf { it > 0 }
+            ?: view.measuredHeight.takeIf { it > 0 }
+            ?: params?.height?.takeIf { it > 0 }
+            ?: 0
+        var score = width.coerceAtMost(HchatExtraReflection.dp(view.context, 420f)) + height.coerceAtMost(HchatExtraReflection.dp(view.context, 420f))
+        if (view is TextView) score += 80
+        if (view is ViewGroup) score += view.childCount.coerceAtMost(8) * 20
+        if (params?.width == ViewGroup.LayoutParams.WRAP_CONTENT || params?.width == ViewGroup.LayoutParams.MATCH_PARENT) score += 40
+        if (view.contentDescription?.toString().orEmpty().contains("avatar", ignoreCase = true)) score -= 600
+        if (width in 1..HchatExtraReflection.dp(view.context, 72f) && height in 1..HchatExtraReflection.dp(view.context, 72f)) score -= 500
+        return score
     }
 
 }

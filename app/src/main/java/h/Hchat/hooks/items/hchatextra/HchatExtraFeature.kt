@@ -401,7 +401,7 @@ private class HchatExtraHooker(
         val (adapterHolder, holderRoot) = HchatExtraMessageResolver.bindHolderAndRoot(args, MessageDetailsHolderLocator::findRootView)
             ?: return MessageDetailsBindState(null)
         if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
-        val root = messageRowRoot(holderRoot)
+        val root = MessageDetailsViewSupport.messageRowRoot(holderRoot)
         val holder = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
         val state = MessageDetailsBindState(holder, root, HchatExtraMessageResolver.resolveFromBindArgs(args))
         // A full/payload adapter bind invokes the item hook synchronously. Clean each row
@@ -557,7 +557,7 @@ private class HchatExtraHooker(
             holderRoot = resolved.second
             if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return false
         }
-        val root = capturedRoot ?: messageRowRoot(holderRoot)
+        val root = capturedRoot ?: MessageDetailsViewSupport.messageRowRoot(holderRoot)
         messageDetailsRetryListeners.cancel(root)
         val nativeMessage = capturedMessage ?: HchatExtraMessageResolver.resolveFromBindArgs(args)
             ?: HchatExtraMessageResolver.resolveFromAdapter(bindObject, HchatExtraMessageResolver.bindPosition(args), bindLocator.locateChattingDataAdapterClass())
@@ -929,16 +929,6 @@ private class HchatExtraHooker(
         messageDetailsConfig.tokens
     )
 
-    private fun messageRowRoot(view: View): View {
-        var current = view
-        repeat(10) {
-            val parent = current.parent as? ViewGroup ?: return view
-            if (HchatExtraAvatarLocator.isScrollingContainer(parent)) return current
-            current = parent
-        }
-        return view
-    }
-
     private fun holderMainContentView(holder: Any, parent: ViewGroup): View? {
         val holderClass = holder.javaClass
         val method = holderMainContainerMethodCache[holderClass] ?: run {
@@ -958,18 +948,8 @@ private class HchatExtraHooker(
         val view = KavaReflector.invoke(method, holder) as? View ?: return null
         if (view.visibility == View.GONE || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return null
         val clickArea = MessageDetailsHolderLocator.findHolderView(holder, "clickArea", holderClickAreaFieldCache)
-        if (view === clickArea && !hasMessageSizedBounds(view, parent)) return null
+        if (view === clickArea && !MessageDetailsViewSupport.hasMessageSizedBounds(view, parent)) return null
         return view
-    }
-
-    private fun hasMessageSizedBounds(view: View, parent: ViewGroup): Boolean {
-        if (view.width <= 0 || parent.width <= 0 || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return false
-        val bounds = Rect(0, 0, view.width, view.height)
-        parent.offsetDescendantRectToMyCoords(view, bounds)
-        val inset = HchatExtraReflection.dp(view.context, 8f)
-        return bounds.width() < parent.width - parent.paddingLeft - parent.paddingRight - inset ||
-            bounds.left > parent.paddingLeft + inset ||
-            bounds.right < parent.width - parent.paddingRight - inset
     }
 
     private fun avatarDetailsContentView(holder: Any, parent: RelativeLayout): View? {
@@ -983,7 +963,7 @@ private class HchatExtraHooker(
         val fields = holderContentFieldCache.getOrPut(holder.javaClass) {
             HchatExtraReflection.fieldsRecursive(holder.javaClass)
                 .filter { View::class.java.isAssignableFrom(it.type) }
-                .filterNot { isAuxiliaryMessageViewField(it.name) }
+                .filterNot { MessageDetailsViewSupport.isAuxiliaryMessageViewField(it.name) }
         }
         return fields
             .asSequence()
@@ -993,43 +973,8 @@ private class HchatExtraHooker(
                 it !== excluded && it !== rootView && it !== clickArea &&
                     it.visibility != View.GONE && MessageDetailsViewSupport.isViewWithinRoot(it, parent)
             }
-            .maxByOrNull { viewScoreForBottomDetails(it) }
-            ?.takeIf { viewScoreForBottomDetails(it) > 0 }
-    }
-
-    private fun isAuxiliaryMessageViewField(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower == "timetv" ||
-            lower == "avatariv" ||
-            lower == "usertv" ||
-            lower == "clickarea" ||
-            lower.contains("time") ||
-            lower.contains("avatar") ||
-            lower.contains("click") ||
-            lower.contains("history") ||
-            lower.contains("nomore") ||
-            lower.contains("mask") ||
-            lower.contains("checkbox") ||
-            lower.contains("check")
-    }
-
-    private fun viewScoreForBottomDetails(view: View): Int {
-        val params = view.layoutParams
-        val width = view.width.takeIf { it > 0 }
-            ?: view.measuredWidth.takeIf { it > 0 }
-            ?: params?.width?.takeIf { it > 0 }
-            ?: 0
-        val height = view.height.takeIf { it > 0 }
-            ?: view.measuredHeight.takeIf { it > 0 }
-            ?: params?.height?.takeIf { it > 0 }
-            ?: 0
-        var score = width.coerceAtMost(HchatExtraReflection.dp(view.context, 420f)) + height.coerceAtMost(HchatExtraReflection.dp(view.context, 420f))
-        if (view is TextView) score += 80
-        if (view is ViewGroup) score += view.childCount.coerceAtMost(8) * 20
-        if (params?.width == ViewGroup.LayoutParams.WRAP_CONTENT || params?.width == ViewGroup.LayoutParams.MATCH_PARENT) score += 40
-        if (view.contentDescription?.toString().orEmpty().contains("avatar", ignoreCase = true)) score -= 600
-        if (width in 1..HchatExtraReflection.dp(view.context, 72f) && height in 1..HchatExtraReflection.dp(view.context, 72f)) score -= 500
-        return score
+            .maxByOrNull { MessageDetailsViewSupport.viewScoreForBottomDetails(it) }
+            ?.takeIf { MessageDetailsViewSupport.viewScoreForBottomDetails(it) > 0 }
     }
 
     companion object {
