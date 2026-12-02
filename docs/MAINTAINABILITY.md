@@ -45,16 +45,23 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 
 门禁会检查：注册类是否存在、是否继承 `BaseFeature`、`featureId` 是否重复（当前 93 个可解析 ID，无重复）。
 
-## 三、四条硬规则
+## 三、硬规则与观察指标
 
-1. **文件规模**：单文件硬红线 2000 行，警戒线 1500 行；新增文件不得超过 1200 行。历史大文件登记在基线里，只允许变小。
-2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在定位器文件——`dexkit/**`（含 `dexkit/locators/**`）、`hooks/api/**/*Locator(s).kt`、`hooks/items/**/*Locator(s).kt`。功能包内的 `Feature/Runtime/投影` 代码一处都不允许；当前基线为 0，新增一处即失败。
-3. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
-4. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
+**硬规则（违反会失败）**
+
+1. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在定位器文件——`dexkit/**`（含 `dexkit/locators/**`）、`hooks/api/**/*Locator(s).kt`、`hooks/items/**/*Locator(s).kt`。功能包内的 `Feature/Runtime/投影` 代码一处都不允许；当前基线为 0，新增一处即失败。
+2. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
+3. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
+
+**观察指标（只提示，不阻塞）**
+
+- 文件行数（>1500 / >2000）与"比基线明显变长"：只作提示。
+- **不要为了过门禁而硬拆文件**；拆分只按职责边界做。维护性的目标是"改一个行为只改一处、出问题能顺着日志找到入口"，
+  不是"每个文件都小于 N 行"。见第四节重构手册与 [DEBUGGING.md](DEBUGGING.md)。
 
 ### 基线制度
 
-- 基线文件：`scripts/architecture-baseline.json`，只允许**下调**。
+- 基线文件：`scripts/architecture-baseline.json`；硬规则的基线（DexKit/UI/版本）只允许**下调**，文件行数基线仅用于观察。
 - 需要更新基线时，必须是独立提交，并在提交信息里写清楚"为什么增加/为什么降低"。
 - 新增代码触发的失败不要靠改基线绕过；先改代码，改不动再讨论。
 

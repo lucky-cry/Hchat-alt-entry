@@ -129,19 +129,20 @@ const MAX_WATCH = 1500;
 const NEW_FILE_LIMIT = 1200;
 const GROWTH_TOLERANCE = 25;
 
+// 文件规模只作观察指标：维护性优先按职责边界拆，禁止为了过门禁而硬拆。
+// 这里只在文件比基线明显变长时提示，不阻塞提交。
 for (const [rel, lines] of size) {
     const known = baseline.files[rel];
     if (known === undefined) {
-        if (lines > NEW_FILE_LIMIT) errors.push('新增超大文件（' + lines + ' 行 > ' + NEW_FILE_LIMIT + '）: ' + rel);
-        else if (lines > MAX_WATCH) warnings.push('新增文件偏大（' + lines + ' 行）: ' + rel);
+        if (lines > NEW_FILE_LIMIT) warnings.push('新增较大文件（' + lines + ' 行，观察）: ' + rel);
         continue;
     }
     if (lines > known + GROWTH_TOLERANCE) {
-        errors.push('文件继续变长（' + known + ' -> ' + lines + '）: ' + rel);
+        warnings.push('文件明显变长（' + known + ' -> ' + lines + '，观察）: ' + rel);
     } else if (lines > MAX_HARD) {
-        warnings.push('超大文件待拆分（' + lines + ' 行）: ' + rel);
+        warnings.push('超大文件（' + lines + ' 行，观察）: ' + rel);
     } else if (lines > MAX_WATCH) {
-        warnings.push('大文件（' + lines + ' 行）: ' + rel);
+        warnings.push('大文件（' + lines + ' 行，观察）: ' + rel);
     }
 }
 
