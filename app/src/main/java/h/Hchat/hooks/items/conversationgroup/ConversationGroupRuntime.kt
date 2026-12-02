@@ -770,6 +770,7 @@ object ConversationGroupRuntime {
         val item = menu.add(groupId, MENU_ITEM_ID, 0, MENU_TITLE)
         ConversationGroupMenuSupport.moveMenuItemToFront(menu, item, MENU_ITEM_ID)
         menuBindings[item] = ConversationMenuTarget(activity, talker)
+        HLog.d("$TAG menu.add: talker=$talker groupId=$groupId")
     }
 
     private fun installConversationMenuClickHook(listener: Any?): Boolean {
@@ -795,6 +796,7 @@ object ConversationGroupRuntime {
                 val item = param.args?.getOrNull(0) as? MenuItem ?: return
                 if (item.itemId != MENU_ITEM_ID) return
                 val target = menuBindings.remove(item) ?: return
+                HLog.d("$TAG menu.click: talker=" + target.talker)
                 param.result = null
                 main.post {
                     val activity = target.activity.get() ?: return@post
@@ -1081,6 +1083,7 @@ object ConversationGroupRuntime {
             val activity = target.activity.get() ?: return@post
             val fragment = target.fragment.get() ?: return@post
             if (activity.isFinishing || activity.isDestroyed) return@post
+            HLog.d("$TAG menu.action: action=" + binding.action.name + " talker=" + target.talker + " groupId=" + target.groupId)
             when (binding.action) {
                 NativeGroupMenuAction.REMOVE -> {
                     val success = ConversationGroupStore.setConversationGroup(
@@ -1093,6 +1096,7 @@ object ConversationGroupRuntime {
                         if (success) "已移出当前分组" else "移出会话失败",
                         Toast.LENGTH_SHORT
                     ).show()
+                    HLog.d("$TAG menu.result: action=REMOVE ok=" + success + " talker=" + target.talker)
                     if (success) {
                         syncAsync(activity)
                         refreshNativeGroupFragment(fragment, activity)
@@ -1124,6 +1128,7 @@ object ConversationGroupRuntime {
                         },
                         Toast.LENGTH_SHORT
                     ).show()
+                    HLog.d("$TAG menu.result: action=" + binding.action.name + " ok=" + success)
                     if (success) refreshNativeGroupFragment(fragment, activity)
                 }
                 NativeGroupMenuAction.BOTTOM,
@@ -1144,6 +1149,7 @@ object ConversationGroupRuntime {
                         },
                         Toast.LENGTH_SHORT
                     ).show()
+                    HLog.d("$TAG menu.result: action=" + binding.action.name + " ok=" + success)
                     if (success) refreshNativeGroupFragment(fragment, activity)
                 }
                 NativeGroupMenuAction.EXTENSION -> {

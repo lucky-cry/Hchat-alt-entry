@@ -600,16 +600,19 @@ internal class VoiceForwardHooker(
         val message = resolveNativeMessage(args)
         val activity = resolveActivity(args.getOrNull(1))
         if (message == null || activity == null) {
+            logger("click.skip: source=chat reason=" + (if (message == null) "message" else "activity"), null)
             toast(activity, "语音消息不可用")
             param.result = true
             return
         }
         val source = resolveVoiceSource(message)
         if (source == null) {
+            logger("click.skip: source=chat reason=voice-file", null)
             toast(activity, "语音文件不存在")
             param.result = true
             return
         }
+        logger("click: source=chat action=" + (if (menuItem.itemId == MENU_SAVE_ID) "save" else "forward"), null)
         if (menuItem.itemId == MENU_SAVE_ID) {
             saveVoice(activity, source)
         } else {
@@ -633,10 +636,12 @@ internal class VoiceForwardHooker(
         val source = favorite?.let { resolveFavoriteVoiceSource(it) }
             ?: pendingFavoriteVoiceSource(param.thisObject, activity)
         if (source == null) {
+            logger("click.skip: source=favorite reason=" + (if (favorite == null) "favorite" else "voice-file"), null)
             toast(activity, if (favorite == null) "收藏语音不可用" else "收藏语音文件不存在")
             param.result = null
             return
         }
+        logger("click: source=favorite action=" + (if (menuItem.itemId == MENU_SAVE_ID) "save" else "forward"), null)
         val targetActivity = activity
         if (targetActivity == null) {
             param.result = null
@@ -669,6 +674,7 @@ internal class VoiceForwardHooker(
         val activity = selectActivity
             ?: WeChatApis.currentActivity()?.currentActivity() as? Activity
         val target = favoriteSelectTargetTalker(activity ?: param.thisObject)
+        logger("click: source=favorite-select target=$target", null)
         if (target.isBlank()) {
             toast(activity, "当前聊天不可用")
             param.result = null
@@ -1687,14 +1693,22 @@ internal class VoiceForwardHooker(
     }
 
     private fun sendVoiceForForward(source: VoiceSource, targetId: String): Boolean {
-        val voiceApi = WeChatApis.media()?.voices() ?: return false
-        if (!voiceApi.canSendSilently() || !File(source.path).isFile) return false
-        return runCatching {
+        val voiceApi = WeChatApis.media()?.voices() ?: run {
+            logger("forward.skip: reason=no-voice-api", null)
+            return false
+        }
+        if (!voiceApi.canSendSilently() || !File(source.path).isFile) {
+            logger("forward.skip: reason=unsupported-or-missing-file", null)
+            return false
+        }
+        val sent = runCatching {
             voiceApi.send(targetId, source.path, source.durationMillis)
         }.getOrElse {
             logger("语音转发发送异常", it)
             false
         }
+        logger("forward.done: ok=$sent", null)
+        return sent
     }
 
     private fun waitBetweenForwards(): Boolean {
@@ -1721,6 +1735,7 @@ internal class VoiceForwardHooker(
     }
 
     private fun saveVoice(activity: Activity, source: VoiceSource) {
+        logger("save.start: durationMs=${source.durationMillis}", null)
         Thread({
             val result = runCatching {
                 val target = buildSaveFile()
@@ -1731,6 +1746,7 @@ internal class VoiceForwardHooker(
                 logger("保存语音失败", it)
                 SaveResult(false, null, "语音保存失败")
             }
+            logger("save.done: ok=${result.success} file=${result.file?.absolutePath ?: "-"} error=${result.error}", null)
             toast(
                 activity,
                 if (result.success && result.file != null) {

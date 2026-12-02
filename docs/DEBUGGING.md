@@ -69,6 +69,20 @@
 
 设置页 → "日志与异常" → "输出模块调试日志"：测试版默认开启、正式版默认关闭；关闭后 `HLog` 不再写缓冲/文件/LSPosed 日志。
 
+### 功能级日志（头部功能）
+
+| 功能 | 事件 | 含义 |
+| --- | --- | --- |
+| 语音转发 | `click: source=chat/favorite/favorite-select action=forward/save` | 菜单点击进入处理 |
+| 语音转发 | `click.skip: source=... reason=message/activity/voice-file/favorite` | 提前返回原因 |
+| 语音转发 | `save.start` / `save.done: ok=... file=... error=...` | 保存语音结果 |
+| 语音转发 | `forward.done: ok=...` / `forward.skip: reason=...` | 发送结果 |
+| 会话分组 | `menu.add: talker=... groupId=...` | 会话长按菜单已插入 |
+| 会话分组 | `menu.click: talker=...` / `menu.action: action=... talker=... groupId=...` | 点击与动作分发 |
+| 会话分组 | `menu.result: action=... ok=...` | 移出/置顶/置底结果 |
+
+排查方式：先按功能 TAG（如 `[Hchat:voice_forward]`、`[Hchat:conversation_group]`）过滤，再按事件名过滤；`click.skip` 能直接说明"为什么这次点击没反应"。
+
 ### 查 LSPosed 日志
 
     # 取最新模块日志
