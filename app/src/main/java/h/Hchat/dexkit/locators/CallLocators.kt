@@ -125,5 +125,5 @@ internal object CallLocators {
         )
 
     private fun query(context: FeatureContext, query: FindMethod): List<MethodData> =
-        context.dexKitBridge().findMethod(query)
+        DexLocate.guard("CallLocators", context.dexKitBridge().findMethod(query))
 }

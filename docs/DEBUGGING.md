@@ -115,7 +115,7 @@
     adb exec-out su -c "grep -a 'Hchat:DexKit' /data/adb/lspd/log/<modules日志> | grep locate.miss | tail -n 50"
 
 格式为 `[Hchat:DexKit] locate.miss: domain=AntiRecallLocators caller=AntiRecallLocators.findLegacyRevokeScene`，
-可以直接看出**哪个域、哪个定位方法**在升级后失效；新增定位器请用 `DexLocate.guard("域名", ...)` 包一层。
+可以直接看出**哪个域、哪个定位方法**在升级后失效；`app/src/main/java/h/Hchat/dexkit/locators/` 下的定位器已全部接入；新增定位器请用 `DexLocate.guard("域名", ...)` 包一层，否则未命中不会有日志。
 
 ## 五、按功能找代码
 

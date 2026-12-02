@@ -47,5 +47,5 @@ internal object MessageDetailsLocators {
         )
 
     private fun query(context: FeatureContext, query: FindMethod): List<MethodData> =
-        context.dexKitBridge().findMethod(query)
+        DexLocate.guard("MessageDetailsLocators", context.dexKitBridge().findMethod(query))
 }
