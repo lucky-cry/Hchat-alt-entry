@@ -387,7 +387,7 @@ public class DexFinder {
                 DexFinderCandidates.addKnownAddMsgClass(classLoader, addMsgClasses, "com.tencent.mm.storage.x7");
                 repaired = true;
             }
-            if (emojiSendMethod == null || !isEmojiSendMethod(emojiSendMethod)) {
+            if (emojiSendMethod == null || !DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) {
                 // 8.0.80 的 emoji 锚点曾经变化，旧快照可能缓存了 null 或错误方法。
                 h.Hchat.utils.HLog.e(TAG + " 缓存 emojiSendMethod 缺失或形状不匹配，补解析一次");
                 resolveSendEmojiApi(true);
@@ -525,7 +525,7 @@ public class DexFinder {
                 .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
             issues.add("addMsg.x7");
         }
-        if (!isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
+        if (!DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
         if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
                 || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
             issues.add("sendFile");
@@ -2036,7 +2036,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiSendMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiSendMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiSendMethod = method;
                         break;
@@ -2051,7 +2051,7 @@ public class DexFinder {
                         "com.tencent.mm.feature.emoji.b0", classLoader);
                 if (emojiSender != null) {
                     for (Method method : KavaReflector.declaredMethods(emojiSender)) {
-                        if (!isEmojiSendMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiSendMethod(method)) continue;
                         emojiSendMethod = KavaReflector.accessible(method);
                         break;
                     }
@@ -2093,7 +2093,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiCreateInfoMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiCreateInfoMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiCreateInfoMethod = method;
                         break;
@@ -2107,7 +2107,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isEmojiUpdateInfoMethod(method)) continue;
+                        if (!DexFinderPredicates.isEmojiUpdateInfoMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiUpdateInfoMethod = method;
                         break;
@@ -2580,8 +2580,8 @@ public class DexFinder {
         if (sendPatSceneCtor == null) {
             sendPatSceneCtor = findSendPatSceneCtor(sendPatSceneClass);
         }
-        if (isPatCreatePairMethod(patCreatePairMethod)
-                && isPatSuffixMethod(patSuffixMethod)
+        if (DexFinderPredicates.isPatCreatePairMethod(patCreatePairMethod)
+                && DexFinderPredicates.isPatSuffixMethod(patSuffixMethod)
                 && sendPatSceneCtor != null) {
             return;
         }
@@ -2591,26 +2591,26 @@ public class DexFinder {
 
     private void resolvePatExtensionApi() {
         try {
-            if (isPatCreatePairMethod(patCreatePairMethod)
-                    && isPatSuffixMethod(patSuffixMethod)
+            if (DexFinderPredicates.isPatCreatePairMethod(patCreatePairMethod)
+                    && DexFinderPredicates.isPatSuffixMethod(patSuffixMethod)
                     && patExtensionClass != null) {
                 return;
             }
-            if (!isPatCreatePairMethod(patCreatePairMethod)) {
+            if (!DexFinderPredicates.isPatCreatePairMethod(patCreatePairMethod)) {
                 patCreatePairMethod = findPatCreatePairMethodByStrings(
                         "MicroMsg.PatMsgExtension", "insert pat msg %d %s %s");
                 if (patCreatePairMethod == null) {
                     patCreatePairMethod = findPatCreatePairMethodByStrings("insert pat msg %d %s %s");
                 }
             }
-            if (!isPatSuffixMethod(patSuffixMethod)) {
+            if (!DexFinderPredicates.isPatSuffixMethod(patSuffixMethod)) {
                 patSuffixMethod = findPatSuffixMethodByStrings(
                         "MicroMsg.PatMsgExtension", "pattedUser %s, suffix %s");
                 if (patSuffixMethod == null) {
                     patSuffixMethod = findPatSuffixMethodByStrings("pattedUser %s, suffix %s");
                 }
             }
-            if (!isPatCanSendMethod(patCanSendMethod)) {
+            if (!DexFinderPredicates.isPatCanSendMethod(patCanSendMethod)) {
                 patCanSendMethod = findPatCanSendMethodByStrings(
                         "MicroMsg.PatMsgExtension", "cannot pat, talker %s");
                 if (patCanSendMethod == null) {
@@ -2620,7 +2620,7 @@ public class DexFinder {
             if (patCreatePairMethod != null && patSuffixMethod != null
                     && patCreatePairMethod.getDeclaringClass() == patSuffixMethod.getDeclaringClass()) {
                 patExtensionClass = patCreatePairMethod.getDeclaringClass();
-                if (!isPatCanSendMethod(patCanSendMethod)) {
+                if (!DexFinderPredicates.isPatCanSendMethod(patCanSendMethod)) {
                     patCanSendMethod = findPatCanSendMethod(patExtensionClass);
                 }
                 return;
@@ -2654,7 +2654,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isPatCreatePairMethod(method)) continue;
+                    if (!DexFinderPredicates.isPatCreatePairMethod(method)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
@@ -2668,7 +2668,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isPatSuffixMethod(method)) continue;
+                    if (!DexFinderPredicates.isPatSuffixMethod(method)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
@@ -2682,7 +2682,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isPatCanSendMethod(method)) continue;
+                    if (!DexFinderPredicates.isPatCanSendMethod(method)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
@@ -3667,7 +3667,7 @@ public class DexFinder {
                 .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
             issues.add("addMsg.x7");
         }
-        if (emojiSendMethod == null || !isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
+        if (emojiSendMethod == null || !DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
         if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
                 || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
             issues.add("sendFile");
@@ -4141,63 +4141,31 @@ public class DexFinder {
     private Method findPatCreatePairMethod(Class<?> owner) {
         if (owner == null) return null;
         for (Method method : KavaReflector.declaredMethods(owner)) {
-            if (isPatCreatePairMethod(method)) {
+            if (DexFinderPredicates.isPatCreatePairMethod(method)) {
                 return KavaReflector.accessible(method);
             }
         }
         return null;
-    }
-
-    private boolean isPatCreatePairMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() != Pair.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 6
-                && params[0] == String.class
-                && params[1] == String.class
-                && params[2] == String.class
-                && params[3] == String.class
-                && (params[4] == int.class || params[4] == Integer.class)
-                && (params[5] == long.class || params[5] == Long.class);
     }
 
     private Method findPatSuffixMethod(Class<?> owner) {
         if (owner == null) return null;
         for (Method method : KavaReflector.declaredMethods(owner)) {
-            if (isPatSuffixMethod(method)) {
+            if (DexFinderPredicates.isPatSuffixMethod(method)) {
                 return KavaReflector.accessible(method);
             }
         }
         return null;
-    }
-
-    private boolean isPatSuffixMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && params[0] == String.class
-                && params[1] == String.class;
     }
 
     private Method findPatCanSendMethod(Class<?> owner) {
         if (owner == null) return null;
         for (Method method : KavaReflector.declaredMethods(owner)) {
-            if (isPatCanSendMethod(method)) {
+            if (DexFinderPredicates.isPatCanSendMethod(method)) {
                 return KavaReflector.accessible(method);
             }
         }
         return null;
-    }
-
-    private boolean isPatCanSendMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        if (method.getReturnType() != boolean.class && method.getReturnType() != Boolean.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 3
-                && (params[0] == int.class || params[0] == Integer.class)
-                && params[1] == String.class
-                && params[2] == String.class;
     }
 
     private boolean isSendPatSceneClass(Class<?> clazz) {
@@ -4260,34 +4228,10 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isEmojiSendMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length < 4) return false;
-        return params[0] == String.class
-                && DexFinderPredicates.isEmojiInfoClass(params[1]);
-    }
-
     private boolean isEmojiGetByMd5Method(Method method) {
         if (method == null || !DexFinderPredicates.isEmojiInfoClass(method.getReturnType())) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && params[0] == String.class;
-    }
-
-    private boolean isEmojiCreateInfoMethod(Method method) {
-        if (method == null || !DexFinderPredicates.isEmojiInfoClass(method.getReturnType())) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 4
-                && params[0] == String.class
-                && (params[1] == int.class || params[1] == Integer.class)
-                && (params[2] == int.class || params[2] == Integer.class)
-                && (params[3] == int.class || params[3] == Integer.class);
-    }
-
-    private boolean isEmojiUpdateInfoMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && DexFinderPredicates.isEmojiInfoClass(params[0]);
     }
 
     private boolean isTransferOperationClass(Class<?> clazz) {

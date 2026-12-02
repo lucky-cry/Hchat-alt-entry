@@ -1,6 +1,7 @@
 package h.Hchat.dexkit;
 
 import android.content.Context;
+import android.util.Pair;
 import android.database.Cursor;
 
 import java.lang.reflect.Constructor;
@@ -749,6 +750,62 @@ final class DexFinderPredicates {
         if (method == null || method.getReturnType() != boolean.class) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && params[0] == String.class;
+    }
+
+    static boolean isPatCreatePairMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)) return false;
+        if (method.getReturnType() != Pair.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 6
+                && params[0] == String.class
+                && params[1] == String.class
+                && params[2] == String.class
+                && params[3] == String.class
+                && (params[4] == int.class || params[4] == Integer.class)
+                && (params[5] == long.class || params[5] == Long.class);
+    }
+
+    static boolean isPatSuffixMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)) return false;
+        if (method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && params[0] == String.class
+                && params[1] == String.class;
+    }
+
+    static boolean isPatCanSendMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)) return false;
+        if (method.getReturnType() != boolean.class && method.getReturnType() != Boolean.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 3
+                && (params[0] == int.class || params[0] == Integer.class)
+                && params[1] == String.class
+                && params[2] == String.class;
+    }
+
+    static boolean isEmojiSendMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length < 4) return false;
+        return params[0] == String.class
+                && DexFinderPredicates.isEmojiInfoClass(params[1]);
+    }
+
+    static boolean isEmojiCreateInfoMethod(Method method) {
+        if (method == null || !DexFinderPredicates.isEmojiInfoClass(method.getReturnType())) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 4
+                && params[0] == String.class
+                && (params[1] == int.class || params[1] == Integer.class)
+                && (params[2] == int.class || params[2] == Integer.class)
+                && (params[3] == int.class || params[3] == Integer.class);
+    }
+
+    static boolean isEmojiUpdateInfoMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1 && DexFinderPredicates.isEmojiInfoClass(params[0]);
     }
 
 }
