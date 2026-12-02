@@ -606,7 +606,7 @@ private class HchatExtraHooker(
             label.isClickable = false
         }
         MessageDetailsViewSupport.configureMessageDetailsLabel(label)
-        applyMessageDetailsLabel(label, details)
+        MessageDetailsViewSupport.applyLabel(label, details, messageDetailsConfig)
         val container = attachMessageDetailsLabel(
             root,
             avatarAnchor.positionView,
@@ -639,27 +639,6 @@ private class HchatExtraHooker(
                     preferredLabel = currentLabel, nativeMessage = binding.nativeMessage
                 )
             }.onFailure { logger("消息详情重新附着校验失败", it) }
-        }
-    }
-
-    private fun applyMessageDetailsLabel(label: TextView, details: MessageDetails) {
-        val text = HchatExtraMessageLabelFormatter.format(details, messageDetailsConfig.format, messageDetailsConfig.timeFormatter)
-        if (!TextUtils.equals(label.text, text)) {
-            label.text = text
-        }
-        MessageDetailsViewSupport.applyMessageDetailsColors(label, messageDetailsConfig)
-        if (label.alpha != 1f) label.alpha = 1f
-        if (!label.includeFontPadding) label.includeFontPadding = true
-        val horizontalPadding = HchatExtraReflection.dp(label.context, 4f)
-        val verticalPadding = HchatExtraReflection.dp(label.context, 2f)
-        if (label.paddingLeft != horizontalPadding || label.paddingTop != verticalPadding ||
-            label.paddingRight != horizontalPadding || label.paddingBottom != verticalPadding
-        ) {
-            label.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
-        }
-        val textSize = messageDetailsConfig.textSizeSp
-        if (kotlin.math.abs(label.textSize / label.resources.displayMetrics.scaledDensity - textSize) > 0.01f) {
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
         }
     }
 

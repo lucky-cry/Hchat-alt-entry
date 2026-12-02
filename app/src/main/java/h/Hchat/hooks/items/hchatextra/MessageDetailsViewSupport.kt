@@ -145,4 +145,26 @@ internal object MessageDetailsViewSupport {
         return score
     }
 
+
+    fun applyLabel(label: TextView, details: MessageDetails, config: MessageDetailsConfigStore.MessageDetailsConfig) {
+        val text = HchatExtraMessageLabelFormatter.format(details, config.format, config.timeFormatter)
+        if (!TextUtils.equals(label.text, text)) {
+            label.text = text
+        }
+        applyMessageDetailsColors(label, config)
+        if (label.alpha != 1f) label.alpha = 1f
+        if (!label.includeFontPadding) label.includeFontPadding = true
+        val horizontalPadding = HchatExtraReflection.dp(label.context, 4f)
+        val verticalPadding = HchatExtraReflection.dp(label.context, 2f)
+        if (label.paddingLeft != horizontalPadding || label.paddingTop != verticalPadding ||
+            label.paddingRight != horizontalPadding || label.paddingBottom != verticalPadding
+        ) {
+            label.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+        }
+        val textSize = config.textSizeSp
+        if (kotlin.math.abs(label.textSize / label.resources.displayMetrics.scaledDensity - textSize) > 0.01f) {
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
+        }
+    }
+
 }
