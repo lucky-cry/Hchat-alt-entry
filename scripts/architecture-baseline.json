@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T13:39:09.425Z",
+  "generatedAt": "2026-12-02T13:58:09.265Z",
   "dexkit": {},
   "uiEntry": [
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupMenu.kt -> import h.Hchat.ui.SettingsUI",
@@ -8,7 +8,6 @@
   "pinnedKotlin": [
     "scripts/run_conversation_tabs_lifecycle_tests.cjs",
     "scripts/run_conversation_tabs_tests.cjs",
-    "scripts/run_message_block_tests.cjs",
     "scripts/run_message_parser_tests.cjs",
     "scripts/run_message_type_labels_tests.cjs",
     "scripts/run_redpacket_silent_tests.cjs",
@@ -26,7 +25,6 @@
   "slicingScripts": [
     "scripts/run_conversation_group_parent_runtime_tests.cjs",
     "scripts/run_conversation_tabs_lifecycle_tests.cjs",
-    "scripts/run_message_block_tests.cjs",
     "scripts/run_send_text_request_compat_tests.cjs",
     "scripts/run_sns_video_locator_runtime_tests.cjs",
     "scripts/run_voice_compat_tests.cjs"
