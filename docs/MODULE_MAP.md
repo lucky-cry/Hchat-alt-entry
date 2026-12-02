@@ -5,7 +5,6 @@
 
 | featureId | 名称 | 入口 Feature | 运行/支撑类 | 设置 Provider | 设置页 | 本包/域定位器 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 | `anti_recall` | 防撤回 | `AntiRecallFeature` |  | `AntiRecallSettingsProvider` | `AntiRecallMiuixPage` | `AntiRecallLocators` |
 | `audio_transform` | 音频转换 | `AudioTransformFeature` |  | `AudioTransformSettingsProvider` | `AudioTransformMiuixPages` |  |
 | `auto_gift` | 自动抢礼物 | `AutoGiftFeature` |  | `GiftSettingsProvider` |  |  |
@@ -99,5 +98,6 @@
 | `wechat_keep_alive` | 微信强保活 | `WeChatKeepAliveFeature` | `WeChatKeepAliveRuntime` | `WeChatKeepAliveSettingsProvider` |  |  |
 | `wechat_tablet` | 平板模式 | `WeChatTabletFeature` |  | `WeChatTabletSettingsProvider` |  |  |
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
+| `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
 共 `94` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

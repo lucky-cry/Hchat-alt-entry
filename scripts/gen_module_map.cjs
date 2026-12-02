@@ -159,7 +159,9 @@ function build() {
             dexLocators,
         });
     }
-    rows.sort((a, b) => a.id.localeCompare(b.id) || a.entry.localeCompare(b.entry));
+    // 不用 localeCompare：不同机器的 locale/ICU 会让中文 id 排序不一致，导致 CI 与本地生成结果不同。
+    const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    rows.sort((a, b) => cmp(a.id, b.id) || cmp(a.entry, b.entry));
 
     const lines = [];
     lines.push('# Hchat 模块索引（自动生成）');
