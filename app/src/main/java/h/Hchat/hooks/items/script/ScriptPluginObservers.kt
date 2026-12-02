@@ -101,4 +101,19 @@ private fun refresh(root: File, notifyChanged: () -> Unit, scheduleReload: (Stri
             notifyChanged()
         }, "Hchat-Script-AutoReload-$pluginId").start()
     }
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val reloadTasks = java.util.concurrent.ConcurrentHashMap<String, Runnable>()
+
+    fun scheduleReload(pluginId: String, delayMs: Long, block: () -> Unit) {
+        val task = Runnable {
+            reloadTasks.remove(pluginId)
+            block()
+        }
+        reloadTasks.put(pluginId, task)?.let { handler.removeCallbacks(it) }
+        handler.postDelayed(task, delayMs)
+    }
+
+    fun cancelReload(pluginId: String) {
+        reloadTasks.remove(pluginId)?.let { handler.removeCallbacks(it) }
+    }
 }

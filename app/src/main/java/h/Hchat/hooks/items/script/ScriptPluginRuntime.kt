@@ -74,8 +74,6 @@ object ScriptPluginRuntime {
     @Volatile
     private var runtimeProcessName = ""
     private val loadedPlugins = ConcurrentHashMap<String, LoadedPlugin>()
-    private val reloadTasks = ConcurrentHashMap<String, Runnable>()
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val protobufListenerLock = Any()
     private val protobufListenerRegistered = AtomicBoolean(false)
     private val snsPrepareSequence = AtomicLong(0L)
@@ -333,7 +331,7 @@ object ScriptPluginRuntime {
                 loadPlugin(appContext, currentBridge(appContext), targetPlugin, forceReload = true)
             }
         } else {
-            reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
+            ScriptPluginObservers.cancelReload(pluginId)
             unloadPlugin(pluginId)
         }
         if (result.isSuccess) {
@@ -388,7 +386,7 @@ object ScriptPluginRuntime {
     @Synchronized
     fun refreshPluginObserver(context: Context, pluginId: String) {
         ScriptPluginObservers.removeDir(pluginId)
-        reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
+        ScriptPluginObservers.cancelReload(pluginId)
         startPluginObservers(context.applicationContext ?: context)
     }
 
@@ -1633,20 +1631,18 @@ object ScriptPluginRuntime {
             ScriptPluginCatalogEvents::notifyChanged,
             ::schedulePluginReload
         ) { pluginId ->
-            reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
+            ScriptPluginObservers.cancelReload(pluginId)
         }
     }
 
     private fun schedulePluginReload(pluginId: String) {
         if (!loadedPlugins.containsKey(pluginId)) return
         val context = appContext ?: return
-        val task = Runnable {
-            reloadTasks.remove(pluginId)
+        ScriptPluginObservers.scheduleReload(pluginId, RELOAD_DEBOUNCE_MS) {
             reloadPluginFromFileChange(context, pluginId)
         }
-        reloadTasks.put(pluginId, task)?.let { mainHandler.removeCallbacks(it) }
-        mainHandler.postDelayed(task, RELOAD_DEBOUNCE_MS)
     }
+
 
 
     private fun reloadPluginFromFileChange(context: Context, pluginId: String) {
