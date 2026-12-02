@@ -156,7 +156,7 @@ private class HchatExtraHooker(
     private val forwardedRecordTypes = ForwardedRecordTypeLabels(
         context,
         enabled = { messageDetailsConfig.enabled && "type" in messageDetailsConfig.tokens },
-        styleLabel = ::applyForwardedRecordLabel,
+        styleLabel = { label, text -> MessageDetailsViewSupport.applyForwardedRecordLabel(label, text, messageDetailsConfig) },
         logger = logger
     )
     private val messageDetailsPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -756,7 +756,7 @@ private class HchatExtraHooker(
         if (!TextUtils.equals(label.text, text)) {
             label.text = text
         }
-        applyMessageDetailsColors(label)
+        MessageDetailsViewSupport.applyMessageDetailsColors(label, messageDetailsConfig)
         if (label.alpha != 1f) label.alpha = 1f
         if (!label.includeFontPadding) label.includeFontPadding = true
         val horizontalPadding = HchatExtraReflection.dp(label.context, 4f)
@@ -769,25 +769,6 @@ private class HchatExtraHooker(
         val textSize = messageDetailsConfig.textSizeSp
         if (kotlin.math.abs(label.textSize / label.resources.displayMetrics.scaledDensity - textSize) > 0.01f) {
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
-        }
-    }
-
-    private fun applyForwardedRecordLabel(label: TextView, text: String) {
-        if (!TextUtils.equals(label.text, text)) label.text = text
-        applyMessageDetailsColors(label)
-        label.alpha = 1f
-        label.includeFontPadding = true
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, messageDetailsConfig.textSizeSp)
-        label.setPadding(HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f), HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f))
-    }
-
-    private fun applyMessageDetailsColors(label: TextView) {
-        val textColor = MessageDetailsViewSupport.resolvedTextColor(label.context, messageDetailsConfig)
-        if (label.currentTextColor != textColor) label.setTextColor(textColor)
-        val bgColor = MessageDetailsViewSupport.resolvedBgColor(label.context, messageDetailsConfig)
-        val currentBgColor = (label.background as? ColorDrawable)?.color
-        if (currentBgColor != bgColor && !(currentBgColor == null && bgColor == Color.TRANSPARENT)) {
-            label.setBackgroundColor(bgColor)
         }
     }
 
@@ -812,7 +793,7 @@ private class HchatExtraHooker(
         }
         bindings.forEach { (label, binding) ->
             binding.root.post {
-                if (label.parent === binding.root) applyMessageDetailsColors(label)
+                if (label.parent === binding.root) MessageDetailsViewSupport.applyMessageDetailsColors(label, messageDetailsConfig)
             }
         }
     }

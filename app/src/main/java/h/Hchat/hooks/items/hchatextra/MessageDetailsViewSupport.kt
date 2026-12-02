@@ -3,6 +3,9 @@ package h.Hchat.hooks.items.hchatextra
 import android.content.Context
 import android.content.res.Configuration
 import android.text.TextUtils
+import android.util.TypedValue
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -65,4 +68,24 @@ internal object MessageDetailsViewSupport {
     fun isNightMode(context: Context): Boolean {
         return (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
+
+    fun applyForwardedRecordLabel(label: TextView, text: String, config: MessageDetailsConfigStore.MessageDetailsConfig) {
+        if (!TextUtils.equals(label.text, text)) label.text = text
+        applyMessageDetailsColors(label, config)
+        label.alpha = 1f
+        label.includeFontPadding = true
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, config.textSizeSp)
+        label.setPadding(HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f), HchatExtraReflection.dp(label.context, 4f), HchatExtraReflection.dp(label.context, 2f))
+    }
+
+    fun applyMessageDetailsColors(label: TextView, config: MessageDetailsConfigStore.MessageDetailsConfig) {
+        val textColor = MessageDetailsViewSupport.resolvedTextColor(label.context, config)
+        if (label.currentTextColor != textColor) label.setTextColor(textColor)
+        val bgColor = MessageDetailsViewSupport.resolvedBgColor(label.context, config)
+        val currentBgColor = (label.background as? ColorDrawable)?.color
+        if (currentBgColor != bgColor && !(currentBgColor == null && bgColor == Color.TRANSPARENT)) {
+            label.setBackgroundColor(bgColor)
+        }
+    }
+
 }
