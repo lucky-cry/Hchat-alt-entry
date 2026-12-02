@@ -184,7 +184,7 @@ private class HchatExtraHooker(
         val labels = MessageDetailsBindingRegistry.labels()
         labels.forEach { removeMessageDetailsLabel(it) }
         val containers = MessageDetailsPaddingRegistry.containers()
-        containers.forEach { restoreMessageDetailsPadding(it) }
+        containers.forEach { MessageDetailsPaddingRegistry.restore(it) }
         MessageDetailsListenerQueues.attach.clear()
         MessageDetailsListenerQueues.retry.clear()
         MessageDetailsListenerQueues.color.clear()
@@ -738,7 +738,7 @@ private class HchatExtraHooker(
         signature = signature * 31 + (messageDetailsConfig.textSizeSp * 100).toInt()
         signature = signature * 31 + (label.resources.displayMetrics.scaledDensity * 100).toInt()
         if ((label.getTag(TAG_MESSAGE_DETAILS_LAYOUT) as? Int) == signature) {
-            applyMessageDetailsReservedPadding(anchor, label.measuredHeight)
+            MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, messageDetailsConfig)
             return anchor
         }
         label.setTag(TAG_MESSAGE_DETAILS_LAYOUT, signature)
@@ -766,40 +766,8 @@ private class HchatExtraHooker(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        applyMessageDetailsReservedPadding(anchor, label.measuredHeight)
+        MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, messageDetailsConfig)
         return anchor
-    }
-
-    /** RelativeLayout 的相对规则必须引用根容器的直接子 View。 */
-    /** 只补偿头像容器的顶部空间，避免撑高整条消息；回收时恢复原始 padding。 */
-    private fun applyMessageDetailsReservedPadding(container: View, labelHeight: Int) {
-        if (labelHeight <= 0) return
-        val original = MessageDetailsPaddingRegistry.originalPadding(container)
-        val verticalMargin = HchatExtraReflection.dp(
-            container.context,
-            (messageDetailsConfig.marginTopDp + messageDetailsConfig.marginBottomDp).toFloat()
-        )
-        val reserved = (
-            labelHeight + verticalMargin - HchatExtraReflection.dp(container.context, MESSAGE_DETAILS_PADDING_OVERLAP_DP)
-            ).coerceAtLeast(0)
-        val top = maxOf(original[1], reserved)
-        if (container.paddingLeft == original[0] && container.paddingTop == top &&
-            container.paddingRight == original[2] && container.paddingBottom == original[3]
-        ) {
-            return
-        }
-        container.setPadding(original[0], top, original[2], original[3])
-    }
-
-    private fun restoreMessageDetailsPadding(container: View?) {
-        if (container == null) return
-        val original = MessageDetailsPaddingRegistry.remove(container) ?: return
-        if (container.paddingLeft == original[0] && container.paddingTop == original[1] &&
-            container.paddingRight == original[2] && container.paddingBottom == original[3]
-        ) {
-            return
-        }
-        container.setPadding(original[0], original[1], original[2], original[3])
     }
 
     private fun removeMessageDetailsFromRoot(root: View) {
@@ -831,7 +799,7 @@ private class HchatExtraHooker(
         val binding = MessageDetailsBindingRegistry.remove(label)
         (label.parent as? ViewGroup)?.removeView(label)
         if (label.tag == TAG_MESSAGE_DETAILS_VIEW) label.tag = null
-        restoreMessageDetailsPadding(binding?.container)
+        MessageDetailsPaddingRegistry.restore(binding?.container)
     }
 
     private fun messageDetails(
