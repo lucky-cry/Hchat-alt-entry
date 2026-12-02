@@ -19,6 +19,7 @@ import android.widget.ImageView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.BaseFeature
@@ -34,8 +35,6 @@ import h.Hchat.hooks.items.conversationgroup.ConversationGroupRuntime
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
 import java.lang.reflect.Method
@@ -578,9 +577,7 @@ private class CustomFriendAvatarRuntime(
 
     private fun findMembersByStrings(vararg strings: String): List<Member> {
         return runCatching {
-            context.dexKitBridge().findMethod(FindMethod().apply {
-                matcher(MethodMatcher().apply { usingEqStrings(*strings) })
-            }).mapNotNull { data ->
+            ChatLocators.findMethodDataByExactStrings(context, *strings).mapNotNull { data ->
                 runCatching {
                     if (data.isConstructor) data.getConstructorInstance(context.hostClassLoader()) else data.getMethodInstance(context.hostClassLoader())
                 }.getOrNull()

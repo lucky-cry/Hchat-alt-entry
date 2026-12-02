@@ -23,11 +23,58 @@ internal object ChatLocators {
     ): List<MethodData> =
         methodData(context, MethodMatcher().usingEqStrings(*strings))
 
+    fun findMethodDataByStrings(
+        context: FeatureContext,
+        vararg strings: String
+    ): List<MethodData> =
+        methodData(context, MethodMatcher().usingStrings(strings.toList()))
+
     /** 聊天消息行绑定入口（MicroMsg.MvvmChattingItem [onBindView]）。 */
     fun findChattingItemBindMethods(context: FeatureContext): List<Method> =
         methods(
             context,
             MethodMatcher().usingStrings(listOf("MicroMsg.MvvmChattingItem", "[onBindView]"))
+        )
+
+    /** 指定类内的模糊字符串查询。 */
+    fun findMethodsInClassByStrings(
+        context: FeatureContext,
+        className: String,
+        strings: List<String>
+    ): List<Method> =
+        methods(
+            context,
+            MethodMatcher().apply {
+                declaredClass(className)
+                usingStrings(strings)
+            }
+        )
+
+    /** 指定类内的精确字符串查询。 */
+    fun findMethodsInClassByExactStrings(
+        context: FeatureContext,
+        className: String,
+        vararg strings: String
+    ): List<Method> =
+        methods(
+            context,
+            MethodMatcher().apply {
+                declaredClass(className)
+                usingEqStrings(*strings)
+            }
+        )
+
+    fun findMethodDataInClassByExactStrings(
+        context: FeatureContext,
+        className: String,
+        vararg strings: String
+    ): List<MethodData> =
+        methodData(
+            context,
+            MethodMatcher().apply {
+                declaredClass(className)
+                usingEqStrings(*strings)
+            }
         )
 
     /** 可选方法名 + 字符串锚点的查询。 */

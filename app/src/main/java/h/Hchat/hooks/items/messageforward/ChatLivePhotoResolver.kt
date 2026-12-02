@@ -2,12 +2,11 @@ package h.Hchat.hooks.items.messageforward
 
 import android.media.MediaMetadataRetriever
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.items.selectedmessages.SelectedMessageSnapshot
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -257,17 +256,10 @@ private object ChatLivePhotoLocator {
         logger: (String, Throwable?) -> Unit
     ): ChatLivePhotoMethods? {
         return runCatching {
-            val callers = context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingStrings(
-                            listOf(
-                                "ChatLiveMediaInfo imgInfo query failed, msgId=",
-                                "create ChatLiveMediaInfo, msgId="
-                            )
-                        )
-                    })
-                }
+            val callers = ChatLocators.findMethodDataByStrings(
+                context,
+                "ChatLiveMediaInfo imgInfo query failed, msgId=",
+                "create ChatLiveMediaInfo, msgId="
             )
             for (callerData in callers) {
                 val caller = runCatching {

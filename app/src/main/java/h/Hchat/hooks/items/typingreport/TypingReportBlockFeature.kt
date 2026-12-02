@@ -3,14 +3,13 @@ package h.Hchat.hooks.items.typingreport
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -101,17 +100,11 @@ private class TypingReportBlockHooker(
         if (!allowDexSearch) return null
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(SIGNALLING_TAG, DIRECT_SEND_NULL_CONTEXT_LOG)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(::isSendTypingMethod)
+            ChatLocators.findMethodsByExactStrings(
+                context,
+                SIGNALLING_TAG,
+                DIRECT_SEND_NULL_CONTEXT_LOG
+            ).filter(::isSendTypingMethod)
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("定位正在输入上报方法失败", it)

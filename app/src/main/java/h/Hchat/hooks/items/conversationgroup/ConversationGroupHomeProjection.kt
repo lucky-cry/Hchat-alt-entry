@@ -6,15 +6,14 @@ import android.os.Looper
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.conversationtabs.ConversationTabFilter
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import org.luckypray.dexkit.query.FindClass
-import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Member
@@ -157,10 +156,9 @@ internal object ConversationGroupHomeProjection {
                 })
         }
         if (!cacheComplete(methods)) {
-            fun find(vararg anchors: String): List<Method> = context.dexKitBridge().findMethod(FindMethod().apply {
-                matcher(MethodMatcher().apply { usingStrings(anchors.toList()) })
-            }).mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }
-                .filter { !Modifier.isAbstract(it.modifiers) && !Modifier.isStatic(it.modifiers) }
+            fun find(vararg anchors: String): List<Method> =
+                ChatLocators.findMethodsByStrings(context, *anchors)
+                    .filter { !Modifier.isAbstract(it.modifiers) && !Modifier.isStatic(it.modifiers) }
             val legacy = find("MicroMsg.ConversationWithCacheAdapter", "refreshChangedConversation searchArray")
                 .filter { it.parameterTypes.size == 2 && it.returnType.isArray }
             val modern = find("all flag is same, count:", "message_fold_config2")

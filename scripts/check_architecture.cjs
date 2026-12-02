@@ -141,7 +141,8 @@ for (const [rel, lines] of size) {
 
 const isLocatorFile = rel =>
     rel.startsWith('app/src/main/java/h/Hchat/dexkit/') ||
-    /^app\/src\/main\/java\/h\/Hchat\/hooks\/api\/.*Locator\.kt$/.test(rel);
+    /^app\/src\/main\/java\/h\/Hchat\/hooks\/api\/.*Locators?\.kt$/.test(rel) ||
+    /^app\/src\/main\/java\/h\/Hchat\/hooks\/items\/.*Locators?\.kt$/.test(rel);
 
 for (const [rel, calls] of dexkit) {
     if (isLocatorFile(rel)) continue;

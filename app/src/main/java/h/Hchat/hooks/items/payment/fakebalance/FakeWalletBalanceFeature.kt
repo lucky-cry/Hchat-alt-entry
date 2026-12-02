@@ -10,6 +10,7 @@ import android.widget.TextView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
@@ -17,8 +18,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.math.RoundingMode
 import java.lang.reflect.Method
 import java.util.ArrayDeque
@@ -320,15 +319,10 @@ private class FakeWalletBalanceHooker(
 
     private fun findTickerMethods(): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            declaredClass(TICKER_VIEW)
-                            usingEqStrings("Need to call #setCharacterLists first.")
-                        }
-                    )
-                }
+            ChatLocators.findMethodDataInClassByExactStrings(
+                context,
+                TICKER_VIEW,
+                "Need to call #setCharacterLists first."
             ).mapNotNull { data ->
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
                     ?.takeIf { isTickerTextMethod(it) }

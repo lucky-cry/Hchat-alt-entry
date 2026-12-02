@@ -4,14 +4,13 @@ import android.content.Context
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import org.json.JSONArray
 import org.json.JSONObject
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -201,16 +200,11 @@ object TransferReceiveAccountStore {
         logger: (String, Throwable?) -> Unit
     ): Method? {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingEqStrings(
-                            "recv_channel_type",
-                            "recv_channel_name",
-                            "sub_recv_channel_info"
-                        )
-                    })
-                }
+            ChatLocators.findMethodDataByExactStrings(
+                context,
+                "recv_channel_type",
+                "recv_channel_name",
+                "sub_recv_channel_info"
             ).mapNotNull { data ->
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
             }.firstOrNull(::isAccountParser)

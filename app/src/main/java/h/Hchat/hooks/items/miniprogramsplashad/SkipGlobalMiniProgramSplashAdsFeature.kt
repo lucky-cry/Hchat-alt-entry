@@ -4,6 +4,7 @@ import android.content.Context
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
@@ -11,8 +12,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.util.HashSet
 
@@ -169,14 +168,10 @@ private class SkipGlobalMiniProgramSplashAdsRuntime(
         )?.takeIf(::isSplashAdCheckMethod)?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(SPLASH_AD_LOG_TAG, SPLASH_AD_RESULT_LOG)
-                        }
-                    )
-                }
+            ChatLocators.findMethodDataByExactStrings(
+                context,
+                SPLASH_AD_LOG_TAG,
+                SPLASH_AD_RESULT_LOG
             ).mapNotNull { data ->
                 if (data.isConstructor) return@mapNotNull null
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()

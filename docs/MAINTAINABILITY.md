@@ -48,7 +48,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 ## 三、四条硬规则
 
 1. **文件规模**：单文件硬红线 2000 行，警戒线 1500 行；新增文件不得超过 1200 行。历史大文件登记在基线里，只允许变小。
-2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在 `dexkit/**`（含 `dexkit/locators/**`）与 `hooks/api/**/*Locator.kt`；`hooks/items/**` 一处都不允许。当前功能包内待收敛 68 处，新增一处即失败；迁移一处就把基线调小一处。
+2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在定位器文件——`dexkit/**`（含 `dexkit/locators/**`）、`hooks/api/**/*Locator(s).kt`、`hooks/items/**/*Locator(s).kt`。功能包内的 `Feature/Runtime/投影` 代码一处都不允许；当前基线为 0，新增一处即失败。
 3. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
 4. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
 
@@ -124,7 +124,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 | 源码文件 / 总行数 | 990 / 325815 | 只增功能，不增碎片 |
 | >1500 行文件 | 36 | ≤8 |
 | >2000 行文件 | 12 | 0 |
-| DexKit 直调点 | 27 原始 / 18 在功能包 | 功能包内 0，全部走定位器 |
+| DexKit 直调点 | 38 原始 / 0 在功能包 | 保持 0，新增只在定位器 |
 | hooks→UI 入口依赖 | 2 | 0 |
 | 硬编码 Kotlin 版本的测试脚本 | 12 | 0 |
 | 源码切片式测试 | 5 个分组脚本中 9 处切片 | 逐步改为"真实文件 + 测试桩" |
@@ -137,7 +137,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 | --- | --- | --- |
 | 0 止血 | 修行为偏差、修测试链、推 CI | 5 个分组回归全绿、CI 有结果、工作区干净 |
 | 1 定契约 | 本文档、门禁脚本、生命周期审视 | 门禁可跑、基线入库 |
-| 2 定位层收敛 | 90 处 findMethod 归并到 `dexkit/**` 的域级定位器 | 直调 ≤20，且新增只在 dexkit |
+| 2 定位层收敛 | 90 处 findMethod 归并到 `dexkit/locators` 与 `*Locator.kt` | 功能包内 0（已达），新增直调即失败 |
 | 3 按边界拆分 | DexFinder、脚本 Agent、通知/语音等大件 | >2000 行归零，>1500 行 ≤8 |
 | 4 验证体系 | 源码切片测试改造、CI 常态化、冒烟清单 | 切片测试为 0，push 即绿 |
 

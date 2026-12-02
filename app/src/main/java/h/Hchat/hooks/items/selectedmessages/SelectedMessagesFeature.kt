@@ -10,6 +10,7 @@ import android.widget.Toast
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.message.MultiSelectMessageMenuLocator
@@ -25,8 +26,6 @@ import h.Hchat.hooks.items.scheduledtask.ScheduledTaskSettings
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.util.Calendar
 import java.util.Collections
@@ -563,15 +562,11 @@ private class SelectedMessagesHooker(
         ).filter(::isRetransmitDoneMethod)
         if (cached.isNotEmpty()) return cached
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        declaredClass(SelectedMessageModuleSender.MSG_RETRANSMIT_UI)
-                        usingStrings(listOf("sendResult", "SendMsgUsernames"))
-                    })
-                }
-            ).mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }
-                .filter(::isRetransmitDoneMethod)
+            ChatLocators.findMethodsInClassByStrings(
+                context,
+                SelectedMessageModuleSender.MSG_RETRANSMIT_UI,
+                listOf("sendResult", "SendMsgUsernames")
+            ).filter(::isRetransmitDoneMethod)
                 .distinctBy { it.toGenericString() }
         }.onFailure { logger("定位群发助手重发完成方法失败", it) }.getOrDefault(emptyList())
         if (methods.isNotEmpty()) {
