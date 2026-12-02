@@ -2374,7 +2374,7 @@ public class DexFinder {
                     && DexFinderPredicates.isFavoriteStorageGetterMethod(favoriteStorageGetterMethod)
                     && DexFinderPredicates.isFavoriteListMethod(favoriteListMethod)
                     && DexFinderPredicates.isFavoriteListNextMethod(favoriteListNextMethod)
-                    && isFavoriteListCursorMethod(favoriteListCursorMethod)
+                    && DexFinderPredicates.isFavoriteListCursorMethod(favoriteListCursorMethod)
                     && isFavoriteGetMethod(favoriteGetMethod)) return;
 
             favoriteServiceClass = null;
@@ -2449,7 +2449,7 @@ public class DexFinder {
         for (MethodData methodData : methods) {
             try {
                 Method method = methodData.getMethodInstance(classLoader);
-                if (!isFavoriteListCursorMethod(method)) continue;
+                if (!DexFinderPredicates.isFavoriteListCursorMethod(method)) continue;
                 KavaReflector.accessible(method);
                 return method;
             } catch (Throwable ignored) {}
@@ -2473,16 +2473,6 @@ public class DexFinder {
             if (isSendImageAppInfoClass(type)) indexedCandidates.add(type);
         }
         return indexedCandidates.isEmpty() ? null : indexedCandidates.get(0);
-    }
-
-    private boolean isFavoriteListCursorMethod(Method method) {
-        if (method == null || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
-        Class<?>[] p = method.getParameterTypes();
-        return method.getReturnType() == long.class
-                && p.length == 3
-                && p[0] == long.class
-                && p[1] == int.class
-                && p[2] == int.class;
     }
 
     private Method findFavoriteGetMethod(Class<?> storageClass) {

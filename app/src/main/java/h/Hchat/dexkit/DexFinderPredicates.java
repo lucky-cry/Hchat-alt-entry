@@ -477,4 +477,14 @@ final class DexFinderPredicates {
         return params.length == 1 && Cursor.class.isAssignableFrom(params[0]);
     }
 
+    static boolean isFavoriteListCursorMethod(Method method) {
+        if (method == null || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) return false;
+        Class<?>[] p = method.getParameterTypes();
+        return method.getReturnType() == long.class
+                && p.length == 3
+                && p[0] == long.class
+                && p[1] == int.class
+                && p[2] == int.class;
+    }
+
 }
