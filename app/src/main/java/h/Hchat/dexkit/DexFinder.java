@@ -2390,8 +2390,8 @@ public class DexFinder {
 
     private void resolveFavoriteItemApi() {
         try {
-            if (isFavoriteItemClass(favoriteItemClass)) {
-                favoriteItemConvertFromCursorMethod = findFavoriteItemConvertFromCursorMethod(favoriteItemClass);
+            if (DexFinderPredicates.isFavoriteItemClass(favoriteItemClass)) {
+                favoriteItemConvertFromCursorMethod = DexFinderPredicates.findFavoriteItemConvertFromCursorMethod(favoriteItemClass);
                 if (favoriteItemConvertFromCursorMethod != null) return;
             }
 
@@ -2401,9 +2401,9 @@ public class DexFinder {
             List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings("FavItemInfo"));
             for (ClassData classData : classes) {
                 Class<?> clazz = KavaReflector.loadClass(classData.getName(), classLoader);
-                if (!isFavoriteItemClass(clazz)) continue;
+                if (!DexFinderPredicates.isFavoriteItemClass(clazz)) continue;
                 favoriteItemClass = clazz;
-                favoriteItemConvertFromCursorMethod = findFavoriteItemConvertFromCursorMethod(clazz);
+                favoriteItemConvertFromCursorMethod = DexFinderPredicates.findFavoriteItemConvertFromCursorMethod(clazz);
                 if (favoriteItemConvertFromCursorMethod != null) return;
             }
 
@@ -2411,9 +2411,9 @@ public class DexFinder {
                     DexFinderMatchers.methodUsingStrings("sendFavMsg: processing favId=%d, favType=%d, dataListSize=%d"));
             for (MethodData methodData : methods) {
                 Class<?> clazz = favoriteItemClassFromUsingFields(methodData);
-                if (!isFavoriteItemClass(clazz)) continue;
+                if (!DexFinderPredicates.isFavoriteItemClass(clazz)) continue;
                 favoriteItemClass = clazz;
-                favoriteItemConvertFromCursorMethod = findFavoriteItemConvertFromCursorMethod(clazz);
+                favoriteItemConvertFromCursorMethod = DexFinderPredicates.findFavoriteItemConvertFromCursorMethod(clazz);
                 if (favoriteItemConvertFromCursorMethod != null) return;
             }
         } catch (Throwable e) {
@@ -2464,37 +2464,9 @@ public class DexFinder {
                 if (fieldData == null) continue;
                 if (!"field_favProto".equals(fieldData.getFieldName())) continue;
                 Class<?> clazz = KavaReflector.loadClass(fieldData.getClassName(), classLoader);
-                if (isFavoriteItemClass(clazz)) return clazz;
+                if (DexFinderPredicates.isFavoriteItemClass(clazz)) return clazz;
             }
         } catch (Throwable ignored) {
-        }
-        return null;
-    }
-
-    private boolean isFavoriteItemClass(Class<?> clazz) {
-        if (clazz == null) return false;
-        if (KavaReflector.findFieldRecursive(clazz, "field_localId") == null) return false;
-        if (KavaReflector.findFieldRecursive(clazz, "field_type") == null) return false;
-        if (KavaReflector.findFieldRecursive(clazz, "field_favProto") == null) return false;
-        if (KavaReflector.findConstructor(clazz) == null) return false;
-        return findFavoriteItemConvertFromCursorMethod(clazz) != null;
-    }
-
-    private Method findFavoriteItemConvertFromCursorMethod(Class<?> clazz) {
-        if (clazz == null) return null;
-        Method named = KavaReflector.findMethodRecursive(clazz, "convertFrom", Cursor.class);
-        if (DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(named)) {
-            KavaReflector.accessible(named);
-            return named;
-        }
-        Class<?> current = clazz;
-        while (current != null && current != Object.class) {
-            for (Method method : KavaReflector.declaredMethods(current)) {
-                if (!DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(method)) continue;
-                KavaReflector.accessible(method);
-                return method;
-            }
-            current = current.getSuperclass();
         }
         return null;
     }

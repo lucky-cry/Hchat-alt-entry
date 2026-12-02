@@ -574,4 +574,32 @@ final class DexFinderPredicates {
                 && Runnable.class.isAssignableFrom(params[4]);
     }
 
+    static boolean isFavoriteItemClass(Class<?> clazz) {
+        if (clazz == null) return false;
+        if (KavaReflector.findFieldRecursive(clazz, "field_localId") == null) return false;
+        if (KavaReflector.findFieldRecursive(clazz, "field_type") == null) return false;
+        if (KavaReflector.findFieldRecursive(clazz, "field_favProto") == null) return false;
+        if (KavaReflector.findConstructor(clazz) == null) return false;
+        return findFavoriteItemConvertFromCursorMethod(clazz) != null;
+    }
+
+    static Method findFavoriteItemConvertFromCursorMethod(Class<?> clazz) {
+        if (clazz == null) return null;
+        Method named = KavaReflector.findMethodRecursive(clazz, "convertFrom", Cursor.class);
+        if (DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(named)) {
+            KavaReflector.accessible(named);
+            return named;
+        }
+        Class<?> current = clazz;
+        while (current != null && current != Object.class) {
+            for (Method method : KavaReflector.declaredMethods(current)) {
+                if (!DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(method)) continue;
+                KavaReflector.accessible(method);
+                return method;
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
 }
