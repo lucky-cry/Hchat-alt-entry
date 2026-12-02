@@ -1346,7 +1346,7 @@ object ConversationGroupRuntime {
         val rows = arrayListOf<Triple<Int, Int, Array<Any?>>>()
         var originalIndex = 0
         while (cursor.moveToNext()) {
-            val row = Array<Any?>(columns.size) { column -> cursorValue(cursor, column) }
+            val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
             val talker = row[usernameIndex]?.toString().orEmpty()
             if (flagIndex >= 0) {
                 val originalFlag = (row[flagIndex] as? Number)?.toLong() ?: 0L
@@ -1418,7 +1418,7 @@ object ConversationGroupRuntime {
         val rows = arrayListOf<Array<Any?>>()
         val groupPositions = arrayListOf<Int>()
         while (cursor.moveToNext()) {
-            val row = Array<Any?>(columns.size) { column -> cursorValue(cursor, column) }
+            val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
             val talker = row[usernameIndex]?.toString().orEmpty()
             if (talker in ranks) groupPositions += rows.size
             rows += row
@@ -1465,7 +1465,7 @@ object ConversationGroupRuntime {
         while (source.moveToNext()) {
             val talker = source.getString(sourceUsernameIndex).orEmpty()
             if (!isVirtualTalker(talker) && talker in allowedTalkers) {
-                rows += Array(columns.size) { column -> cursorValue(source, column) }
+                rows += Array(columns.size) { column -> ConversationGroupRowSupport.cursorValue(source, column) }
             }
         }
         if (source !== rootCursor) runCatching { source.close() }
@@ -1542,16 +1542,6 @@ object ConversationGroupRuntime {
             if (shareRecentErrorLogAt.compareAndSet(previous, now)) break
         }
         HLog.e("$TAG 展开分享最近会话查询失败: ${throwable.message}", throwable)
-    }
-
-    private fun cursorValue(cursor: Cursor, column: Int): Any? {
-        return when (cursor.getType(column)) {
-            Cursor.FIELD_TYPE_NULL -> null
-            Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(column)
-            Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(column)
-            Cursor.FIELD_TYPE_BLOB -> cursor.getBlob(column)
-            else -> cursor.getString(column)
-        }
     }
 
     private fun updateNativeGroupTitle(fragment: Any?, context: Context) {
@@ -1690,7 +1680,7 @@ object ConversationGroupRuntime {
             try {
                 while (cursor.moveToNext()) {
                     val row = cursor.columnNames.mapIndexedNotNull { index, column ->
-                        cursorValue(cursor, index)?.let { column to it }
+                        ConversationGroupRowSupport.cursorValue(cursor, index)?.let { column to it }
                     }.toMap()
                     val username = ConversationGroupUtils.value(row, "username")
                     if (username.isBlank()) continue
@@ -2122,7 +2112,7 @@ object ConversationGroupRuntime {
                 it.content.isNotBlank() || it.digest.isNotBlank()
             } == true
             val aggregateDigest = latest?.takeIf { hasNativePreview }
-                ?.let(::aggregateConversationDigest)
+                ?.let(ConversationGroupRowSupport::aggregateDigest)
             val conversationValues = ContentValues().apply {
                 put("username", talker)
                 put("parentRef", group.parentId?.let(::virtualTalker).orEmpty())
@@ -2178,38 +2168,6 @@ object ConversationGroupRuntime {
         )
     }
 
-    private fun aggregateConversationDigest(record: ConversationRecord): String {
-        val raw = record.digest.ifBlank {
-            when (record.messageType) {
-                1, 10000 -> record.content
-                3 -> "[图片]"
-                34 -> "[语音]"
-                43, 62 -> "[视频]"
-                47 -> "[动画表情]"
-                48 -> "[位置]"
-                else -> "[消息]"
-            }
-        }
-        val resolved = if (record.digestUser.isBlank() || !raw.contains('%')) {
-            raw
-        } else {
-            val sender = runCatching {
-                WeChatApis.contact().contacts()?.getContact(record.digestUser)?.displayName()
-            }.getOrNull().orEmpty().ifBlank { record.digestUser }
-            runCatching { String.format(raw, sender) }.getOrElse {
-                raw.replace("%1\$s", sender).replace("%s", sender)
-            }
-        }
-        val body = resolved.trim().ifBlank { "[消息]" }.replace("%", "%%")
-        return "%s: $body"
-    }
-
-    /**
-     * The aggregate row is maintained by Hchat's database sync, so WeChat does not
-     * automatically publish a conversation change for it. Reuse the native parent
-     * update entry with the existing parent value to notify the homepage and its
-     * unread badge without changing the grouping relation.
-     */
     private fun notifyVirtualGroupRows(
         database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
         groups: List<Pair<ConversationGroup, GroupSnapshot>>
@@ -2257,15 +2215,15 @@ object ConversationGroupRuntime {
     ): UpsertResult {
         val columns = values.keySet().toList()
         val existing = queryRow(database, table, talker, columns)
-        if (existing != null && rowMatches(existing, values)) {
+        if (existing != null && ConversationGroupRowSupport.rowMatches(existing, values)) {
             return UpsertResult(success = true, changed = false)
         }
         val success = if (existing != null) {
             database.update(table, values, "username=?", arrayOf(talker)) > 0 ||
-                queryRow(database, table, talker, columns)?.let { rowMatches(it, values) } == true
+                queryRow(database, table, talker, columns)?.let { ConversationGroupRowSupport.rowMatches(it, values) } == true
         } else {
             database.insert(table, "username", values) >= 0L ||
-                queryRow(database, table, talker, columns)?.let { rowMatches(it, values) } == true
+                queryRow(database, table, talker, columns)?.let { ConversationGroupRowSupport.rowMatches(it, values) } == true
         }
         if (!success) HLog.e("$TAG 写入虚拟分组入口失败: table=$table talker=$talker")
         return UpsertResult(success = success, changed = success)
@@ -2282,21 +2240,6 @@ object ConversationGroupRuntime {
             "SELECT ${columns.joinToString(",")} FROM $table WHERE username=? LIMIT 1",
             arrayOf(talker)
         ).firstOrNull()
-    }
-
-    private fun rowMatches(row: Map<String, Any>, values: ContentValues): Boolean {
-        return values.keySet().all { key -> databaseValueEquals(row[key], values.get(key)) }
-    }
-
-    private fun databaseValueEquals(actual: Any?, expected: Any?): Boolean {
-        if (actual is ByteArray && expected is ByteArray) return actual.contentEquals(expected)
-        if (actual is Number && expected is Number) {
-            val floatingPoint = actual is Float || actual is Double ||
-                expected is Float || expected is Double
-            return if (floatingPoint) actual.toDouble() == expected.toDouble()
-            else actual.toLong() == expected.toLong()
-        }
-        return actual == expected
     }
 
     private fun cleanupVirtualRows(
@@ -2506,7 +2449,7 @@ object ConversationGroupRuntime {
         val hiddenHomeIds: Set<String>
     )
 
-    private data class ConversationRecord(
+    internal data class ConversationRecord(
         val username: String,
         val unreadCount: Int,
         val wechatMuted: Boolean,
