@@ -8,7 +8,7 @@
 node scripts/check_architecture.cjs
 ```
 
-CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译并跑单元测试；本脚本用于把"不会编译失败、但会越来越难维护"的退化挡在提交前。
+CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做门禁 + 编译打包（测试包），不再跑单元测试以缩短等待时间；单元测试改为本地按需执行：`./gradlew :app:testDebugUnitTest`。
 
 ## 一、分层与依赖方向
 
@@ -66,7 +66,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 
 ### 测试策略
 
-- **新测试放 `app/src/test`**：JUnit 4 + Robolectric，CI 跑 `:app:testDebugUnitTest`；纯逻辑（Policy/Gate/Matcher/Parser）优先抽成可测函数再写单测。
+- **新测试放 `app/src/test`**：JUnit 4 + Robolectric，本地用 `./gradlew :app:testDebugUnitTest` 跑（CI 不再默认执行）；纯逻辑（Policy/Gate/Matcher/Parser）优先抽成可测函数再写单测。
 - **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 5 个，记录在 `architecture-baseline.json` 的 `slicingScripts`；SNS 视频参数兼容已迁到 `app/src/test` 的 `SnsVideoRequestArgumentsTest`，对应切片脚本已删除），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。已示范：① 把 `ConversationGroupDocumentBridge` 从 UI 对话框文件抽成独立生产类后，对应脚本改为编译真实文件（7 → 6）；② 把 `MessageBlockRules` 从 Feature 中抽成独立对象后，回归迁移为 Robolectric 单测 `MessageBlockRulesTest`，删除切片脚本与测试桩（6 → 5）。
 - **设备行为**按 [SMOKE_TEST.md](SMOKE_TEST.md) 冒烟，不依赖切片脚本。
 
