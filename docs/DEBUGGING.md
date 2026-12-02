@@ -81,22 +81,17 @@
 3. 定位器失败要**降级返回 null 并打日志**，不要抛异常；调用方必须能接受 null。
 4. 定位缓存按微信版本 + 类加载器隔离；改定位逻辑后确认缓存 key 会变，避免旧缓存掩盖修复。
 
-## 五、按功能找代码（头部示例）
+## 五、按功能找代码
 
-| 功能 | 入口 | 运行逻辑 | 定位器 | 设置页 |
-| --- | --- | --- | --- | --- |
-| 会话分组 | `hooks/items/conversationgroup/ConversationGroupFeature.kt` | `ConversationGroupRuntime.kt` | `dexkit/locators/ChatLocators.kt` 等 | `ui/miuix/ConversationGroupMiuixPages.kt` |
-| 语音转发保存 | `hooks/items/voiceforward/VoiceForwardFeature.kt` | `VoiceForwardHooker.kt` | `dexkit/locators/VoiceForwardLocators.kt` | `ui/miuix/VoiceForwardMiuixDialog.kt` |
-| 消息转发 | `hooks/items/messageforward/MessageForwardFeature.kt` | `MessageForwardHooker.kt` | `hooks/api/**/*Locator(s).kt` | `ui/miuix/MessageForwardMiuixPages.kt` |
-| 自定义通知 | `hooks/items/customnotify/CustomNotificationFeature.kt` | `CustomNotificationRuntime.kt` | `dexkit/locators/*` | `ui/miuix/CustomNotificationMiuixPages.kt` |
-| 脚本 Agent | `hooks/items/script/agent/ScriptPluginAgentFeature.kt` | `ScriptPluginAgentClient.kt` 等 | `ScriptPluginAgent*Locator(s)` | `ui/miuix/ScriptPluginAgent*.kt` |
+完整索引见 [MODULE_MAP.md](MODULE_MAP.md)（自动生成，含 featureId → 入口 Feature / 运行类 / 设置 Provider / 设置页 / 域定位器）。
 
-找任意功能的入口：
+只记三个入口：
 
-    # 按 featureId 找注册处
-    rg "featureId\(\): String = " app/src/main/java/h/Hchat/hooks/items
-    # 按设置页找对应功能包
-    rg "settingsProvider|FeatureSettingsProvider" app/src/main/java/h/Hchat/ui/miuix | head
+1. 知道 **featureId**（设置项或日志 tag）：直接查索引表；
+2. 只知道 **设置页名字**：在 §app/src/main/java/h/Hchat/ui/miuix/§ 找同名文件，文件里 import 的 Feature 类就是入口；
+3. 什么都不知道：按日志里的 TAG（§[Hchat:<功能>]§）反查功能包，§rg "\[Hchat:" app/src/main/java/h/Hchat§ 找 TAG 定义处。
+
+索引是脚本生成的：改功能入口/新增功能后运行 §node scripts/gen_module_map.cjs§ 并一起提交，CI 会校验它是否最新。
 
 ## 六、测试与验证入口
 
