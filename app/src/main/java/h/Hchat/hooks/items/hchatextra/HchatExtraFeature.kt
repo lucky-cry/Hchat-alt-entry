@@ -714,7 +714,7 @@ private class HchatExtraHooker(
             label.setOnClickListener(null)
             label.isClickable = false
         }
-        configureMessageDetailsLabel(label)
+        MessageDetailsViewSupport.configureMessageDetailsLabel(label)
         applyMessageDetailsLabel(label, details)
         val container = attachMessageDetailsLabel(
             root,
@@ -976,17 +976,6 @@ private class HchatExtraHooker(
     }
 
     /** 时间标签固定单行；文本过长时省略，避免撑开消息行。 */
-    private fun configureMessageDetailsLabel(label: TextView) {
-        if (label.maxLines != 1) {
-            label.setSingleLine(true)
-            label.maxLines = 1
-            label.setHorizontallyScrolling(false)
-        }
-        if (label.ellipsize != TextUtils.TruncateAt.END) label.ellipsize = TextUtils.TruncateAt.END
-        if (label.minWidth != 0) label.minWidth = 0
-        if (label.maxWidth != Int.MAX_VALUE) label.maxWidth = Int.MAX_VALUE
-    }
-
     private fun findRootView(holder: Any): View? {
         val clazz = holder.javaClass
         holderRootFieldCache[clazz]?.let { return KavaReflector.readField(it, holder) as? View }

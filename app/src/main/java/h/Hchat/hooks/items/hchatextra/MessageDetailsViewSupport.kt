@@ -1,5 +1,6 @@
 package h.Hchat.hooks.items.hchatextra
 
+import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -39,4 +40,15 @@ internal object MessageDetailsViewSupport {
     }
 
 
+
+    fun configureMessageDetailsLabel(label: TextView) {
+        if (label.maxLines != 1) {
+            label.setSingleLine(true)
+            label.maxLines = 1
+            label.setHorizontallyScrolling(false)
+        }
+        if (label.ellipsize != TextUtils.TruncateAt.END) label.ellipsize = TextUtils.TruncateAt.END
+        if (label.minWidth != 0) label.minWidth = 0
+        if (label.maxWidth != Int.MAX_VALUE) label.maxWidth = Int.MAX_VALUE
+    }
 }
