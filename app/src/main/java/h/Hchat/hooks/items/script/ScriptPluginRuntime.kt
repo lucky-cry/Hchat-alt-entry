@@ -74,8 +74,6 @@ object ScriptPluginRuntime {
     @Volatile
     private var runtimeProcessName = ""
     private val loadedPlugins = ConcurrentHashMap<String, LoadedPlugin>()
-    private val protobufListenerLock = Any()
-    private val protobufListenerRegistered = AtomicBoolean(false)
     private val snsPrepareSequence = AtomicLong(0L)
     private val snsPrepareCancellations = ConcurrentHashMap<String, AtomicBoolean>()
     private val snsPrepareExecutor = ThreadPoolExecutor(
@@ -100,9 +98,6 @@ object ScriptPluginRuntime {
         },
         ThreadPoolExecutor.AbortPolicy()
     )
-    private val protobufPacketListener = ProtobufPacketRuntime.Listener { packet ->
-        dispatchOnProtobufPacket(packet)
-    }
 
     data class ScriptPlugin(
         val id: String,
@@ -1589,25 +1584,8 @@ object ScriptPluginRuntime {
     }
 
     private fun updateProtobufPacketListener() {
-        synchronized(protobufListenerLock) {
-            val required = loadedPlugins.values.any { it.hasProtobufPacketCallback }
-            if (required) {
-                if (!protobufListenerRegistered.compareAndSet(false, true)) return
-                runCatching {
-                    ProtobufPacketRuntime.registerListener(protobufPacketListener)
-                }.onFailure {
-                    protobufListenerRegistered.set(false)
-                    h.Hchat.utils.HLog.e("$TAG 注册数据包监听器失败: ${it.message}", it)
-                }
-                return
-            }
-            if (!protobufListenerRegistered.compareAndSet(true, false)) return
-            runCatching {
-                ProtobufPacketRuntime.unregisterListener(protobufPacketListener)
-            }.onFailure {
-                protobufListenerRegistered.set(true)
-                h.Hchat.utils.HLog.e("$TAG 注销数据包监听器失败: ${it.message}", it)
-            }
+        ScriptPluginProtobufSupport.update(loadedPlugins.values.any { it.hasProtobufPacketCallback }) { packet ->
+            dispatchOnProtobufPacket(packet)
         }
     }
 
@@ -1616,12 +1594,7 @@ object ScriptPluginRuntime {
         success: Boolean,
         message: String?
     ) {
-        if (callback == null) return
-        runCatching {
-            callback.accept(SendResult(success, message.orEmpty()))
-        }.onFailure {
-            h.Hchat.utils.HLog.e("$TAG 数据包发送结果回调失败: ${it.message}", it)
-        }
+        ScriptPluginProtobufSupport.deliver(callback, success, message)
     }
 
     private fun startPluginObservers(context: Context) {
