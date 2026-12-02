@@ -57,4 +57,13 @@ internal object ScriptPluginDiagnostics {
             h.Hchat.utils.HLog.e("$TAG 写入插件加载错误日志失败: ${plugin.name} ${it.message}", it)
         }
     }
+
+    fun logBusySendButton(pluginId: String, pluginName: String, longClick: Boolean) {
+        val diagnosticKey = if (longClick) "busy_long" else "busy"
+        val label = if (longClick) "长按发送按钮" else "发送按钮"
+        logSendButtonDiagnostic(
+            "$diagnosticKey:$pluginId",
+            "${label}跳过忙碌插件: $pluginName"
+        )
+    }
 }

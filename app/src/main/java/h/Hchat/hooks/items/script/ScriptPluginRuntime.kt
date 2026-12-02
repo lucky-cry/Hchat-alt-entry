@@ -715,7 +715,7 @@ object ScriptPluginRuntime {
             if (loadedPlugins[loaded.plugin.id] !== loaded) continue
             val lock = ScriptPluginInterpreterLocks.lockFor(loaded.interpreter)
             if (!lock.tryLock()) {
-                logBusySendButtonPlugin(loaded, longClick)
+                ScriptPluginDiagnostics.logBusySendButton(loaded.plugin.id, loaded.plugin.name, longClick)
                 continue
             }
             val startedAt = SystemClock.elapsedRealtime()
@@ -1654,15 +1654,6 @@ object ScriptPluginRuntime {
         }.onFailure {
             h.Hchat.utils.HLog.e("$TAG 数据包发送结果回调失败: ${it.message}", it)
         }
-    }
-
-    private fun logBusySendButtonPlugin(loaded: LoadedPlugin, longClick: Boolean) {
-        val diagnosticKey = if (longClick) "busy_long" else "busy"
-        val label = if (longClick) "长按发送按钮" else "发送按钮"
-        ScriptPluginDiagnostics.logSendButtonDiagnostic(
-            "$diagnosticKey:${loaded.plugin.id}",
-            "${label}跳过忙碌插件: ${loaded.plugin.name}"
-        )
     }
 
     private fun startPluginObservers(context: Context) {
