@@ -36,9 +36,6 @@ import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import org.json.JSONObject
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.enums.StringMatchType
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -180,8 +177,10 @@ object ConversationGroupRuntime {
                 }
             })
         }
-        captureConversationStorageByConstructor(context)
-        resolveConversationStorageFromService(context)
+        ConversationGroupStorageLocator.captureByConstructor(context) { conversationStorage = it }
+        if (conversationStorage == null) {
+            ConversationGroupStorageLocator.resolve(context)?.let { conversationStorage = it }
+        }
         HLog.d("$TAG 定位 share_reset")
         val shareRecentAdapterReset = ConversationGroupLocators.locateShareRecentAdapterResetMethod(context) ?: return installAbort("share_reset")
         HLog.d("$TAG 定位 share_forward")
@@ -234,7 +233,11 @@ object ConversationGroupRuntime {
         val queryInstalled = ConversationGroupHooks.hook(query, object : HookCallback {
             override fun after(param: HookParam) {
                 if (ConversationGroupShareRecentSupport.isExpandingShareRecentQuery()) return
-                captureConversationStorage(param.thisObject, parentUpdate, context.hostContext(), generation)
+                val captured = ConversationGroupStorageLocator.capture(
+                    param.thisObject,
+                    parentUpdate
+                ) { candidate -> updateConversationStorage(generation, candidate) }
+                if (captured) syncAsync(context.hostContext())
                 if (!ConversationGroupStore.isEnabled(context.hostContext())) return
                 val cursor = param.result as? Cursor ?: return
                 if (ConversationGroupShareRecentSupport.isShareRecentQuery()) {
@@ -1397,6 +1400,17 @@ object ConversationGroupRuntime {
     private fun isRuntimeGenerationActive(generation: Long): Boolean =
         runtimeActive && lifecycleGeneration.get() == generation
 
+    /** 锁内完成"代次仍有效 + 实例不同"判定后再赋值，避免与 destroy 竞争写回旧对象。 */
+    private fun updateConversationStorage(generation: Long, candidate: Any): Boolean =
+        synchronized(lifecycleLock) {
+            if (!isRuntimeGenerationActive(generation) || conversationStorage === candidate) {
+                false
+            } else {
+                conversationStorage = candidate
+                true
+            }
+        }
+
     private data class PreviousSnapshot(val value: EffectiveConversationSnapshot?)
 
     private fun publishConversationSnapshot(
@@ -1551,61 +1565,6 @@ object ConversationGroupRuntime {
             readyGroupIds = ready,
             changedGroupIds = changed
         )
-    }
-
-    private fun resolveConversationStorageFromService(context: FeatureContext) {
-        if (conversationStorage != null) return
-        runCatching {
-            val loader = context.hostClassLoader()
-            val storageServiceClass = KavaReflector.loadClass(
-                "com.tencent.mm.plugin.messenger.foundation.h2",
-                loader
-            ) ?: return
-            val service = context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        modifiers(java.lang.reflect.Modifier.STATIC)
-                        paramTypes(Class::class.java)
-                        usingEqStrings("calling getService(...)")
-                    })
-                }
-            ).firstOrNull()
-                ?.getMethodInstance(loader)
-                ?.invoke(null, storageServiceClass)
-                ?: return
-            val storage = storageServiceClass.getField("h").get(service)
-            conversationStorage = storage
-            HLog.i("$TAG 服务定位 ConversationStorage: ${storage?.javaClass?.name}")
-        }.onFailure {
-            HLog.e("$TAG 服务定位 ConversationStorage 失败: ${it.message}", it)
-        }
-    }
-
-    private fun captureConversationStorageByConstructor(context: FeatureContext) {
-        val clazz = KavaReflector.loadClass(
-            "com.tencent.mm.storage.m4",
-            context.hostClassLoader()
-        ) ?: return
-        KavaReflector.declaredConstructors(clazz).forEach { constructor ->
-            runCatching {
-                HookRegistry.get().hook(constructor, object : HookCallback {
-                    override fun after(param: HookParam) {
-                        val storage = param.thisObject ?: return
-                        conversationStorage = storage
-                        HLog.i("$TAG 构造捕获 ConversationStorage: ${storage.javaClass.name}")
-                    }
-                })
-            }
-        }
-    }
-
-    private fun captureConversationStorage(candidate: Any?, method: Method, context: Context, generation: Long) {
-        if (candidate == null || !method.declaringClass.isInstance(candidate)) return
-        synchronized(lifecycleLock) {
-            if (!isRuntimeGenerationActive(generation) || conversationStorage === candidate) return
-            conversationStorage = candidate
-        }
-        syncAsync(context)
     }
 
     private class ConversationMenuTarget(activity: Activity, val talker: String) {
