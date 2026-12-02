@@ -605,40 +605,6 @@ public class DexFinder {
         return resolvedAll;
     }
 
-    // ============ Helper: create FindMethod/FindClass ============
-    private FindMethod mkMethodUsingStrings(String... strings) {
-        FindMethod fm = new FindMethod();
-        MethodMatcher mm = new MethodMatcher();
-        mm.usingStrings(Arrays.asList(strings));
-        fm.matcher(mm);
-        return fm;
-    }
-
-    private FindMethod mkMethodUsingStringsAndName(String methodName, String... strings) {
-        FindMethod fm = new FindMethod();
-        MethodMatcher mm = new MethodMatcher();
-        mm.name(methodName);
-        mm.usingStrings(Arrays.asList(strings));
-        fm.matcher(mm);
-        return fm;
-    }
-
-    private FindClass mkClassUsingStrings(String... strings) {
-        FindClass fc = new FindClass();
-        ClassMatcher cm = new ClassMatcher();
-        cm.usingStrings(Arrays.asList(strings));
-        fc.matcher(cm);
-        return fc;
-    }
-
-    private FindClass mkClassByName(String name) {
-        FindClass fc = new FindClass();
-        ClassMatcher cm = new ClassMatcher();
-        cm.className(name);
-        fc.matcher(cm);
-        return fc;
-    }
-
     private void collectMethodOwnerClass(List<MethodData> methods, List<Class<?>> out) {
         for (MethodData m : methods) {
             try {
@@ -653,13 +619,13 @@ public class DexFinder {
         try {
             // 策略1: 搜索 "dkAddMsg" (OR 搜索，不同时要求两个字符串)
             List<MethodData> methods1 = dexKit.findMethod(
-                    mkMethodUsingStrings("dkAddMsg"));
+                    DexFinderMatchers.methodUsingStrings("dkAddMsg"));
             collectMethodOwnerClass(methods1, addMsgClasses);
 
             // 策略2: 搜索 "processAddMsg"
             if (addMsgClasses.isEmpty()) {
                 List<MethodData> methods2 = dexKit.findMethod(
-                        mkMethodUsingStrings("processAddMsg"));
+                        DexFinderMatchers.methodUsingStrings("processAddMsg"));
                 collectMethodOwnerClass(methods2, addMsgClasses);
             }
 
@@ -693,7 +659,7 @@ public class DexFinder {
         try {
             // 策略1: 用真实的 CGI URL 字符串定位
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("cgi-bin/mmpay-bin/receivewxhb"));
+                    DexFinderMatchers.classUsingStrings("cgi-bin/mmpay-bin/receivewxhb"));
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -709,7 +675,7 @@ public class DexFinder {
             // 策略2: 回退到旧锚点
             if (receiveLuckyMoneyClass == null) {
                 List<ClassData> classes2 = dexKit.findClass(
-                        mkClassUsingStrings("receivehongbao"));
+                        DexFinderMatchers.classUsingStrings("receivehongbao"));
                 for (ClassData cd : classes2) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -739,7 +705,7 @@ public class DexFinder {
         unionReceiveCtor = null;
         receiveUnionLocatorResolved = false;
         try {
-            List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(
+            List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings(
                     "MicroMsg.NetSceneReceiveLuckyMoneyUnion", "union_source"));
             for (ClassData cd : classes) {
                 try {
@@ -768,7 +734,7 @@ public class DexFinder {
         try {
             // 策略1: 用真实的 CGI URL 字符串定位
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("cgi-bin/mmpay-bin/openwxhb"));
+                    DexFinderMatchers.classUsingStrings("cgi-bin/mmpay-bin/openwxhb"));
             for (ClassData cd : classes) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -788,7 +754,7 @@ public class DexFinder {
             // 策略2: 回退到旧锚点
             if (openLuckyMoneyClass == null) {
                 List<ClassData> classes2 = dexKit.findClass(
-                        mkClassUsingStrings("open lucky"));
+                        DexFinderMatchers.classUsingStrings("open lucky"));
                 for (ClassData cd : classes2) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -823,7 +789,7 @@ public class DexFinder {
         unionOpenCtor9 = null;
         openUnionLocatorResolved = false;
         try {
-            List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(
+            List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings(
                     "MicroMsg.NetSceneOpenLuckyMoneyUnion", "union_source"));
             for (ClassData cd : classes) {
                 try {
@@ -882,7 +848,7 @@ public class DexFinder {
 
             // 策略1: 搜索 doSceneImp 字符串，找到包含 dispatch 方法的类
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("doSceneImp"));
+                    DexFinderMatchers.methodUsingStrings("doSceneImp"));
             if (netQueueClass == null) {
                 for (MethodData m : methods) {
                     try {
@@ -975,7 +941,7 @@ public class DexFinder {
                     {"NetSceneWishWxHb"}
             };
             for (String[] anchor : anchors) {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(anchor));
+                List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings(anchor));
                 for (ClassData cd : classes) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -1004,7 +970,7 @@ public class DexFinder {
         try {
             if (DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) return;
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("calling getService(...)"));
+                    DexFinderMatchers.methodUsingStrings("calling getService(...)"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1120,7 +1086,7 @@ public class DexFinder {
 
     private void collectGetContactAddMethods(String anchor) {
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(anchor));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(anchor));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1177,7 +1143,7 @@ public class DexFinder {
             }
 
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("sendImg: args error"));
+                    DexFinderMatchers.methodUsingStrings("sendImg: args error"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1220,7 +1186,7 @@ public class DexFinder {
             imageCdnServiceGetterMethod = null;
 
             if (!isImageCdnTaskClass(imageCdnTaskClass)) {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings(
+                List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings(
                         "field_fullpath",
                         "field_fileId",
                         "field_aesKey",
@@ -1236,7 +1202,7 @@ public class DexFinder {
             }
 
             if (!isImageCdnTaskClass(imageCdnTaskClass)) {
-                List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(
+                List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(
                         "field_fullpath",
                         "field_fileId",
                         "field_fileType"));
@@ -1293,7 +1259,7 @@ public class DexFinder {
             }
 
             if (imageCdnSubmitMethod == null) {
-                List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(
+                List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(
                         "field_fileId",
                         "field_aesKey",
                         "field_fullpath"));
@@ -1351,7 +1317,7 @@ public class DexFinder {
                 } catch (Throwable ignored) {}
             }
             if (marsCdnDownloadRequestClass == null) {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings("must set marscdnBizType,apptype"));
+                List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings("must set marscdnBizType,apptype"));
                 for (ClassData classData : classes) {
                     try {
                         Class<?> clazz = classData.getInstance(classLoader);
@@ -1373,7 +1339,7 @@ public class DexFinder {
                 } catch (Throwable ignored) {}
             }
             if (marsCdnDownloadCallbackClass == null) {
-                List<ClassData> classes = dexKit.findClass(mkClassUsingStrings("aeskey must be 32 bytes"));
+                List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings("aeskey must be 32 bytes"));
                 for (ClassData classData : classes) {
                     try {
                         Class<?> clazz = classData.getInstance(classLoader);
@@ -1449,7 +1415,7 @@ public class DexFinder {
             if (!DexFinderPredicates.isImageBestPathMethod(imageBestPathMethod)) {
                 imageBestPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("[getBigPicPath] msg is null."));
+                        DexFinderMatchers.methodUsingStrings("[getBigPicPath] msg is null."));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -1468,7 +1434,7 @@ public class DexFinder {
             if (!DexFinderPredicates.isImageTokenPathMethod(imageTokenPathMethod)) {
                 imageTokenPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings(
+                        DexFinderMatchers.methodUsingStrings(
                                 "THUMBNAIL://",
                                 "THUMBNAIL_DIRPATH://",
                                 "read img buf failed: "));
@@ -1538,7 +1504,7 @@ public class DexFinder {
         if (sendImageAsyncParamsClass != null && sendImageCrossParamsClass != null) return;
         try {
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("msg_raw_img_send", "crossParams", "imgPath", "fromUsername", "toUsername"));
+                    DexFinderMatchers.classUsingStrings("msg_raw_img_send", "crossParams", "imgPath", "fromUsername", "toUsername"));
             for (ClassData classData : classes) {
                 try {
                     Class<?> clazz = KavaReflector.loadClass(classData.getName(), classLoader);
@@ -1557,7 +1523,7 @@ public class DexFinder {
         if (fromCrossParams != null) return fromCrossParams;
         try {
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("appid", "mediatagname", "messageext", "messageaction", "appinfo"));
+                    DexFinderMatchers.classUsingStrings("appid", "mediatagname", "messageext", "messageaction", "appinfo"));
             for (ClassData classData : classes) {
                 try {
                     Class<?> clazz = KavaReflector.loadClass(classData.getName(), classLoader);
@@ -1657,7 +1623,7 @@ public class DexFinder {
             }
 
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("summerbig sendAppMsg attachFilePath"));
+                    DexFinderMatchers.methodUsingStrings("summerbig sendAppMsg attachFilePath"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1701,7 +1667,7 @@ public class DexFinder {
                 return;
             }
             // 跨版本通用：微信消息描述文本方法名稳定为 "l"（各版本 xN0.q/r.l），用 "string" 字符串缩小范围后按签名过滤
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStringsAndName("l", "string"));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStringsAndName("l", "string"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1776,7 +1742,7 @@ public class DexFinder {
             if (sendVideoMethod != null) return;
 
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("send vedio args error"));
+                    DexFinderMatchers.methodUsingStrings("send vedio args error"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -1824,13 +1790,13 @@ public class DexFinder {
             if (!DexFinderPredicates.isVideoPathMethod(videoPathMethod)) {
                 videoPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings(
+                        DexFinderMatchers.methodUsingStrings(
                                 "MicroMsg.C2CVideoPathFeatureService",
                                 "success restore file, from ",
                                 ".mp4"));
                 if (methods.isEmpty()) {
                     methods = dexKit.findMethod(
-                            mkMethodUsingStrings(
+                            DexFinderMatchers.methodUsingStrings(
                                     "MicroMsg.VideoInfoStorage",
                                     "success restore file, from ",
                                     ".mp4"));
@@ -1950,7 +1916,7 @@ public class DexFinder {
         try {
             if (voiceStartRecordMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("startRecord insert voicestg success"));
+                        DexFinderMatchers.methodUsingStrings("startRecord insert voicestg success"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -1964,7 +1930,7 @@ public class DexFinder {
 
             if (voiceFullPathMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("getAmrFullPath cost:"));
+                        DexFinderMatchers.methodUsingStrings("getAmrFullPath cost:"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -1978,7 +1944,7 @@ public class DexFinder {
 
             if (voiceMessagePathMethod == null && !voiceMessagePathLookupComplete) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("[f11]getVoiceFullPath, businessType: "));
+                        DexFinderMatchers.methodUsingStrings("[f11]getVoiceFullPath, businessType: "));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2006,7 +1972,7 @@ public class DexFinder {
 
             if (voiceUploadClass == null || (voiceUploadCtor == null && voiceUploadCdnCtor == null)) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("/cgi-bin/micromsg-bin/uploadvoice"));
+                        DexFinderMatchers.methodUsingStrings("/cgi-bin/micromsg-bin/uploadvoice"));
                 for (MethodData methodData : methods) {
                     try {
                         Class<?> clazz = KavaReflector.loadClass(methodData.getClassName(), classLoader);
@@ -2078,7 +2044,7 @@ public class DexFinder {
                                            Class<?> returnType,
                                            Class<?>... parameterTypes) {
         try {
-            for (MethodData data : dexKit.findMethod(mkMethodUsingStrings(anchor))) {
+            for (MethodData data : dexKit.findMethod(DexFinderMatchers.methodUsingStrings(anchor))) {
                 try {
                     Method method = data.getMethodInstance(classLoader);
                     Class<?> expectedOwner = owner != null ? owner : method.getDeclaringClass();
@@ -2169,7 +2135,7 @@ public class DexFinder {
         try {
             if (emojiSendMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("NetSceneUploadEmoji: msgId = %s, md5 %s, len %s"));
+                        DexFinderMatchers.methodUsingStrings("NetSceneUploadEmoji: msgId = %s, md5 %s, len %s"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2197,7 +2163,7 @@ public class DexFinder {
 
             if (emojiManagerSendMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("sendEmoji: context is null",
+                        DexFinderMatchers.methodUsingStrings("sendEmoji: context is null",
                                 "sendEmoji: emoji not found, imgPath %s"));
                 for (MethodData methodData : methods) {
                     try {
@@ -2212,7 +2178,7 @@ public class DexFinder {
 
             if (emojiGetByMd5Method == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("getEmojiByMd5"));
+                        DexFinderMatchers.methodUsingStrings("getEmojiByMd5"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2226,7 +2192,7 @@ public class DexFinder {
 
             if (emojiCreateInfoMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("createEmojiInfo"));
+                        DexFinderMatchers.methodUsingStrings("createEmojiInfo"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2240,7 +2206,7 @@ public class DexFinder {
 
             if (emojiUpdateInfoMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("updateEmojiInfo"));
+                        DexFinderMatchers.methodUsingStrings("updateEmojiInfo"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2254,7 +2220,7 @@ public class DexFinder {
 
             if (emojiAccPathMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("getAccPath"));
+                        DexFinderMatchers.methodUsingStrings("getAccPath"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2268,7 +2234,7 @@ public class DexFinder {
 
             if (emojiCheckGifMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("checkGifFile"));
+                        DexFinderMatchers.methodUsingStrings("checkGifFile"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2282,7 +2248,7 @@ public class DexFinder {
 
             if (emojiFilePathMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("[cpan] get icon path failed. productid and md5 are null."));
+                        DexFinderMatchers.methodUsingStrings("[cpan] get icon path failed. productid and md5 are null."));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2296,7 +2262,7 @@ public class DexFinder {
 
             if (emojiDecodeDataMethod == null || emojiDecodeManagerGetterMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings(
+                        DexFinderMatchers.methodUsingStrings(
                                 "MicroMsg.emoji.EmojiFileEncryptMgr",
                                 "decode emoji file failed. path is no exist :%s "));
                 for (MethodData methodData : methods) {
@@ -2359,7 +2325,7 @@ public class DexFinder {
             favoriteGetMethod = null;
             Method cursor = findFavoriteListCursorMethod();
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings(
+                    DexFinderMatchers.methodUsingStrings(
                             "getItemList error, getFavItemInfoStorage null.",
                             "MicroMsg.Fav.FavApiLogic"));
             for (MethodData methodData : methods) {
@@ -2418,7 +2384,7 @@ public class DexFinder {
 
     private Method findFavoriteListCursorMethod() {
         List<MethodData> methods = dexKit.findMethod(
-                mkMethodUsingStrings("tryStartBatchGet..."));
+                DexFinderMatchers.methodUsingStrings("tryStartBatchGet..."));
         for (MethodData methodData : methods) {
             try {
                 Method method = methodData.getMethodInstance(classLoader);
@@ -2475,7 +2441,7 @@ public class DexFinder {
             favoriteItemClass = null;
             favoriteItemConvertFromCursorMethod = null;
 
-            List<ClassData> classes = dexKit.findClass(mkClassUsingStrings("FavItemInfo"));
+            List<ClassData> classes = dexKit.findClass(DexFinderMatchers.classUsingStrings("FavItemInfo"));
             for (ClassData classData : classes) {
                 Class<?> clazz = KavaReflector.loadClass(classData.getName(), classLoader);
                 if (!isFavoriteItemClass(clazz)) continue;
@@ -2485,7 +2451,7 @@ public class DexFinder {
             }
 
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("sendFavMsg: processing favId=%d, favType=%d, dataListSize=%d"));
+                    DexFinderMatchers.methodUsingStrings("sendFavMsg: processing favId=%d, favType=%d, dataListSize=%d"));
             for (MethodData methodData : methods) {
                 Class<?> clazz = favoriteItemClassFromUsingFields(methodData);
                 if (!isFavoriteItemClass(clazz)) continue;
@@ -2508,7 +2474,7 @@ public class DexFinder {
 
             favoriteSendMethod = null;
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings(
+                    DexFinderMatchers.methodUsingStrings(
                             "want to send fav msg, but context is null",
                             "want to send fav msg, but info is null"));
             for (MethodData methodData : methods) {
@@ -2613,7 +2579,7 @@ public class DexFinder {
             } catch (Throwable ignored) {}
 
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("Micromsg.NetSceneTenpayRemittanceConfirm",
+                    DexFinderMatchers.classUsingStrings("Micromsg.NetSceneTenpayRemittanceConfirm",
                             "recv_account_type"));
             for (ClassData cd : classes) {
                 try {
@@ -2626,7 +2592,7 @@ public class DexFinder {
 
             if (transferOperationClass == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("/cgi-bin/mmpay-bin/transferoperation"));
+                        DexFinderMatchers.methodUsingStrings("/cgi-bin/mmpay-bin/transferoperation"));
                 for (MethodData methodData : methods) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(methodData.getClassName(), classLoader);
@@ -2651,7 +2617,7 @@ public class DexFinder {
                     && DexFinderPredicates.isTransferQueryResponseMethod(transferQueryResponseMethod, transferQueryClass)) return;
 
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("Micromsg.NetSceneTenpayRemittanceQuery",
+                    DexFinderMatchers.classUsingStrings("Micromsg.NetSceneTenpayRemittanceQuery",
                             "recv_account_info", "recv_channel"));
             for (ClassData cd : classes) {
                 try {
@@ -2677,7 +2643,7 @@ public class DexFinder {
             if (DexFinderPredicates.isVerifyUserClass(verifyUserClass)) return;
 
             List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("/cgi-bin/micromsg-bin/verifyuser",
+                    DexFinderMatchers.classUsingStrings("/cgi-bin/micromsg-bin/verifyuser",
                             "MicroMsg.NetSceneVerifyUser.dkverify"));
             for (ClassData cd : classes) {
                 try {
@@ -2690,7 +2656,7 @@ public class DexFinder {
 
             if (verifyUserClass == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("/cgi-bin/micromsg-bin/verifyuser"));
+                        DexFinderMatchers.methodUsingStrings("/cgi-bin/micromsg-bin/verifyuser"));
                 for (MethodData methodData : methods) {
                     try {
                         Class<?> cl = KavaReflector.loadClass(methodData.getClassName(), classLoader);
@@ -2714,7 +2680,7 @@ public class DexFinder {
             if (DexFinderPredicates.isContactCardXmlMethod(contactCardXmlMethod)) return;
 
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("MicroMsg.SendContactCardHelper", "getBizNameCardString"));
+                    DexFinderMatchers.methodUsingStrings("MicroMsg.SendContactCardHelper", "getBizNameCardString"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -2725,7 +2691,7 @@ public class DexFinder {
             }
 
             if (contactCardXmlMethod == null) {
-                methods = dexKit.findMethod(mkMethodUsingStrings("bigheadimgurl", "smallheadimgurl"));
+                methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings("bigheadimgurl", "smallheadimgurl"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -2747,7 +2713,7 @@ public class DexFinder {
         try {
             if (!isPatDisplayTemplateMethod(patDisplayTemplateMethod)) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("MicroMsg.PluginPatMsg",
+                        DexFinderMatchers.methodUsingStrings("MicroMsg.PluginPatMsg",
                                 "parseDisplayTemplate realtime templateStr:%s"));
                 for (MethodData methodData : methods) {
                     try {
@@ -2844,7 +2810,7 @@ public class DexFinder {
 
     private Method findPatCreatePairMethodByStrings(String... strings) {
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(strings));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(strings));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -2858,7 +2824,7 @@ public class DexFinder {
 
     private Method findPatSuffixMethodByStrings(String... strings) {
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(strings));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(strings));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -2872,7 +2838,7 @@ public class DexFinder {
 
     private Method findPatCanSendMethodByStrings(String... strings) {
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(strings));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(strings));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -2933,7 +2899,7 @@ public class DexFinder {
                     "Kernel not null, has initialized.");
 
             List<MethodData> storageMethods = dexKit.findMethod(
-                    mkMethodUsingStrings("mCoreStorage not initialized!"));
+                    DexFinderMatchers.methodUsingStrings("mCoreStorage not initialized!"));
             for (MethodData methodData : storageMethods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -3125,7 +3091,7 @@ public class DexFinder {
 
     private Method findUniqueMethodUsingString(String anchor) {
         List<Method> candidates = new ArrayList<>();
-        for (MethodData data : dexKit.findMethod(mkMethodUsingStrings(anchor))) {
+        for (MethodData data : dexKit.findMethod(DexFinderMatchers.methodUsingStrings(anchor))) {
             try {
                 Method method = data.getMethodInstance(classLoader);
                 if (candidates.contains(method)) continue;
@@ -3141,7 +3107,7 @@ public class DexFinder {
         Method mute = contactMuteEnableMethod;
         if (!DexFinderPredicates.isContactMuteMethod(mute)) return null;
         List<Method> candidates = new ArrayList<>();
-        for (MethodData entry : dexKit.findMethod(mkMethodUsingStrings("room_notify_new_msg"))) {
+        for (MethodData entry : dexKit.findMethod(DexFinderMatchers.methodUsingStrings("room_notify_new_msg"))) {
             if (!"com.tencent.mm.ui.SingleChatInfoUI".equals(entry.getClassName())) continue;
             for (MethodData invokeData : entry.getInvokes()) {
                 try {
@@ -3173,7 +3139,7 @@ public class DexFinder {
         Class<?> contactType = mute.getParameterTypes()[0];
         List<Method> invokes = new ArrayList<>();
         for (MethodData data : dexKit.findMethod(
-                mkMethodUsingStrings("setMute contact invalid username: %s, contactId: %s"))) {
+                DexFinderMatchers.methodUsingStrings("setMute contact invalid username: %s, contactId: %s"))) {
             try {
                 Method candidate = data.getMethodInstance(classLoader);
                 if (!mute.equals(candidate)) continue;
@@ -3232,10 +3198,10 @@ public class DexFinder {
         chatroomMuteBuildMethod = null;
         chatroomMuteSubmitMethod = null;
 
-        List<MethodData> entries = dexKit.findMethod(mkMethodUsingStrings(
+        List<MethodData> entries = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(
                 "ChatroomMuteRefine OpModChatRoomNotify roomId = %s, notifyMsg = %d, defaultNeedPushFlag=%d"));
         if (entries.isEmpty()) {
-            entries = dexKit.findMethod(mkMethodUsingStrings("room_notify_new_msg"));
+            entries = dexKit.findMethod(DexFinderMatchers.methodUsingStrings("room_notify_new_msg"));
         }
         for (MethodData entry : entries) {
             List<Method> invokes = new ArrayList<>();
@@ -3364,7 +3330,7 @@ public class DexFinder {
         if (localSystemMessageMethod != null) return;
         try {
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings(
+                    DexFinderMatchers.methodUsingStrings(
                             "will insert sysmsg from:",
                             "content null, cannot to insert sysmsg!",
                             "failed to insert sysmsg",
@@ -3405,7 +3371,7 @@ public class DexFinder {
         try {
             if (groupMemberDisplayNameMethod != null) return;
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("ChatroomDisplayNameCache"));
+                    DexFinderMatchers.methodUsingStrings("ChatroomDisplayNameCache"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -3821,7 +3787,7 @@ public class DexFinder {
 
             if (chatPageStartMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("try startChatting, ishow:%b userName:%s needAnim:%b"));
+                        DexFinderMatchers.methodUsingStrings("try startChatting, ishow:%b userName:%s needAnim:%b"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -3835,7 +3801,7 @@ public class DexFinder {
 
             if (chatPageFragmentEnterMethod == null) {
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("onEnterBegin", "Chat_User"));
+                        DexFinderMatchers.methodUsingStrings("onEnterBegin", "Chat_User"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -3850,7 +3816,7 @@ public class DexFinder {
             if (chatPageFragmentExitMethod == null && chatPageFragmentEnterMethod != null) {
                 Class<?> fragmentClass = chatPageFragmentEnterMethod.getDeclaringClass();
                 List<MethodData> methods = dexKit.findMethod(
-                        mkMethodUsingStrings("onExitBegin"));
+                        DexFinderMatchers.methodUsingStrings("onExitBegin"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -3878,7 +3844,7 @@ public class DexFinder {
         try {
             if (chatFooterSendClickMethod != null) return;
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStringsAndName("onClick",
+                    DexFinderMatchers.methodUsingStringsAndName("onClick",
                             "MicroMsg.ChatFooter",
                             "send msg onClick",
                             "paste clip board to send"));
@@ -3893,7 +3859,7 @@ public class DexFinder {
             }
             if (chatFooterSendClickMethod == null) {
                 methods = dexKit.findMethod(
-                        mkMethodUsingStringsAndName("onClick", "send msg onClick"));
+                        DexFinderMatchers.methodUsingStringsAndName("onClick", "send msg onClick"));
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
@@ -4647,7 +4613,7 @@ public class DexFinder {
         if (managerClass == null) return null;
         try {
             List<MethodData> methods = dexKit.findMethod(
-                    mkMethodUsingStrings("getSnsUploadManager"));
+                    DexFinderMatchers.methodUsingStrings("getSnsUploadManager"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -4664,7 +4630,7 @@ public class DexFinder {
     private Method findSnsHelperChainMethod(String marker) {
         if (snsUploadPackHelperClass == null) return null;
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(marker));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(marker));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -4682,7 +4648,7 @@ public class DexFinder {
     private Method findSnsAddImageMethod(Class<?> helperClass) {
         if (helperClass == null) return null;
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings("addImageMediaObjByPath"));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings("addImageMediaObjByPath"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -4712,7 +4678,7 @@ public class DexFinder {
         boolean anchorsComplete = true;
         for (String anchor : new String[]{"addSightObjectByPath", "produceSightByPath"}) {
             try {
-                List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(anchor));
+                List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(anchor));
                 if (methods == null) {
                     anchorsComplete = false;
                     continue;
@@ -4747,7 +4713,7 @@ public class DexFinder {
     private Method findSnsCommitMethod(Class<?> helperClass) {
         if (helperClass == null) return null;
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings("commit sns info ret %d"));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings("commit sns info ret %d"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -4768,7 +4734,7 @@ public class DexFinder {
     private Method findSnsUploadCheckMethod(Class<?> managerClass) {
         if (managerClass == null) return null;
         try {
-            List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings("checkPostInUI"));
+            List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings("checkPostInUI"));
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
@@ -5119,7 +5085,7 @@ public class DexFinder {
     private Class<?> findSqliteWrapperBySingleAnchor() {
         try {
             java.util.List<ClassData> classes = dexKit.findClass(
-                    mkClassUsingStrings("MicroMsg.SqliteDB"));
+                    DexFinderMatchers.classUsingStrings("MicroMsg.SqliteDB"));
             for (ClassData cd : classes) {
                 Class<?> cl;
                 try {
@@ -5264,7 +5230,7 @@ public class DexFinder {
         if (out == null || anchors == null) return;
         for (String[] anchor : anchors) {
             try {
-                List<MethodData> methods = dexKit.findMethod(mkMethodUsingStrings(anchor));
+                List<MethodData> methods = dexKit.findMethod(DexFinderMatchers.methodUsingStrings(anchor));
                 int max = Math.min(methods.size(), maxCount);
                 for (int i = 0; i < max; i++) {
                     try {
@@ -5294,7 +5260,7 @@ public class DexFinder {
             return;
         }
         try {
-            for (MethodData md : dexKit.findMethod(mkMethodUsingStrings("updateGiftMsgByCgi"))) {
+            for (MethodData md : dexKit.findMethod(DexFinderMatchers.methodUsingStrings("updateGiftMsgByCgi"))) {
                 Class<?> task = KavaReflector.loadClass(md.getClassName(), classLoader);
                 if (task == null) continue;
                 for (Constructor<?> ctor : KavaReflector.declaredConstructors(task)) {
@@ -5484,7 +5450,7 @@ public class DexFinder {
             }
         } catch (Throwable ignored) {}
         try {
-            FindClass fc = mkClassUsingStrings("/cgi-bin/micromsg-bin/newsendmsg");
+            FindClass fc = DexFinderMatchers.classUsingStrings("/cgi-bin/micromsg-bin/newsendmsg");
             for (ClassData cd : dexKit.findClass(fc)) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
@@ -5523,7 +5489,7 @@ public class DexFinder {
         } catch (Throwable ignored) {}
 
         try {
-            FindMethod fm = mkMethodUsingStrings(uri);
+            FindMethod fm = DexFinderMatchers.methodUsingStrings(uri);
             for (MethodData md : dexKit.findMethod(fm)) {
                 Class<?> cl = KavaReflector.loadClass(md.getClassName(), classLoader);
                 if (isNativeNetSceneCandidate(cl, cgiId)) {
@@ -5653,7 +5619,7 @@ public class DexFinder {
 
     private Class<?> findProtobufNetSceneBaseClass() {
         try {
-            FindClass fc = mkClassUsingStrings("MicroMsg.NetSceneBase");
+            FindClass fc = DexFinderMatchers.classUsingStrings("MicroMsg.NetSceneBase");
             for (ClassData cd : dexKit.findClass(fc)) {
                 try {
                     Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
