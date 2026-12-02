@@ -1,17 +1,6 @@
 package h.Hchat.hooks.items.antirecall
 
 import android.content.ContentValues
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
-import android.util.TypedValue
-import android.view.View
-import android.view.ViewGroup
-import android.view.ViewTreeObserver
-import android.widget.TextView
-import h.Hchat.hooks.core.HookCallback
-import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
 import h.Hchat.dexkit.locators.AntiRecallLocators
 import h.Hchat.event.Events
@@ -21,14 +10,16 @@ import h.Hchat.hooks.api.model.WeChatRecalledMessage
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
+import h.Hchat.hooks.core.HookCallback
+import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.HookRegistry
-import h.Hchat.hooks.api.message.MessageRowBindBus
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
+import java.text.SimpleDateFormat
 import java.util.Collections
+import java.util.Date
 import java.util.Locale
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import org.luckypray.dexkit.result.MethodData
 
@@ -38,21 +29,11 @@ class AntiRecallFeature : BaseFeature() {
     private val messageCache = ConcurrentHashMap<String, WeChatMessage>()
     private val selfRecallMsgIds = Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
     private val rawMessageRows = ConcurrentHashMap<Long, Map<String, Any>>()
-    private val recalledKeys = ConcurrentHashMap.newKeySet<String>()
-    private val boundMessageRows = Collections.synchronizedMap(WeakHashMap<View, Any?>())
-    private val styledRows = Collections.synchronizedMap(WeakHashMap<View, StyledRow>())
-    private val bindVersions = Collections.synchronizedMap(WeakHashMap<View, Long>())
-    private val uiHandler = Handler(Looper.getMainLooper())
-    @Volatile private var featureContext: FeatureContext? = null
-    private var messageBindSubscription: AutoCloseable? = null
-    @Volatile private var methodCachePrefs: android.content.SharedPreferences? = null
+    private var methodCachePrefs: android.content.SharedPreferences? = null
     @Volatile private var revokeEntryInstalled = false
     @Volatile private var messageStorageHookInstalled = false
     @Volatile private var msgProcessingHookInstalled = false
     @Volatile private var legacyCleanupHookInstalled = false
-    private val styledMessageRows = ConcurrentHashMap<String, View>()
-    @Volatile private var chatPageGeneration = 0L
-    private var chatPageSubscription: h.Hchat.hooks.api.ui.WeChatChatPageApi.Subscription? = null
 
     override fun featureId(): String = ID
 
@@ -63,53 +44,13 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     override fun onFeatureInstall(context: FeatureContext) {
-        featureContext = context
         methodCachePrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_anti_recall_method_cache")
-        recalledKeys.addAll(
-            HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
-                .getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet())
-                ?: emptySet()
-        )
-        messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
-        chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
-            if (event.isEnter() || event.isExit()) {
-                chatPageGeneration++
-                val generation = chatPageGeneration
-                h.Hchat.utils.HLog.i(
-                    "$TAG 聊天页事件: enter=" + event.isEnter() +
-                        " talker=" + event.talker + " generation=" + generation
-                )
-                uiHandler.post { clearAllRowStylesForChatSwitch() }
-                if (event.isEnter()) {
-                    // 进入聊天页时先清旧行，再补重放：首屏绑定可能早于 enter 事件，
-                    // 或 enter 清理晚于延迟标记，必须在清完后重新套用已撤回标记。
-                    // 两次重放覆盖"先绑定后 enter""后绑定"两种时序。
-                    uiHandler.postDelayed({ reapplyRecalledMarks("enter-450") }, 450L)
-                    uiHandler.postDelayed({ reapplyRecalledMarks("enter-1200") }, 1200L)
-                }
-            }
-        }
         installMessageCache()
         installSelfRecallUpdateHook(context)
         scheduleDexHooks(context)
         subscribe(Events.DexReady::class.java) {
             scheduleDexHooks(context)
         }
-    }
-
-    override fun onFeatureDestroy(context: FeatureContext) {
-        messageBindSubscription?.close()
-        messageBindSubscription = null
-        chatPageSubscription?.unsubscribe()
-        chatPageSubscription = null
-        featureContext = null
-        // 先清除已经挂在消息行上的徽标、透明度和 preDraw 监听，再丢弃状态。
-        val rows = synchronized(styledRows) { styledRows.keys.toList() }
-        rows.forEach { clearRowStyle(it) }
-        boundMessageRows.clear()
-        bindVersions.clear()
-        styledRows.clear()
-        styledMessageRows.clear()
     }
 
     private fun scheduleDexHooks(context: FeatureContext) {
@@ -136,7 +77,6 @@ class AntiRecallFeature : BaseFeature() {
                             val replaceMsg = args.getOrNull(3) as? String ?: ""
                             val payload = args.getOrNull(2)
                             val recallTime = resolveRecallEventTime(payload)
-                            h.Hchat.utils.HLog.i("$TAG 收到撤回事件: talker=$talker svrId=$svrId")
                             val payloadInfo = parseRevokePayload(talker, svrId, payload, replaceMsg)
                             val recalledInfo = resolveRecalledInfo(talker, svrId, payloadInfo)
                             publishRecallEvent(context, talker, svrId, recalledInfo)
@@ -159,11 +99,6 @@ class AntiRecallFeature : BaseFeature() {
                 logError("防撤回入口未找到", null)
             }
         }
-        h.Hchat.utils.HLog.i(
-            "$TAG Hook状态: revokeEntries=${revokeEntries.size} revokeInstalled=$revokeEntryInstalled " +
-                "messageStorage=$messageStorageHookInstalled msgProcessing=$msgProcessingHookInstalled " +
-                "legacyCleanup=$legacyCleanupHookInstalled"
-        )
         return revokeEntryInstalled &&
             messageStorageHookInstalled &&
             (msgProcessingHookInstalled || legacyCleanupHookInstalled)
@@ -228,231 +163,16 @@ class AntiRecallFeature : BaseFeature() {
             return false
         }
         if (selfRecall) markSelfRecallMessage(recalledInfo)
-        if (showNoticeEnabled(context)) {
-            markRecalledAndRefresh(context, talker, svrId, recalledInfo)
+        if (selfRecall) {
+            if (showNoticeEnabled(context)) {
+                insertLocalNotice(context, talker, svrId, recalledInfo, recallTime, true)
+            }
+            return true
         }
+        if (!showNoticeEnabled(context)) return true
+        insertLocalNotice(context, talker, svrId, recalledInfo, recallTime, selfRecall)
         return true
     }
-
-    private fun markRecalledAndRefresh(
-        context: FeatureContext,
-        talker: String,
-        svrId: Long,
-        info: WeChatRecalledMessage?
-    ) {
-        val keys = recallLookupIds(svrId, info).map { "$talker:$it" }.toMutableSet()
-        keys.add("$talker:$svrId")
-        recalledKeys.addAll(keys)
-        trimRecalledKeys()
-        HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
-            .edit()
-            .putStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, recalledKeys)
-            .apply()
-        uiHandler.post { reapplyRecalledMarks("recall") }
-        h.Hchat.utils.HLog.i("$TAG 已标记撤回消息: talker=$talker keys=$keys")
-    }
-
-    private fun trimRecalledKeys() {
-        if (recalledKeys.size <= MAX_CACHED_MESSAGES) return
-        recalledKeys.take((recalledKeys.size - MAX_CACHED_MESSAGES).coerceAtLeast(0))
-            .forEach { recalledKeys.remove(it) }
-    }
-
-    /** 对当前已绑定的行重新套用"已撤回"标记；聊天页进入/收到撤回事件后都走这里。 */
-    private fun reapplyRecalledMarks(source: String = "recall") {
-        val rows = synchronized(boundMessageRows) { boundMessageRows.entries.toList() }
-        var styled = 0
-        rows.forEach { (row, message) ->
-            val key = messageRecallKey(message) ?: return@forEach
-            if (!recalledKeys.contains(key)) return@forEach
-            val messageTalker = key.substringBefore(':')
-            val currentTalker = runCatching {
-                h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
-            }.getOrDefault("")
-            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) return@forEach
-            styleRow(row, message)
-            styled++
-        }
-        h.Hchat.utils.HLog.i("$TAG 重放撤回标记: source=" + source + " bound=" + rows.size + " styled=" + styled)
-    }
-
-    private fun onMessageBound(root: View, message: Any?) {
-        if (featureContext == null) return
-        val key = messageRecallKey(message)
-        if (key == null) {
-            // Adapter 的 payload/外层绑定会再派发一次 null message，但不是“该行
-            // 已变成空行”。如果这里直接清理，会把刚延迟加上的撤回标记立刻抹掉，
-            // 表现为打开聊天页闪一下“已撤回”。
-            if (message == null) return
-            boundMessageRows.remove(root)
-            bindVersions.remove(root)
-            clearRowStyle(root)
-            return
-        }
-        boundMessageRows[root] = message
-        val version = System.nanoTime()
-        bindVersions[root] = version
-        val messageTalker = key.substringBefore(':')
-        val generation = chatPageGeneration
-        // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
-        // 这里延后一拍再上标记，避免旧消息的“已撤回”在新行上一闪而过。
-        uiHandler.postDelayed({
-            // 不再要求 generation 未变化：聊天页 enter 事件可能晚于首屏绑定，
-            // 旧实现会因此丢弃标记（退出再进聊天页看不到"已撤回"）。
-            // 行身份 + 版本 + talker 校验已经足以避免旧页延迟任务污染新行。
-            // 只在"出现了更新的一次绑定"时放弃；enter 清理会把映射清空，
-            // 此时 root 上仍是最新绑定，必须继续套用标记。
-            val currentMessage = boundMessageRows[root]
-            val currentVersion = bindVersions[root]
-            if ((currentMessage != null && currentMessage !== message) ||
-                (currentVersion != null && currentVersion != version)
-            ) {
-                h.Hchat.utils.HLog.d("$TAG 绑定后标记跳过: key=$key reason=stale-row generation=$generation")
-                return@postDelayed
-            }
-            if (!recalledKeys.contains(key)) {
-                clearRowStyle(root)
-                return@postDelayed
-            }
-            // 快速切换聊天页时，旧页面的延迟任务可能落到已经复用的新行上。
-            val currentTalker = runCatching {
-                h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
-            }.getOrDefault("")
-            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) {
-                h.Hchat.utils.HLog.d("$TAG 绑定后标记跳过: key=$key reason=talker-mismatch current=$currentTalker")
-                return@postDelayed
-            }
-            h.Hchat.utils.HLog.d("$TAG 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
-            styleRow(root, message)
-        }, 250L)
-    }
-
-    private fun messageRecallKey(message: Any?): String? {
-        if (message == null) return null
-        val talker = (KavaReflector.readField(message, "field_talker")
-            ?: KavaReflector.readField(message, "talker")) as? String
-        val svrId = (KavaReflector.readField(message, "field_msgSvrId")
-            ?: KavaReflector.readField(message, "msgSvrId")) as? Number
-        if (talker.isNullOrBlank() || svrId == null || svrId.toLong() <= 0L) return null
-        return "$talker:${svrId.toLong()}"
-    }
-
-    private fun styleRow(row: View, message: Any?) {
-        val key = messageRecallKey(message) ?: return
-        if (!recalledKeys.contains(key)) {
-            clearRowStyle(row)
-            return
-        }
-        val content = findMessageContent(row) ?: row
-        val old = styledRows[row]
-        if (old != null && old.content === content) return
-        // 同一消息可能被两个绑定 Hook（完整 + 兜底）派发到不同根 View；
-        // 只保留最新一行的徽标，避免同一消息出现两个“已撤回”。
-        styledMessageRows[key]?.let { previous ->
-            if (previous !== row) clearRowStyle(previous)
-        }
-        clearRowStyle(row)
-        content.alpha = 0.4f
-        val selfSent = (KavaReflector.readField(message, "field_isSend")
-            ?: KavaReflector.readField(message, "isSend")) as? Number
-        attachRecallBadge(row, content, selfSent?.toInt() == 1)
-        styledMessageRows[key] = row
-    }
-
-    private fun clearAllRowStylesForChatSwitch() {
-        val rows = synchronized(styledRows) { styledRows.keys.toList() }
-        rows.forEach { clearRowStyle(it) }
-        boundMessageRows.clear()
-        bindVersions.clear()
-    }
-
-    private fun clearRowStyle(row: View) {
-        val style = styledRows.remove(row) ?: return
-        runCatching {
-            (row.overlay as? android.view.ViewGroupOverlay)?.remove(style.badge)
-        }
-        runCatching { row.viewTreeObserver.removeOnPreDrawListener(style.preDraw) }
-        style.content.alpha = 1f
-        styledMessageRows.entries.toList().forEach { entry ->
-            if (entry.value === row) styledMessageRows.remove(entry.key, row)
-        }
-    }
-
-    private fun findMessageContent(row: View): View? {
-        val holder = row.tag
-        if (holder != null) {
-            val method = KavaReflector.findMethodRecursive(holder.javaClass, "getMainContainerView")
-            val view = KavaReflector.invoke(method, holder) as? View
-            if (view != null) return view
-        }
-        return (row as? ViewGroup)?.let { findTaggedBubble(it) }
-    }
-
-    private fun findTaggedBubble(group: ViewGroup): View? {
-        for (index in 0 until group.childCount) {
-            val child = group.getChildAt(index) ?: continue
-            if (child.visibility == View.VISIBLE &&
-                child.tag?.javaClass?.name?.startsWith("com.tencent.mm.ui.chatting.viewitems") == true
-            ) {
-                return child
-            }
-            if (child is ViewGroup) findTaggedBubble(child)?.let { return it }
-        }
-        return null
-    }
-
-    private fun attachRecallBadge(row: View, content: View, selfSent: Boolean) {
-        val context = row.context
-        val badge = TextView(context).apply {
-            text = "已撤回"
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            includeFontPadding = false
-            setPadding(dp(5f), dp(2f), dp(5f), dp(2f))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8f).toFloat()
-                setColor(0x99000000.toInt())
-            }
-        }
-        badge.measure(
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
-        (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
-        val preDraw = ViewTreeObserver.OnPreDrawListener {
-            positionRecallBadge(row, content, badge, selfSent)
-            true
-        }
-        row.viewTreeObserver.addOnPreDrawListener(preDraw)
-        styledRows[row] = StyledRow(content, badge, preDraw)
-    }
-
-    private fun positionRecallBadge(row: View, content: View, badge: TextView, selfSent: Boolean) {
-        if (!row.isAttachedToWindow || row.width <= 0) return
-        val rowLocation = IntArray(2)
-        val contentLocation = IntArray(2)
-        row.getLocationOnScreen(rowLocation)
-        content.getLocationOnScreen(contentLocation)
-        val contentLeft = contentLocation[0] - rowLocation[0]
-        val contentBottom = contentLocation[1] - rowLocation[1] + content.height
-        val gap = dp(4f).toFloat()
-        val maxX = (row.width - badge.measuredWidth).coerceAtLeast(0)
-        // 自己发送的消息头像在右侧，徽标必须放到气泡左侧，否则会盖住头像。
-        val x = if (selfSent) {
-            (contentLeft - gap - badge.measuredWidth).coerceIn(0f, maxX.toFloat())
-        } else {
-            (contentLeft + content.width + gap).coerceIn(0f, maxX.toFloat())
-        }
-        val y = (contentBottom - badge.measuredHeight)
-            .coerceIn(0, (row.height - badge.measuredHeight).coerceAtLeast(0)).toFloat()
-        badge.translationX = x
-        badge.translationY = y
-    }
-
-    private fun dp(value: Float): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
-            android.content.res.Resources.getSystem().displayMetrics).toInt()
 
     private fun installMessageCache() {
         trackSubscription(WeChatApis.messageEvents()?.subscribeMessage { event ->
@@ -823,6 +543,43 @@ class AntiRecallFeature : BaseFeature() {
         }
     }
 
+    private fun insertLocalNotice(
+        context: FeatureContext,
+        talker: String,
+        svrId: Long,
+        recalledInfo: WeChatRecalledMessage?,
+        recallTime: Long,
+        selfRecall: Boolean
+    ) {
+        if (talker.isBlank() || svrId <= 0L) {
+            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker/newmsgid为空 talker=$talker newmsgid=$svrId")
+            return
+        }
+        val localMessages = WeChatApis.localMessages()
+        if (localMessages == null) {
+            h.Hchat.utils.HLog.e("$TAG 插入提示失败: LocalMessage API为空")
+            return
+        }
+        localMessages.ensureReady()
+        val targetCreateTime = resolveRecalledCreateTime(svrId, recalledInfo)
+        val notice = if (selfRecall) {
+            AntiRecallSettings.SELF_NOTICE_TEXT
+        } else {
+            noticeText(context, talker, recalledInfo, targetCreateTime, recallTime)
+        }
+        if (targetCreateTime <= 0L) {
+            h.Hchat.utils.HLog.e(
+                "$TAG 插入提示失败: 未定位原消息时间 talker=$talker id=$svrId " +
+                    "origin=${recalledInfo?.originSvrId ?: 0L} new=${recalledInfo?.newMsgId ?: 0L}"
+            )
+            return
+        }
+        val result = localMessages.insertSystemMessageAt(talker, notice, targetCreateTime + 1L)
+        if (result <= 0L) {
+            h.Hchat.utils.HLog.e("$TAG 插入提示失败: talker=$talker newmsgid=$svrId")
+        }
+    }
+
     private fun resolveRecalledInfo(
         talker: String,
         svrId: Long,
@@ -855,6 +612,18 @@ class AntiRecallFeature : BaseFeature() {
         return null
     }
 
+    private fun resolveRecalledCreateTime(svrId: Long, info: WeChatRecalledMessage?): Long {
+        for (id in recallLookupIds(svrId, info)) {
+            val byLocalId = normalizeMillis(WeChatApis.messageStore()?.getMessageById(id)?.createTime ?: 0L)
+            if (byLocalId > 0L) return byLocalId
+        }
+        val newMsgCreateTime = normalizeMillis(WeChatApis.messageStore()?.getCreateTimeBySvrId(info?.newMsgId ?: 0L) ?: 0L)
+        if (newMsgCreateTime > 0L) return newMsgCreateTime
+        val createTime = normalizeMillis(info?.bestCreateTime() ?: 0L)
+        if (createTime > 0L) return createTime
+        return normalizeMillis(WeChatApis.messageStore()?.getCreateTimeBySvrId(svrId) ?: 0L)
+    }
+
     private fun normalizeMillis(createTime: Long): Long {
         return if (createTime > 0L && createTime < 10_000_000_000L) createTime * 1000L else createTime
     }
@@ -867,6 +636,29 @@ class AntiRecallFeature : BaseFeature() {
         ).filter { it > 0L }
     }
 
+    private fun noticeText(
+        context: FeatureContext,
+        talker: String,
+        recalledInfo: WeChatRecalledMessage?,
+        sendTime: Long,
+        recallTime: Long
+    ): String {
+        val savedTemplate = HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
+            .getString(AntiRecallSettings.KEY_NOTICE_TEXT, AntiRecallSettings.DEFAULT_NOTICE_TEXT)
+            ?.takeIf { it.isNotBlank() }
+            ?: AntiRecallSettings.DEFAULT_NOTICE_TEXT
+        val template = normalizeNoticeTemplate(savedTemplate)
+        val timeFormat = noticeTimeFormat(context)
+        val name = recallName(talker, recalledInfo)
+        val content = recallText(recalledInfo)
+        val result = template
+            .replace(AntiRecallSettings.VAR_RECALLER_NAME, name)
+            .replace(AntiRecallSettings.VAR_RECALL_TEXT, content)
+            .replace(AntiRecallSettings.VAR_SEND_TIME, formatNoticeTime(sendTime, timeFormat))
+            .replace(AntiRecallSettings.VAR_RECALL_TIME, formatNoticeTime(recallTime, timeFormat))
+        return result
+    }
+
     private fun resolveRecallEventTime(payload: Any?): Long {
         val addMsg = KavaReflector.readField(payload, "a")
         val selfWxId = WeChatApis.account()?.selfWxId().orEmpty()
@@ -876,8 +668,129 @@ class AntiRecallFeature : BaseFeature() {
         return normalizeMillis(createTimeSeconds).takeIf { it > 0L } ?: System.currentTimeMillis()
     }
 
+    private fun noticeTimeFormat(context: FeatureContext): String {
+        return HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
+            .getString(
+                AntiRecallSettings.KEY_NOTICE_TIME_FORMAT,
+                AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT
+            )
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT
+    }
+
+    private fun formatNoticeTime(time: Long, pattern: String): String {
+        if (time <= 0L) return ""
+        return runCatching {
+            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
+        }.getOrElse {
+            SimpleDateFormat(AntiRecallSettings.DEFAULT_NOTICE_TIME_FORMAT, Locale.getDefault())
+                .format(Date(time))
+        }
+    }
+
+    private fun normalizeNoticeTemplate(template: String): String {
+        return if (template == AntiRecallSettings.LEGACY_NOTICE_TEXT) {
+            AntiRecallSettings.DEFAULT_NOTICE_TEXT
+        } else {
+            template
+        }
+    }
+
+    private fun recallName(talker: String, info: WeChatRecalledMessage?): String {
+        val sender = cleanWxId(
+            recalledSender(talker, info)
+        )
+        if (sender.isBlank()) return ""
+        val users = WeChatApis.users()
+        val name = if (talker.endsWith("@chatroom") || talker.endsWith("@im.chatroom")) {
+            users?.displayNameInGroup(talker, sender)
+        } else {
+            privateRecallDisplayName(sender)
+        }
+        return name?.takeIf { it.isNotBlank() } ?: sender
+    }
+
+    private fun privateRecallDisplayName(wxId: String): String {
+        val contact = WeChatApis.contacts()?.getContact(wxId)
+        return firstNotBlank(contact?.remarkName, contact?.nickname, WeChatApis.users()?.displayName(wxId))
+    }
+
+    private fun recalledSender(talker: String, info: WeChatRecalledMessage?): String {
+        val infoSender = info?.bestSender()?.takeIf { it.isNotBlank() && isUsefulSender(talker, it) }
+        if (infoSender != null) return infoSender
+        val message = info?.message
+        val direct = message?.sendTalker()?.takeIf { it.isNotBlank() && isUsefulSender(talker, it) }
+        if (direct != null) return direct
+        val parsed = message?.let { messageSenderFromPayload(talker, it) }
+        if (!parsed.isNullOrBlank()) return parsed
+        val content = info?.bestContent().orEmpty()
+        val prefixEnd = content.indexOf(":\n")
+        if ((talker.endsWith("@chatroom") || talker.endsWith("@im.chatroom")) && prefixEnd > 0) {
+            return content.substring(0, prefixEnd)
+        }
+        return ""
+    }
+
+    private fun messageSenderFromPayload(talker: String, message: WeChatMessage): String {
+        val source = message.getMsgSource()
+        val body = message.bodyContent()
+        val reserved = message.reserved
+        val candidates = arrayOf(
+            WeChatMessage.xmlTag(body, "fromusername"),
+            WeChatMessage.xmlTag(body, "fromusr"),
+            WeChatMessage.xmlTag(body, "sender"),
+            WeChatMessage.xmlTag(source, "fromusername"),
+            WeChatMessage.xmlTag(source, "fromusr"),
+            WeChatMessage.xmlTag(reserved, "fromusername"),
+            WeChatMessage.xmlTag(reserved, "fromusr"),
+            WeChatMessage.msgSourceValue(source, ".msgsource.fromusername"),
+            WeChatMessage.msgSourceValue(source, "fromusername"),
+            WeChatMessage.msgSourceValue(source, ".msgsource.fromusr"),
+            WeChatMessage.msgSourceValue(source, "fromusr"),
+            WeChatMessage.msgSourceValue(source, ".msgsource.sender"),
+            WeChatMessage.msgSourceValue(source, "sender")
+        )
+        for (candidate in candidates) {
+            val normalized = cleanWxId(candidate)
+            if (normalized.isNotBlank() && isUsefulSender(talker, normalized)) {
+                return normalized
+            }
+        }
+        return ""
+    }
+
+    private fun recallText(info: WeChatRecalledMessage?): String {
+        val message = info?.message ?: return ""
+        val raw = when {
+            message.isText() -> message.bodyContent()
+            isQuoteRecallMessage(message) -> quoteRecallText(message)
+            else -> ""
+        }
+        return raw
+            .takeIf { it.isNotBlank() }
+            ?.replace('\n', ' ')
+            ?.trim()
+            .orEmpty()
+    }
+
+    private fun isQuoteRecallMessage(message: WeChatMessage): Boolean {
+        val raw = message.bodyContent()
+        return message.isQuote() ||
+            WeChatMessage.xmlTag(raw, "type") == "57" ||
+            raw.contains("<refermsg>", ignoreCase = true)
+    }
+
+    private fun quoteRecallText(message: WeChatMessage): String {
+        return WeChatMessage.xmlTag(message.bodyContent(), "title")
+    }
+
     private fun cleanWxId(value: String): String {
         return value.substringBefore(":").trim()
+    }
+
+    private fun firstNotBlank(vararg values: String?): String {
+        return values.firstOrNull { !it.isNullOrBlank() }.orEmpty()
     }
 
     private fun recallHandledKey(talker: String, svrId: Long, payloadInfo: WeChatRecalledMessage?): String {
@@ -1212,12 +1125,6 @@ class AntiRecallFeature : BaseFeature() {
         private const val MEDIA_RECALLED_MESSAGE_TYPE = 285222674
         private val NEVER_RESTORE_COLUMNS = setOf("rowid")
     }
-
-    private data class StyledRow(
-        val content: View,
-        val badge: TextView,
-        val preDraw: ViewTreeObserver.OnPreDrawListener
-    )
 
     private data class RevokeEntry(
         val method: Method,
