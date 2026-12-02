@@ -4,6 +4,7 @@ import android.content.Context
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -11,8 +12,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 
 class FakeVoiceDurationFeature : BaseFeature() {
@@ -112,17 +111,12 @@ private class FakeVoiceDurationRuntime(
         )?.takeIf { isRecorderDurationMethod(it) }?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(RECORDER_LOG_TAG, STOP_SUCCESS_LOG)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()).declaringClass }.getOrNull()
-            }.distinctBy { it.name }
+            ChatLocators.findMethodDataByExactStrings(context, RECORDER_LOG_TAG, STOP_SUCCESS_LOG)
+                .mapNotNull { data ->
+                    runCatching {
+                        data.getMethodInstance(context.hostClassLoader()).declaringClass
+                    }.getOrNull()
+                }.distinctBy { it.name }
                 .flatMap { KavaReflector.declaredMethods(it) }
                 .filter { isRecorderDurationMethod(it) }
                 .distinctBy { it.toGenericString() }

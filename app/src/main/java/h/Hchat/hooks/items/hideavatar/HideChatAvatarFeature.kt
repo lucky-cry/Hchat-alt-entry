@@ -4,6 +4,7 @@ import android.view.View
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.BaseFeature
@@ -13,8 +14,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
@@ -175,13 +174,7 @@ private class HideChatAvatarRuntime(
 
     private fun findMethodsByStrings(vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingStrings(strings.toList()) })
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }
+            ChatLocators.findMethodsByStrings(context, *strings)
         }.getOrElse {
             HLog.e("$TAG 定位聊天头像绑定方法异常: ${it.message}", it)
             emptyList()

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T09:47:41.194Z",
+  "generatedAt": "2026-12-02T09:48:34.641Z",
   "files": {
     "app/src/main/java/bsh/Interpreter.java": 1661,
     "app/src/main/java/bsh/NameSpace.java": 1679,
@@ -58,7 +58,6 @@
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
   "dexkit": {
-    "app/src/main/java/h/Hchat/hooks/items/chattime/ChatTimeStyleFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupHomeProjection.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupLocators.kt": 3,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupStorageLocator.kt": 1,
@@ -66,11 +65,8 @@
     "app/src/main/java/h/Hchat/hooks/items/customnotify/CustomNotificationRuntime.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/emojilimit/EmojiCollectionLimitFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/fakelocation/FakeLocationFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/fakescancamera/FakeScanCameraFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/fakevoiceduration/FakeVoiceDurationFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorHighlighter.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/hchatextra/MessageBindLocator.kt": 2,
-    "app/src/main/java/h/Hchat/hooks/items/hideavatar/HideChatAvatarFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/hometextcolor/HomeTextColorFeature.kt": 4,
     "app/src/main/java/h/Hchat/hooks/items/membertitle/MemberTitleRenderer.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/messagebubble/MessageBubbleFeature.kt": 1,
@@ -78,14 +74,12 @@
     "app/src/main/java/h/Hchat/hooks/items/messagetextcolor/MessageTextColorFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/miniprogrambaselib/FakeMiniProgramBaseLibFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/miniprogramsplashad/SkipGlobalMiniProgramSplashAdsFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/patblock/PatBlockFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/payment/fakebalance/FakeWalletBalanceFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/payment/transfer/TransferReceiveAccountStore.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/quickcontactedit/ConversationMenuLocator.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/quickcontactedit/SnsAvatarMenuLocator.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/quickread/QuickMarkReadRuntime.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/realtail/RealNameTailRenderer.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/roundavatar/RoundAvatarFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/selectedmessages/SelectedMessagesFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderFeedDetailResolver.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderMediaDownloadFeature.kt": 1,

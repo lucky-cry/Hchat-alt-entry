@@ -7,6 +7,7 @@ import android.widget.TextView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -15,8 +16,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.ref.WeakReference
@@ -308,17 +307,7 @@ private class ChatTimeStyleRuntime(
             ?.takeIf(::isBindCandidate)
             ?.let { return it }
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(listOf("MicroMsg.MvvmChattingItem", "[onBindView]"))
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }
+            ChatLocators.findChattingItemBindMethods(context)
         }.getOrElse {
             HLog.e("$TAG 定位聊天时间绑定方法异常: ${it.message}", it)
             emptyList()

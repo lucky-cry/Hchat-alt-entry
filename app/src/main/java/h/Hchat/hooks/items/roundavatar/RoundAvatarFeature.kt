@@ -12,6 +12,7 @@ import android.widget.ImageView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -19,8 +20,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.ref.WeakReference
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
@@ -278,11 +277,7 @@ private class RoundAvatarRuntime(
 
     private fun findMethodsByStrings(vararg strings: String): List<Member> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingEqStrings(*strings) })
-                }
-            ).mapNotNull { data ->
+            ChatLocators.findMethodDataByExactStrings(context, *strings).mapNotNull { data ->
                 runCatching {
                     if (data.isConstructor) {
                         data.getConstructorInstance(context.hostClassLoader())

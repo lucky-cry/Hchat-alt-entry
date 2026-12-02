@@ -4,6 +4,7 @@ import android.app.Activity
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -11,8 +12,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 
 class FakeScanCameraFeature : BaseFeature() {
@@ -135,15 +134,7 @@ private class FakeScanCameraHooker(
 
     private fun findMethodsByExactStrings(vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(*strings)
-                        }
-                    )
-                }
-            ).mapNotNull { it.getMethodInstance(context.hostClassLoader()) }
+            ChatLocators.findMethodsByExactStrings(context, *strings)
         }.getOrElse {
             HLog.e("$TAG 精确定位 QBarStringHandler 失败(${strings.joinToString()}): ${it.message}", it)
             emptyList()
