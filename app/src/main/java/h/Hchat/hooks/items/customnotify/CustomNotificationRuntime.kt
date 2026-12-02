@@ -180,23 +180,36 @@ object CustomNotificationRuntime {
                             msgSvrId
                         )
                     ) {
+                        HLog.d("$TAG skip: reason=at-all-block talker=$talker")
                         param.result = null
                         return
                     }
                     val settings = CustomNotificationSettings(hostContext)
-                    if (!settings.isEnabled()) return
-                    val rule = settings.effectiveRule(talker) ?: return
-                    if (!rule.enabled) return
+                    if (!settings.isEnabled()) {
+                        HLog.d("$TAG skip: reason=disabled")
+                        return
+                    }
+                    val rule = settings.effectiveRule(talker)
+                    if (rule == null) {
+                        HLog.d("$TAG skip: reason=no-rule talker=$talker")
+                        return
+                    }
+                    if (!rule.enabled) {
+                        HLog.d("$TAG skip: reason=rule-disabled talker=$talker")
+                        return
+                    }
                     // A native notification without a reliable message id must stay untouched, but it
                     // still owns this notification cycle and must suppress the observed-message fallback.
                     markNativeHandled(talker, msgSvrId)
                     if (msgSvrId <= 0L) return
                     if (rule.mode == CustomNotificationSettings.MODE_DND || isInMuteWindow(rule)) {
+                        HLog.d("$TAG skip: reason=dnd-or-mute talker=$talker")
                         param.result = null
                         return
                     }
                     when (wechatDoNotDisturbState(rule, talker)) {
                         true -> {
+                            HLog.d("$TAG skip: reason=wechat-dnd talker=$talker")
                             param.result = null
                             return
                         }
@@ -204,9 +217,11 @@ object CustomNotificationRuntime {
                         false -> Unit
                     }
                     if (shouldSuppressNativeByRule(rule, talker, msgSvrId)) {
+                        HLog.d("$TAG skip: reason=rule-suppress talker=$talker")
                         param.result = null
                         return
                     }
+                    HLog.d("$TAG intercept: talker=$talker msgSvrId=$msgSvrId mode=" + rule.mode)
                     param.result = null
                     val payload = buildNativePayload(hostContext, rule, notification)
                     executor.execute {
@@ -1089,6 +1104,7 @@ object CustomNotificationRuntime {
             }
         }
         manager.notify(notificationId, notification)
+        HLog.d("$TAG published: talker=" + rule.talker + " id=" + notificationId + " unread=" + unreadCount + " merge=" + rule.mergeByTalker)
         if (rule.mergeByTalker) {
             cancelOtherCustomNotificationsForTalker(manager, rule.talker, notificationId)
         }

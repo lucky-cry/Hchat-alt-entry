@@ -81,6 +81,11 @@
 | 会话分组 | `menu.click: talker=...` / `menu.action: action=... talker=... groupId=...` | 点击与动作分发 |
 | 会话分组 | `menu.result: action=... ok=...` | 移出/置顶/置底结果 |
 
+| 自定义通知 | `intercept: talker=... msgSvrId=... mode=...` | 原生通知被接管 |
+| 自定义通知 | `skip: reason=disabled/no-rule/rule-disabled/dnd-or-mute/wechat-dnd/rule-suppress/at-all-block` | 未接管的判定原因 |
+| 自定义通知 | `published: talker=... id=... unread=... merge=...` | 自定义通知已发出 |
+| 红包 | `请求/跳过/计划/发送`（RedPacketAutoReply 已内置） | 是否回复、为什么跳过、计划几步 |
+
 排查方式：先按功能 TAG（如 `[Hchat:voice_forward]`、`[Hchat:conversation_group]`）过滤，再按事件名过滤；`click.skip` 能直接说明"为什么这次点击没反应"。
 
 ### 查 LSPosed 日志
