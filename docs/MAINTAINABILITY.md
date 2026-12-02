@@ -17,7 +17,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 | `hooks/core/**` | 生命周期、Hook 注册、FeatureContext | dexkit、utils、event、ui 接口 | 具体功能业务 |
 | `hooks/items/<feature>/**` | 功能行为与设置 Provider | hooks/core、hooks/api、dexkit、utils、`ui.FeatureSettingsProvider` | `ui.miuix.MiuixSettingsPage`、`ui.SettingsUI`、`*MiuixPages` |
 | `hooks/api/**` | 跨功能复用的微信 API | dexkit、utils | 单个功能的私有逻辑 |
-| `dexkit/**` | 混淆名定位与缓存 | utils | 任何业务/UI 依赖 |
+| `dexkit/**` | 混淆名定位与缓存；域级定位器放 `dexkit/locators/<域>Locators.kt` | utils | 任何业务/UI 依赖 |
 | `ui/**` | 设置页与共享 UI | hooks/items、hooks/api | 不直接调 DexKit |
 
 反向依赖（UI 入口被 hook 调用）会让设置页从"可替换的表现层"变成"流程的一部分"，所以列为硬规则。
@@ -48,7 +48,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 ## 三、四条硬规则
 
 1. **文件规模**：单文件硬红线 2000 行，警戒线 1500 行；新增文件不得超过 1200 行。历史大文件登记在基线里，只允许变小。
-2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在 `dexkit/**`。当前基线 90 处、分布在 53 个文件，新增一处即失败；迁移一处就把基线调小一处。
+2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在 `dexkit/**`（含 `dexkit/locators/**`）与 `hooks/api/**/*Locator.kt`；`hooks/items/**` 一处都不允许。当前功能包内待收敛 68 处，新增一处即失败；迁移一处就把基线调小一处。
 3. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
 4. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
 
@@ -124,7 +124,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 | 源码文件 / 总行数 | 990 / 325815 | 只增功能，不增碎片 |
 | >1500 行文件 | 36 | ≤8 |
 | >2000 行文件 | 12 | 0 |
-| DexKit 直调点 | 90（53 文件） | ≤20 且只在 `dexkit/**` |
+| DexKit 直调点 | 77 原始 / 68 在功能包 | 功能包内 ≤20，全部走定位器 |
 | hooks→UI 入口依赖 | 2 | 0 |
 | 硬编码 Kotlin 版本的测试脚本 | 12 | 0 |
 | 源码切片式测试 | 5 个分组脚本中 9 处切片 | 逐步改为"真实文件 + 测试桩" |

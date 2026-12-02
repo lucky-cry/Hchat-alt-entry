@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T09:38:55.072Z",
+  "generatedAt": "2026-12-02T09:41:55.955Z",
   "files": {
     "app/src/main/java/bsh/Interpreter.java": 1661,
     "app/src/main/java/bsh/NameSpace.java": 1679,
@@ -25,7 +25,6 @@
     "app/src/main/java/h/Hchat/hooks/items/hometextcolor/HomeTextColorFeature.kt": 1728,
     "app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardFeature.kt": 1682,
     "app/src/main/java/h/Hchat/hooks/items/moments/MomentsKeywordBlockFeature.kt": 1232,
-    "app/src/main/java/h/Hchat/hooks/items/momentsfake/MomentsFakeForwardRuntime.kt": 1227,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginManager.kt": 1615,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginRuntime.kt": 1634,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptWaBridge.kt": 1949,
@@ -60,12 +59,6 @@
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
   "dexkit": {
-    "app/src/main/java/h/Hchat/hooks/api/media/FavoriteMenuLocator.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/api/message/MultiSelectMessageMenuLocator.kt": 3,
-    "app/src/main/java/h/Hchat/hooks/api/message/SingleMessageMenuLocator.kt": 2,
-    "app/src/main/java/h/Hchat/hooks/api/sns/SnsContextMenuLocator.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/api/sns/SnsForwardLocalMediaLocator.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/api/sns/SnsForwardNativeMediaLocator.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt": 3,
     "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallMediaLimitFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallRingtoneBlockFeature.kt": 4,
@@ -95,7 +88,6 @@
     "app/src/main/java/h/Hchat/hooks/items/moments/MomentsKeywordBlockFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/moments/OriginalMomentsUploadFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/moments/SnsAntiRecallFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/momentsfake/MomentsFakeForwardRuntime.kt": 7,
     "app/src/main/java/h/Hchat/hooks/items/patblock/PatBlockFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/payment/fakebalance/FakeWalletBalanceFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/payment/transfer/TransferReceiveAccountStore.kt": 1,

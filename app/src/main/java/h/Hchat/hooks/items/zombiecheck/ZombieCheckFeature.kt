@@ -3,6 +3,7 @@ package h.Hchat.hooks.items.zombiecheck
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ZombieCheckLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.media.WeChatInternalServices
@@ -12,8 +13,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.utils.KavaReflector
 import org.json.JSONObject
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 
@@ -187,19 +186,7 @@ internal class ZombieCheckHooker(
             ?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(
-                                "Micromsg.NetSceneTenpayRemittanceGen",
-                                "receiver_openid",
-                                "placeorder_attach"
-                            )
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
+            ZombieCheckLocators.findRemittanceGen(context).mapNotNull { data ->
                 if (!data.isConstructor) return@mapNotNull null
                 runCatching { data.getConstructorInstance(context.hostClassLoader()) }.getOrNull()
             }.filter(::isProbeConstructor)
@@ -243,18 +230,7 @@ internal class ZombieCheckHooker(
                 return it
             }
         val candidates = runCatching {
-            val clearRecordFound = context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(
-                                "MicroMsg.DeleteContactService",
-                                "delete contact %s isClearRecord:%s"
-                            )
-                        }
-                    )
-                }
-            )
+            val clearRecordFound = ZombieCheckLocators.findClearRecordDelete(context)
             val clearRecordMethods = clearRecordFound.mapNotNull { data ->
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
             }
@@ -264,15 +240,7 @@ internal class ZombieCheckHooker(
             if (clearRecordCandidates.isNotEmpty()) {
                 clearRecordCandidates
             } else {
-                val legacyFound = context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(
-                            MethodMatcher().apply {
-                                usingEqStrings("MicroMsg.DeleteContactService", "delete contact %s")
-                            }
-                        )
-                    }
-                )
+                val legacyFound = ZombieCheckLocators.findLegacyDelete(context)
                 val legacyMethods = legacyFound.mapNotNull { data ->
                     runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
                 }

@@ -139,8 +139,12 @@ for (const [rel, lines] of size) {
     }
 }
 
+const isLocatorFile = rel =>
+    rel.startsWith('app/src/main/java/h/Hchat/dexkit/') ||
+    /^app\/src\/main\/java\/h\/Hchat\/hooks\/api\/.*Locator\.kt$/.test(rel);
+
 for (const [rel, calls] of dexkit) {
-    if (rel.startsWith('app/src/main/java/h/Hchat/dexkit/')) continue;
+    if (isLocatorFile(rel)) continue;
     const allowed = baseline.dexkit[rel] || 0;
     if (calls > allowed) {
         errors.push('DexKit 直调增加（' + allowed + ' -> ' + calls + '），请走定位层: ' + rel);
@@ -163,14 +167,14 @@ const totalLines = [...size.values()].reduce((sum, value) => sum + value, 0);
 const above2000 = [...size.values()].filter(value => value > MAX_HARD).length;
 const above1500 = [...size.values()].filter(value => value > MAX_WATCH).length;
 const dexkitTotal = [...dexkit.entries()]
-    .filter(([rel]) => !rel.startsWith('app/src/main/java/h/Hchat/dexkit/'))
+    .filter(([rel]) => !isLocatorFile(rel))
     .reduce((sum, [, calls]) => sum + calls, 0);
 
 if (updateBaseline) {
     const next = {
         generatedAt: new Date().toISOString(),
         files: Object.fromEntries([...size.entries()].filter(([, lines]) => lines > NEW_FILE_LIMIT).sort()),
-        dexkit: Object.fromEntries([...dexkit.entries()].filter(([rel]) => !rel.startsWith('app/src/main/java/h/Hchat/dexkit/')).sort()),
+        dexkit: Object.fromEntries([...dexkit.entries()].filter(([rel]) => !isLocatorFile(rel)).sort()),
         uiEntry: uiEntry.slice().sort(),
         pinnedKotlin: pinnedKotlin.slice().sort(),
         featureAllowlist: notBaseFeature.map(entry => entry.split(' @ ')[0]).sort()

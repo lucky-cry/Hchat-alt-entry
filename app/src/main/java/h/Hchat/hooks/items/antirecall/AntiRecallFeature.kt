@@ -13,6 +13,7 @@ import android.widget.TextView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.AntiRecallLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.model.WeChatMessage
@@ -1049,18 +1050,7 @@ class AntiRecallFeature : BaseFeature() {
             .takeIf { it.isNotEmpty() }
             ?.let { return it }
         return runCatching {
-            val methods = context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        usingStrings(
-                            listOf(
-                                "MicroMsg.MsgProcessingManager",
-                                "chris: can not parse from mmkv data!"
-                            )
-                        )
-                    })
-                }
-            ).flatMap { data ->
+            val methods = AntiRecallLocators.findMsgProcessingClear(context).flatMap { data ->
                 val owner = data.getMethodInstance(context.hostClassLoader()).declaringClass
                 KavaReflector.declaredMethods(owner).filter { method ->
                     isMsgProcessingClearByMessage(method) || isMsgProcessingClearByKey(method)
@@ -1080,19 +1070,7 @@ class AntiRecallFeature : BaseFeature() {
             .takeIf { it.isNotEmpty() }
             ?.let { return it }
         return runCatching {
-            val methods = context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        usingStrings(
-                            listOf(
-                                "MicroMsg.NetSceneRevokeMsg",
-                                "[oneliang][doSceneEnd.revokeMsg]",
-                                "cannot find the msg:%d after revoke."
-                            )
-                        )
-                    })
-                }
-            ).flatMap { data ->
+            val methods = AntiRecallLocators.findLegacyRevokeScene(context).flatMap { data ->
                 data.invokes.mapNotNull { invoke ->
                     runCatching { invoke.getMethodInstance(context.hostClassLoader()) }.getOrNull()
                 }
@@ -1132,13 +1110,7 @@ class AntiRecallFeature : BaseFeature() {
 
     private fun findRevokeEntriesByStrings(context: FeatureContext, vararg strings: String): List<RevokeEntry> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        usingStrings(strings.toList())
-                    })
-                }
-            ).mapNotNull { data ->
+            AntiRecallLocators.findRevokeEntries(context, strings).mapNotNull { data ->
                 val method = runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
                     ?: return@mapNotNull null
                 if (isRevokeEntry(method)) RevokeEntry(method, data) else null
