@@ -2597,26 +2597,20 @@ public class DexFinder {
     private Method findFavoriteItemConvertFromCursorMethod(Class<?> clazz) {
         if (clazz == null) return null;
         Method named = KavaReflector.findMethodRecursive(clazz, "convertFrom", Cursor.class);
-        if (isFavoriteItemConvertFromCursorMethod(named)) {
+        if (DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(named)) {
             KavaReflector.accessible(named);
             return named;
         }
         Class<?> current = clazz;
         while (current != null && current != Object.class) {
             for (Method method : KavaReflector.declaredMethods(current)) {
-                if (!isFavoriteItemConvertFromCursorMethod(method)) continue;
+                if (!DexFinderPredicates.isFavoriteItemConvertFromCursorMethod(method)) continue;
                 KavaReflector.accessible(method);
                 return method;
             }
             current = current.getSuperclass();
         }
         return null;
-    }
-
-    private boolean isFavoriteItemConvertFromCursorMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && Cursor.class.isAssignableFrom(params[0]);
     }
 
     private boolean isFavoriteSendMethod(Method method) {

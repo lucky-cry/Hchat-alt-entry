@@ -1,6 +1,7 @@
 package h.Hchat.dexkit;
 
 import android.content.Context;
+import android.database.Cursor;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -468,6 +469,12 @@ final class DexFinderPredicates {
         return params.length == 2
                 && !params[0].isPrimitive()
                 && params[1] == boolean.class;
+    }
+
+    static boolean isFavoriteItemConvertFromCursorMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1 && Cursor.class.isAssignableFrom(params[0]);
     }
 
 }
