@@ -882,4 +882,3 @@ internal object ConversationGroupQuickDialog {
         }
     }
 }
-
