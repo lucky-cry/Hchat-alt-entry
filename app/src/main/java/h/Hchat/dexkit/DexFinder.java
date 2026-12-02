@@ -449,17 +449,17 @@ public class DexFinder {
             }
             if (repaired) {
                 // 修复后仍不完整时禁止写回；下一次启动会整份重新解析。
-                if (criticalCacheValid()) {
+                if (DexFinderCacheValidator.criticalValid(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved)) {
                     resolvedAll = true;
                     saveCache();
                 }
             }
-            if (criticalCacheValid()) {
+            if (DexFinderCacheValidator.criticalValid(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved)) {
                 DexFinderLog.detail(VERBOSE, "命中缓存: " + DexRuntimeKey.shortKey(runtimeCacheKey));
                 resolvedAll = true;
                 return;
             }
-            List<String> issues = criticalCacheIssues();
+            List<String> issues = DexFinderCacheValidator.criticalIssues(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved);
             h.Hchat.utils.HLog.e(TAG + " 缓存关键项校验失败，整份作废并全量重解析: " + issues);
             cachePrefs.edit().clear().commit();
             resetCriticalForReparse();
@@ -511,50 +511,6 @@ public class DexFinder {
         resolvedAll = true;
         saveCache();
         DexFinderLog.detail(VERBOSE, "解析完成并缓存: " + DexRuntimeKey.shortKey(runtimeCacheKey));
-    }
-
-    private String cacheManifest() {
-        return DexCacheSchema.manifest(runtimeCacheKey);
-    }
-
-    /** 缓存关键项统一校验清单：任一失败即整份缓存作废并全量重解析。 */
-    private List<String> criticalCacheIssues() {
-        List<String> issues = new ArrayList<>();
-        if (sqliteDbWrapperClass == null) issues.add("sqliteWrapper");
-        if (addMsgClasses == null || addMsgClasses.stream()
-                .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
-            issues.add("addMsg.x7");
-        }
-        if (!DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
-        if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
-                || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
-            issues.add("sendFile");
-        }
-        if (!DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
-                || !DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
-            issues.add("sendXml/appMsgParse");
-        }
-        if (!isSendTextRequestApiValid()) issues.add("sendText");
-        if (!DexFinderPredicates.isSendImageMethod(sendImageMethod)) issues.add("sendImage");
-        // sendVideo 在 8.0.80 可能缺少独立高层入口（视频走其他链路），不作为整份缓存作废条件。
-        if (serviceGetterMethod == null || !DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) {
-            issues.add("serviceGetter");
-        }
-        if (!networkQueueLocatorResolved || netQueueClass == null) issues.add("networkQueue");
-        if (!receiveUnionLocatorResolved) issues.add("receiveUnion");
-        if (!openUnionLocatorResolved) issues.add("openUnion");
-        return issues;
-    }
-
-    private boolean criticalCacheValid() {
-        return criticalCacheIssues().isEmpty();
-    }
-
-    /** 可选 locator：失败只记录，不阻塞整份缓存。 */
-    private List<String> optionalCacheIssues() {
-        List<String> issues = new ArrayList<>();
-        if (sendVideoMethod == null) issues.add("sendVideo");
-        return issues;
     }
 
     private void applyOptionalCacheVersionsIfNeeded() {
@@ -3644,8 +3600,8 @@ public class DexFinder {
         if (!loadCacheAtomically()) return false;
         // 不能在这里直接把快照标记为完成：旧快照可能缺少关键/可选 locator，
         // 必须先走与 resolveAll 同级的完整性检查；否则后续 resolveAll 会永久跳过修复。
-        List<String> repairIssues = cacheRepairIssues();
-        List<String> criticalIssues = criticalCacheIssues();
+        List<String> repairIssues = DexFinderCacheValidator.repairIssues(this, isPrivateConversationMuteApiReady(), isSendTextLocatorCacheCurrent(), receiveUnionLocatorResolved, openUnionLocatorResolved, networkQueueLocatorResolved);
+        List<String> criticalIssues = DexFinderCacheValidator.criticalIssues(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved);
         if (!repairIssues.isEmpty() || !criticalIssues.isEmpty()) {
             h.Hchat.utils.HLog.e(TAG + " 快照加载后不完整，丢弃并等待全量解析: repair="
                     + repairIssues + " critical=" + criticalIssues);
@@ -3655,36 +3611,6 @@ public class DexFinder {
         }
         resolvedAll = true;
         return true;
-    }
-
-    /** 命中缓存后需要补解析的项目；任何一项存在都说明快照不完整。 */
-    private List<String> cacheRepairIssues() {
-        List<String> issues = new ArrayList<>();
-        if (sqliteDbWrapperClass == null) issues.add("sqliteWrapper");
-        if (addMsgClasses == null || addMsgClasses.isEmpty()) {
-            issues.add("addMsg");
-        } else if (addMsgClasses.stream()
-                .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
-            issues.add("addMsg.x7");
-        }
-        if (emojiSendMethod == null || !DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) issues.add("emojiSend");
-        if (!DexFinderPredicates.isSendFileAppMsgMethod(sendFileMethod)
-                || sendFileAttachDirMethod == null || sendFileAttachPathMethod == null) {
-            issues.add("sendFile");
-        }
-        if (!DexFinderPredicates.isSendXmlAppMsgMethod(sendXmlAppMsgMethod) || appMsgParseMethod == null
-                || !DexFinderPredicates.isAppMsgParseMethod(appMsgParseMethod, sendXmlAppMsgMethod.getParameterTypes()[0])) {
-            issues.add("sendXml");
-        }
-        if (!isPrivateConversationMuteApiReady()) issues.add("conversationMute");
-        if (!receiveUnionLocatorResolved || !openUnionLocatorResolved) issues.add("redPacketUnion");
-        if (netQueueClass == null || !networkQueueLocatorResolved) issues.add("networkQueue");
-        if (ecsGiftTaskClass == null || ecsGiftServiceClass == null || ecsGiftMsgClass == null) {
-            issues.add("ecsGift");
-        }
-        if (!isSendTextLocatorCacheCurrent()) issues.add("sendText");
-        if (groupMemberDisplayNameMethod == null) issues.add("groupMemberDisplayName");
-        return issues;
     }
 
     /**
@@ -3749,11 +3675,11 @@ public class DexFinder {
                     cachePrefs.getString(CACHE_SNAPSHOT_VERSION_KEY, ""))) return false;
             if (!cachePrefs.getBoolean(CACHE_COMPLETE, false)) return false;
             String savedManifest = cachePrefs.getString(CACHE_MANIFEST, "");
-            if (!cacheManifest().equals(savedManifest)) {
+            if (!DexFinderCacheValidator.manifest(runtimeCacheKey).equals(savedManifest)) {
                 h.Hchat.utils.HLog.wRateLimited(
                         "dex.cacheGroups",
                         TAG + " 缓存分组版本变化，整份快照作废: saved=" + savedManifest
-                                + " current=" + cacheManifest(),
+                                + " current=" + DexFinderCacheValidator.manifest(runtimeCacheKey),
                         null);
                 return false;
             }
@@ -4493,11 +4419,11 @@ public class DexFinder {
             return;
         }
         // P1：关键 locator 未全部就绪时不写任何快照，避免负缓存跨启动复用。
-        if (!criticalCacheValid()) {
-            h.Hchat.utils.HLog.e(TAG + " 关键 locator 未全部就绪，跳过缓存写入: " + criticalCacheIssues());
+        if (!DexFinderCacheValidator.criticalValid(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved)) {
+            h.Hchat.utils.HLog.e(TAG + " 关键 locator 未全部就绪，跳过缓存写入: " + DexFinderCacheValidator.criticalIssues(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved));
             return;
         }
-        List<String> optionalIssues = optionalCacheIssues();
+        List<String> optionalIssues = DexFinderCacheValidator.optionalIssues(this);
         if (!optionalIssues.isEmpty()) {
             DexFinderLog.detail(VERBOSE, "可选 locator 未解析，不阻塞缓存: " + optionalIssues);
         }
@@ -4665,11 +4591,11 @@ public class DexFinder {
             editor.putBoolean(LOCATOR_ECS_COMPLETE, ecsGiftLocatorResolved);
             editor.putBoolean(LOCATOR_MSG_DESC_COMPLETE, msgDescLocatorResolved);
             editor.putBoolean(LOCATOR_PROTOBUF_COMPLETE, protobufLocatorResolved);
-            boolean snapshotReady = !cacheDescriptorInvalid && criticalCacheValid();
+            boolean snapshotReady = !cacheDescriptorInvalid && DexFinderCacheValidator.criticalValid(this, isSendTextRequestApiValid(), networkQueueLocatorResolved, receiveUnionLocatorResolved, openUnionLocatorResolved);
             editor.putString(CACHE_SNAPSHOT_VERSION_KEY,
                     snapshotReady ? CACHE_SNAPSHOT_VERSION : "");
             editor.putString(CACHE_MANIFEST,
-                    snapshotReady ? cacheManifest() : "");
+                    snapshotReady ? DexFinderCacheValidator.manifest(runtimeCacheKey) : "");
             editor.putBoolean(CACHE_COMPLETE, snapshotReady);
             DexCacheGroups.writeVersions(editor, staleCacheGroups);
             if (!editor.commit()) {
