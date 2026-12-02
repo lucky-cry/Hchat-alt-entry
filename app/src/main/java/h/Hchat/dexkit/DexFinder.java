@@ -1732,7 +1732,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isMsgDescTextMethod(method)) continue;
+                    if (!DexFinderPredicates.isMsgDescTextMethod(method)) continue;
                     KavaReflector.accessible(method);
                     msgDescTextMethods.add(method);
                 } catch (Throwable ignored) {}
@@ -1745,13 +1745,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveMsgDescTextApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isMsgDescTextMethod(Method method) {
-        if (method == null) return false;
-        if (method.getReturnType() != String.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2 && params[0] == android.content.Context.class && params[1] == boolean.class;
     }
 
     private void resolveAppMsgParseMethod(Class<?> appMsgClass) {
@@ -1855,7 +1848,7 @@ public class DexFinder {
     public void resolveVideoPathApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (!isVideoPathMethod(videoPathMethod)) {
+            if (!DexFinderPredicates.isVideoPathMethod(videoPathMethod)) {
                 videoPathMethod = null;
                 List<MethodData> methods = dexKit.findMethod(
                         mkMethodUsingStrings(
@@ -1872,7 +1865,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isVideoPathMethod(method)) continue;
+                        if (!DexFinderPredicates.isVideoPathMethod(method)) continue;
                         videoPathMethod = KavaReflector.accessible(method);
                         break;
                     } catch (Throwable ignored) {}
@@ -1891,13 +1884,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveVideoPathApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isVideoPathMethod(Method method) {
-        return method != null
-                && method.getReturnType() == String.class
-                && method.getParameterTypes().length == 1
-                && method.getParameterTypes()[0] == String.class;
     }
 
     private Method findVideoPathOwnerGetter(Class<?> owner) {
@@ -3165,11 +3151,11 @@ public class DexFinder {
             if (!DexFinderPredicates.isServiceGetterMethod(serviceGetterMethod)) {
                 resolveServiceManagerApi();
             }
-            if (!isContactMuteMethod(contactMuteEnableMethod)) {
+            if (!DexFinderPredicates.isContactMuteMethod(contactMuteEnableMethod)) {
                 contactMuteEnableMethod = findUniqueMethodUsingString(
                         "setMute contact invalid username: %s, contactId: %s");
             }
-            if (!isContactMuteMethod(contactMuteDisableMethod)) {
+            if (!DexFinderPredicates.isContactMuteMethod(contactMuteDisableMethod)) {
                 contactMuteDisableMethod = findUniqueMethodUsingString(
                         "unSetMute contact invalid username: %s, contactId: %s");
             }
@@ -3200,8 +3186,8 @@ public class DexFinder {
         // WeChatConversationApi 通过 ContactApi 传入，不再强依赖
         // contactStorage 查询和状态方法。8.0.80 的 s0 方法体已经不再
         // 通过旧的 contactStorage getter/query 组合，强依赖会永久未就绪。
-        return isContactMuteMethod(contactMuteEnableMethod)
-                && isContactMuteMethod(contactMuteDisableMethod);
+        return DexFinderPredicates.isContactMuteMethod(contactMuteEnableMethod)
+                && DexFinderPredicates.isContactMuteMethod(contactMuteDisableMethod);
     }
 
     private Method findUniqueMethodUsingString(String anchor) {
@@ -3210,7 +3196,7 @@ public class DexFinder {
             try {
                 Method method = data.getMethodInstance(classLoader);
                 if (candidates.contains(method)) continue;
-                if (!isContactMuteMethod(method)) continue;
+                if (!DexFinderPredicates.isContactMuteMethod(method)) continue;
                 KavaReflector.accessible(method);
                 candidates.add(method);
             } catch (Throwable ignored) {}
@@ -3218,18 +3204,9 @@ public class DexFinder {
         return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
-    private boolean isContactMuteMethod(Method method) {
-        if (method == null || !KavaReflector.isStatic(method)
-                || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && !params[0].isPrimitive()
-                && params[1] == boolean.class;
-    }
-
     private Method findContactMuteStateMethod() {
         Method mute = contactMuteEnableMethod;
-        if (!isContactMuteMethod(mute)) return null;
+        if (!DexFinderPredicates.isContactMuteMethod(mute)) return null;
         List<Method> candidates = new ArrayList<>();
         for (MethodData entry : dexKit.findMethod(mkMethodUsingStrings("room_notify_new_msg"))) {
             if (!"com.tencent.mm.ui.SingleChatInfoUI".equals(entry.getClassName())) continue;
@@ -3246,7 +3223,7 @@ public class DexFinder {
     }
 
     private boolean isContactMuteStateMethod(Method method, Method muteMethod) {
-        if (method == null || !isContactMuteMethod(muteMethod)
+        if (method == null || !DexFinderPredicates.isContactMuteMethod(muteMethod)
                 || !KavaReflector.isStatic(method)
                 || method.getReturnType() != boolean.class
                 || method.getDeclaringClass() != muteMethod.getDeclaringClass()) return false;
@@ -3258,7 +3235,7 @@ public class DexFinder {
         contactStorageGetterMethod = null;
         contactStorageQueryMethod = null;
         Method mute = contactMuteEnableMethod;
-        if (!isContactMuteMethod(mute)) return;
+        if (!DexFinderPredicates.isContactMuteMethod(mute)) return;
 
         Class<?> contactType = mute.getParameterTypes()[0];
         List<Method> invokes = new ArrayList<>();
@@ -3293,7 +3270,7 @@ public class DexFinder {
     }
 
     private boolean isContactStorageLookupApiReady() {
-        if (!isContactMuteMethod(contactMuteEnableMethod)) return false;
+        if (!DexFinderPredicates.isContactMuteMethod(contactMuteEnableMethod)) return false;
         Class<?> contactType = contactMuteEnableMethod.getParameterTypes()[0];
         return isContactStorageQueryMethod(contactStorageQueryMethod, contactType)
                 && isContactStorageGetterMethod(contactStorageGetterMethod, contactStorageQueryMethod);

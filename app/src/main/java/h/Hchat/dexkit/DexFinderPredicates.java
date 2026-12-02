@@ -447,4 +447,27 @@ final class DexFinderPredicates {
                 && java.util.Set.class.isAssignableFrom(p[3]);
     }
 
+    static boolean isMsgDescTextMethod(Method method) {
+        if (method == null) return false;
+        if (method.getReturnType() != String.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2 && params[0] == android.content.Context.class && params[1] == boolean.class;
+    }
+
+    static boolean isVideoPathMethod(Method method) {
+        return method != null
+                && method.getReturnType() == String.class
+                && method.getParameterTypes().length == 1
+                && method.getParameterTypes()[0] == String.class;
+    }
+
+    static boolean isContactMuteMethod(Method method) {
+        if (method == null || !KavaReflector.isStatic(method)
+                || method.getReturnType() != void.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && !params[0].isPrimitive()
+                && params[1] == boolean.class;
+    }
+
 }
