@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T10:14:05.882Z",
+  "generatedAt": "2026-12-02T10:22:29.978Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -40,13 +40,11 @@
     "app/src/main/java/h/Hchat/ui/miuix/MomentsFakeMiuixPages.kt": 1328,
     "app/src/main/java/h/Hchat/ui/miuix/NotificationSpeechZombieMiuixPages.kt": 1565,
     "app/src/main/java/h/Hchat/ui/miuix/PickerMiuixPages.kt": 1658,
-    "app/src/main/java/h/Hchat/ui/miuix/ProfileMiuixPages.kt": 1840,
     "app/src/main/java/h/Hchat/ui/miuix/ScheduledTaskMiuixPages.kt": 1755,
     "app/src/main/java/h/Hchat/ui/miuix/ScriptPluginAgentUi.kt": 6378,
     "app/src/main/java/h/Hchat/ui/miuix/SettingsSearchMiuix.kt": 1585,
     "app/src/main/java/h/Hchat/ui/miuix/TransferMiuixPages.kt": 1528,
     "app/src/main/java/h/Hchat/ui/miuix/VoiceForwardMiuixDialog.kt": 2089,
-    "app/src/main/java/h/Hchat/ui/miuix/VoiceSettingsMiuixPages.kt": 1937,
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
   "dexkit": {},
