@@ -1777,7 +1777,7 @@ public class DexFinder {
             }
             Class<?> owner = videoPathMethod != null ? videoPathMethod.getDeclaringClass() : null;
             if (videoPathMethod != null && !KavaReflector.isStatic(videoPathMethod)) {
-                if (!isVideoPathOwnerGetter(videoPathOwnerGetterMethod, owner)) {
+                if (!DexFinderPredicates.isVideoPathOwnerGetter(videoPathOwnerGetterMethod, owner)) {
                     videoPathOwnerGetterMethod = findVideoPathOwnerGetter(owner);
                 }
             } else {
@@ -1801,7 +1801,7 @@ public class DexFinder {
             for (MethodData methodData : dexKit.findMethod(fm)) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isVideoPathOwnerGetter(method, owner)) continue;
+                    if (!DexFinderPredicates.isVideoPathOwnerGetter(method, owner)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
@@ -1809,18 +1809,10 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isVideoPathOwnerGetter(Method method, Class<?> owner) {
-        return method != null
-                && owner != null
-                && KavaReflector.isStatic(method)
-                && method.getParameterTypes().length == 0
-                && owner.isAssignableFrom(method.getReturnType());
-    }
-
     public void resolveVideoInfoApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isVideoInfoByFileNameMethod(videoInfoByFileNameMethod, videoInfoClass)) return;
+            if (DexFinderPredicates.isVideoInfoByFileNameMethod(videoInfoByFileNameMethod, videoInfoClass)) return;
             videoInfoByFileNameMethod = null;
 
             videoInfoClass = DexFinderCandidates.findByStrings(dexKit, classLoader, "VideoInfo{fileName='");
@@ -1836,8 +1828,8 @@ public class DexFinder {
             for (MethodData data : dexKit.findMethod(find)) {
                 try {
                     Method method = data.getMethodInstance(classLoader);
-                    if (!isVideoInfoByFileNameMethod(method, videoInfoClass)) continue;
-                    if (!samePackage(method.getDeclaringClass(), videoInfoClass)) continue;
+                    if (!DexFinderPredicates.isVideoInfoByFileNameMethod(method, videoInfoClass)) continue;
+                    if (!DexFinderPredicates.samePackage(method.getDeclaringClass(), videoInfoClass)) continue;
                     Method accessible = KavaReflector.accessible(method);
                     if (!candidates.contains(accessible)) candidates.add(accessible);
                 } catch (Throwable ignored) {}
@@ -1849,26 +1841,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveVideoInfoApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isVideoInfoByFileNameMethod(Method method, Class<?> expectedReturnType) {
-        return method != null
-                && expectedReturnType != null
-                && KavaReflector.isStatic(method)
-                && method.getParameterTypes().length == 1
-                && method.getParameterTypes()[0] == String.class
-                && method.getReturnType() == expectedReturnType;
-    }
-
-    private boolean samePackage(Class<?> left, Class<?> right) {
-        if (left == null || right == null) return false;
-        String leftName = left.getName();
-        String rightName = right.getName();
-        int leftDot = leftName.lastIndexOf('.');
-        int rightDot = rightName.lastIndexOf('.');
-        return leftDot == rightDot
-                && leftDot >= 0
-                && leftName.regionMatches(0, rightName, 0, leftDot);
     }
 
     public void resolveSendVoiceApi() {
@@ -1970,7 +1942,7 @@ public class DexFinder {
     }
 
     private void resolveVoicePlaybackApi() {
-        if (!isVoicePlaybackStartMethod(voicePlaybackStartMethod)) {
+        if (!DexFinderPredicates.isVoicePlaybackStartMethod(voicePlaybackStartMethod)) {
             voicePlaybackStartMethod = findVoicePlaybackMethod(
                     null,
                     "start file name:[%s] speakerOn:[%b], isFullPath: %s, type: %s, userType: %s",
@@ -1986,15 +1958,15 @@ public class DexFinder {
             voicePlaybackStopMethod = null;
             return;
         }
-        if (!isExactInstanceMethod(voicePlaybackPauseMethod, owner, boolean.class, boolean.class)) {
+        if (!DexFinderPredicates.isExactInstanceMethod(voicePlaybackPauseMethod, owner, boolean.class, boolean.class)) {
             voicePlaybackPauseMethod = findVoicePlaybackMethod(
                     owner, "pause ret:%s", boolean.class, boolean.class);
         }
-        if (!isExactInstanceMethod(voicePlaybackResumeMethod, owner, boolean.class)) {
+        if (!DexFinderPredicates.isExactInstanceMethod(voicePlaybackResumeMethod, owner, boolean.class)) {
             voicePlaybackResumeMethod = findVoicePlaybackMethod(
                     owner, "resumePlaying set mute false", boolean.class);
         }
-        if (!isExactInstanceMethod(voicePlaybackStopMethod, owner, void.class, boolean.class)) {
+        if (!DexFinderPredicates.isExactInstanceMethod(voicePlaybackStopMethod, owner, void.class, boolean.class)) {
             voicePlaybackStopMethod = findVoicePlaybackMethod(
                     owner, "stop player failed cause player is null %s", void.class, boolean.class);
         }
@@ -2013,34 +1985,12 @@ public class DexFinder {
                 try {
                     Method method = data.getMethodInstance(classLoader);
                     Class<?> expectedOwner = owner != null ? owner : method.getDeclaringClass();
-                    if (!isExactInstanceMethod(method, expectedOwner, returnType, parameterTypes)) continue;
+                    if (!DexFinderPredicates.isExactInstanceMethod(method, expectedOwner, returnType, parameterTypes)) continue;
                     return KavaReflector.accessible(method);
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private boolean isVoicePlaybackStartMethod(Method method) {
-        return method != null
-                && isExactInstanceMethod(
-                        method,
-                        method.getDeclaringClass(),
-                        boolean.class,
-                        String.class, boolean.class, boolean.class, int.class)
-                && DexFinderCtors.findByExactTypes(method.getDeclaringClass(), Context.class, int.class) != null;
-    }
-
-    private boolean isExactInstanceMethod(Method method,
-                                          Class<?> owner,
-                                          Class<?> returnType,
-                                          Class<?>... parameterTypes) {
-        return method != null
-                && owner != null
-                && method.getDeclaringClass() == owner
-                && !KavaReflector.isStatic(method)
-                && method.getReturnType() == returnType
-                && Arrays.equals(method.getParameterTypes(), parameterTypes);
     }
 
     private Method findVoiceInfoQueryMethod() {
@@ -2058,7 +2008,7 @@ public class DexFinder {
                 } catch (Throwable ignored) {
                     continue;
                 }
-                if (!isVoiceInfoStorageQueryMethod(storageMethod)) continue;
+                if (!DexFinderPredicates.isVoiceInfoStorageQueryMethod(storageMethod)) continue;
                 for (MethodData callerData : data.getCallers()) {
                     try {
                         Method caller = callerData.getMethodInstance(classLoader);
@@ -2070,16 +2020,6 @@ public class DexFinder {
             }
         } catch (Throwable ignored) {}
         return wrappers.size() == 1 ? wrappers.get(0) : null;
-    }
-
-    private boolean isVoiceInfoStorageQueryMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        Class<?> returnType = method.getReturnType();
-        return params.length == 1
-                && params[0] == String.class
-                && returnType != void.class
-                && !returnType.isPrimitive();
     }
 
     private boolean isVoiceInfoQueryMethod(Method method, Class<?> voiceInfoClass) {
