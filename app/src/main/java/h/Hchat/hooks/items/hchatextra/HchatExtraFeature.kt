@@ -129,7 +129,6 @@ private class HchatExtraHooker(
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
-    private val messageDetailsBindings = WeakHashMap<TextView, MessageDetailsBinding>()
     private val messageDetailsReservedPaddings = WeakHashMap<View, IntArray>()
     private val messageDetailsAttachCallbacks = MessageDetailsAttachQueue()
     private val messageDetailsRetryListeners = MessageDetailsPreDrawQueue()
@@ -186,9 +185,7 @@ private class HchatExtraHooker(
         forwardedRecordTypes.destroy()
         prefs.unregisterOnSharedPreferenceChangeListener(messageDetailsPrefsListener)
         hideAvatarPrefs.unregisterOnSharedPreferenceChangeListener(hideAvatarPrefsListener)
-        val labels = synchronized(messageDetailsBindings) {
-            messageDetailsBindings.keys.toList()
-        }
+        val labels = MessageDetailsBindingRegistry.labels()
         labels.forEach { removeMessageDetailsLabel(it) }
         val containers = synchronized(messageDetailsReservedPaddings) {
             messageDetailsReservedPaddings.keys.toList()
@@ -631,7 +628,7 @@ private class HchatExtraHooker(
                 removeMessageDetailsLabel(label)
                 return false
             }
-        rememberMessageDetailsBinding(label, root, nativeTimeLabel, holder, container, nativeMessage, details)
+        MessageDetailsBindingRegistry.remember(label, root, nativeTimeLabel, holder, container, nativeMessage, details)
         observeMessageDetailsAttachment(root, label)
         return true
     }
@@ -643,7 +640,7 @@ private class HchatExtraHooker(
         messageDetailsAttachCallbacks.observe(root) { attached ->
             if (!MessageDetailsBindTokens.isCurrent(attached, token, messageDetailsConfig.enabled)) return@observe
             val currentLabel = reference.get() ?: return@observe
-            val binding = synchronized(messageDetailsBindings) { messageDetailsBindings[currentLabel] }
+            val binding = MessageDetailsBindingRegistry.get(currentLabel)
                 ?: return@observe
             if (binding.root !== attached) return@observe
             runCatching {
@@ -676,25 +673,8 @@ private class HchatExtraHooker(
         }
     }
 
-    private fun rememberMessageDetailsBinding(
-        label: TextView,
-        root: View,
-        nativeTimeLabel: TextView?,
-        holder: Any,
-        container: View?,
-        nativeMessage: Any?,
-        details: MessageDetails
-    ) {
-        synchronized(messageDetailsBindings) {
-            messageDetailsBindings[label] =
-                MessageDetailsBinding(root, nativeTimeLabel, holder, container, nativeMessage, details)
-        }
-    }
-
     private fun refreshAttachedMessageDetailsLabels() {
-        val bindings = synchronized(messageDetailsBindings) {
-            messageDetailsBindings.entries.map { it.key to it.value }
-        }
+        val bindings = MessageDetailsBindingRegistry.entries()
         bindings.forEach { (label, binding) ->
             binding.root.post {
                 if (label.parent === binding.root) MessageDetailsViewSupport.applyMessageDetailsColors(label, messageDetailsConfig)
@@ -703,12 +683,10 @@ private class HchatExtraHooker(
     }
 
     private fun refreshAttachedMessageDetailsLayouts() {
-        val bindings = synchronized(messageDetailsBindings) {
-            messageDetailsBindings.entries.map { it.key to it.value }
-        }
+        val bindings = MessageDetailsBindingRegistry.entries()
         bindings.forEach { (label, binding) ->
             binding.root.post {
-                val currentBinding = synchronized(messageDetailsBindings) { messageDetailsBindings[label] }
+                val currentBinding = MessageDetailsBindingRegistry.get(label)
                 if (currentBinding !== binding) return@post
                 if (!messageDetailsConfig.enabled) {
                     messageDetailsAttachCallbacks.cancel(binding.root)
@@ -854,9 +832,7 @@ private class HchatExtraHooker(
         }
         if (removed) return
         // 兜底：标签被微信挪到行外时只按绑定表清理。
-        val labels = synchronized(messageDetailsBindings) {
-            messageDetailsBindings.entries.filter { it.value.root === root }.map { it.key }
-        }
+        val labels = MessageDetailsBindingRegistry.labelsForRoot(root)
         labels.forEach { removeMessageDetailsLabel(it) }
     }
 
@@ -869,7 +845,7 @@ private class HchatExtraHooker(
 
     private fun removeMessageDetailsLabel(label: TextView) {
         messageDetailsColorListeners.cancel(label)
-        val binding = synchronized(messageDetailsBindings) { messageDetailsBindings.remove(label) }
+        val binding = MessageDetailsBindingRegistry.remove(label)
         (label.parent as? ViewGroup)?.removeView(label)
         if (label.tag == TAG_MESSAGE_DETAILS_VIEW) label.tag = null
         restoreMessageDetailsPadding(binding?.container)
