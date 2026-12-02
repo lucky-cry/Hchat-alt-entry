@@ -127,8 +127,6 @@ private class HchatExtraHooker(
     private val methodPrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache")
     private val hookedMethods = Collections.newSetFromMap(ConcurrentHashMap<Method, Boolean>())
     private val hookedClasses = Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
-    private val holderRootFieldCache = ConcurrentHashMap<Class<*>, Field>()
-    private val holderRootMissing = ConcurrentHashMap.newKeySet<Class<*>>()
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val holderTimeFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val holderClickAreaFieldCache = ConcurrentHashMap<Class<*>, Field>()
@@ -268,7 +266,7 @@ private class HchatExtraHooker(
         if (bindMethod != null) {
             hooked = hookAfterOnce(bindMethod) { param ->
                 if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookAfterOnce
-                HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, ::findRootView, HchatExtraReflection::methodsRecursive, HchatExtraReflection::fieldsRecursive)
+                HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, MessageDetailsHolderLocator::findRootView, HchatExtraReflection::methodsRecursive, HchatExtraReflection::fieldsRecursive)
             } || hooked
         }
 
@@ -400,7 +398,7 @@ private class HchatExtraHooker(
     }
 
     private fun captureMessageDetailsBindState(args: Array<Any?>?): MessageDetailsBindState {
-        val (adapterHolder, holderRoot) = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView)
+        val (adapterHolder, holderRoot) = HchatExtraMessageResolver.bindHolderAndRoot(args, MessageDetailsHolderLocator::findRootView)
             ?: return MessageDetailsBindState(null)
         if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
         val root = messageRowRoot(holderRoot)
@@ -551,10 +549,10 @@ private class HchatExtraHooker(
             holderRoot = capturedRoot
             // 捕获阶段 holder 可能没解析出来（行 tag 不是 holder），这不算失败，补一次解析。
             holder = capturedHolder
-                ?: HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView)?.first
+                ?: HchatExtraMessageResolver.bindHolderAndRoot(args, MessageDetailsHolderLocator::findRootView)?.first
                 ?: return false
         } else {
-            val resolved = HchatExtraMessageResolver.bindHolderAndRoot(args, ::findRootView) ?: return false
+            val resolved = HchatExtraMessageResolver.bindHolderAndRoot(args, MessageDetailsHolderLocator::findRootView) ?: return false
             holder = resolved.first
             holderRoot = resolved.second
             if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return false
@@ -905,50 +903,6 @@ private class HchatExtraHooker(
         labels.forEach { removeMessageDetailsLabel(it) }
     }
 
-    /** 时间标签固定单行；文本过长时省略，避免撑开消息行。 */
-    private fun findRootView(holder: Any): View? {
-        val clazz = holder.javaClass
-        holderRootFieldCache[clazz]?.let { return KavaReflector.readField(it, holder) as? View }
-        if (holderRootMissing.contains(clazz)) return null
-        // 首条消息付一次按名字查字段的代价，之后直接走缓存的 Field.get。
-        (KavaReflector.readField(holder, "itemView") as? View)?.let { view ->
-            findItemViewField(clazz)?.let { field -> holderRootFieldCache[clazz] = field }
-            return view
-        }
-        val field = findRootField(clazz)
-        if (field == null) {
-            holderRootMissing.add(clazz)
-            return null
-        }
-        holderRootFieldCache[clazz] = field
-        return KavaReflector.readField(field, holder) as? View
-    }
-
-    private fun findItemViewField(clazz: Class<*>): Field? {
-        var current: Class<*>? = clazz
-        while (current != null && current != Any::class.java) {
-            KavaReflector.declaredFields(current).firstOrNull { it.name == "itemView" }?.let { return it }
-            current = current.superclass
-        }
-        return null
-    }
-
-    private fun findRootField(clazz: Class<*>): Field? {
-        holderRootFieldCache[clazz]?.let { return it }
-        var current: Class<*>? = clazz
-        while (current != null && current != Any::class.java) {
-            val field = KavaReflector.declaredFields(current).firstOrNull {
-                it.name == "itemView" || it.type == View::class.java
-            }
-            if (field != null) {
-                holderRootFieldCache[clazz] = field
-                return field
-            }
-            current = current.superclass
-        }
-        return null
-    }
-
     private fun findHolderTextView(holder: Any, fieldName: String, cache: ConcurrentHashMap<Class<*>, Field>): TextView? {
         cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? TextView }
         val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
@@ -1046,7 +1000,7 @@ private class HchatExtraHooker(
     }
 
     private fun messageContentView(holder: Any, parent: ViewGroup, excluded: View? = null): View? {
-        val rootView = findRootView(holder)
+        val rootView = MessageDetailsHolderLocator.findRootView(holder)
         val clickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache)
         val fields = holderContentFieldCache.getOrPut(holder.javaClass) {
             HchatExtraReflection.fieldsRecursive(holder.javaClass)
