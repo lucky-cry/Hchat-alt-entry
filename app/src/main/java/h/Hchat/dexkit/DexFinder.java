@@ -3050,7 +3050,7 @@ public class DexFinder {
     public void resolveMessageClearApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isMessageClearByTalkerMethod(messageClearByTalkerMethod, messageClearBatchMethod)) {
+            if (DexFinderPredicates.isMessageClearByTalkerMethod(messageClearByTalkerMethod, messageClearBatchMethod)) {
                 return;
             }
             messageClearByTalkerMethod = null;
@@ -3068,7 +3068,7 @@ public class DexFinder {
             for (MethodData methodData : dexKit.findMethod(find)) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isMessageClearBatchMethod(method) || batchCandidates.contains(method)) continue;
+                    if (!DexFinderPredicates.isMessageClearBatchMethod(method) || batchCandidates.contains(method)) continue;
                     KavaReflector.accessible(method);
                     batchCandidates.add(method);
                 } catch (Throwable ignored) {}
@@ -3078,7 +3078,7 @@ public class DexFinder {
                 Class<?> callbackType = batch.getParameterTypes()[1];
                 List<Method> singleCandidates = new ArrayList<>();
                 for (Method method : KavaReflector.declaredMethods(batch.getDeclaringClass())) {
-                    if (!isMessageClearByTalkerMethod(method, batch)) continue;
+                    if (!DexFinderPredicates.isMessageClearByTalkerMethod(method, batch)) continue;
                     if (method.getParameterTypes()[1] != callbackType) continue;
                     KavaReflector.accessible(method);
                     singleCandidates.add(method);
@@ -3098,30 +3098,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveMessageClearApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isMessageClearBatchMethod(Method method) {
-        if (method == null || !KavaReflector.isStatic(method) || method.getReturnType() != void.class) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 2 && params.length != 3) return false;
-        if (!java.util.List.class.isAssignableFrom(params[0]) || !params[1].isInterface()) return false;
-        return params.length == 2 || params[2] == long.class;
-    }
-
-    private boolean isMessageClearByTalkerMethod(Method method, Method batchMethod) {
-        if (method == null || batchMethod == null || !KavaReflector.isStatic(method)
-                || method.getReturnType() != void.class
-                || method.getDeclaringClass() != batchMethod.getDeclaringClass()) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        Class<?>[] batchParams = batchMethod.getParameterTypes();
-        return (params.length == 2 || params.length == 3)
-                && params[0] == String.class
-                && params[1] == batchParams[1]
-                && (params.length == 2 || params[2] == long.class);
     }
 
     public void resolveConversationMuteApi() {

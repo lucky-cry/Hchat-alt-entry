@@ -487,4 +487,28 @@ final class DexFinderPredicates {
                 && p[2] == int.class;
     }
 
+    static boolean isMessageClearBatchMethod(Method method) {
+        if (method == null || !KavaReflector.isStatic(method) || method.getReturnType() != void.class) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length != 2 && params.length != 3) return false;
+        if (!java.util.List.class.isAssignableFrom(params[0]) || !params[1].isInterface()) return false;
+        return params.length == 2 || params[2] == long.class;
+    }
+
+    static boolean isMessageClearByTalkerMethod(Method method, Method batchMethod) {
+        if (method == null || batchMethod == null || !KavaReflector.isStatic(method)
+                || method.getReturnType() != void.class
+                || method.getDeclaringClass() != batchMethod.getDeclaringClass()) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        Class<?>[] batchParams = batchMethod.getParameterTypes();
+        return (params.length == 2 || params.length == 3)
+                && params[0] == String.class
+                && params[1] == batchParams[1]
+                && (params.length == 2 || params[2] == long.class);
+    }
+
 }
