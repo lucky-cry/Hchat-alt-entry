@@ -246,7 +246,7 @@ object ConversationGroupRuntime {
                 }
                 val rootGroups = ConversationGroupStore.load(context.hostContext())
                     .filter { it.parentId == null }
-                param.result = reorderVirtualGroupRows(filterProjectedOfficialRows(context.hostContext(), cursor), rootGroups)
+                param.result = ConversationGroupReorderSupport.reorderVirtualGroupRows(filterProjectedOfficialRows(context.hostContext(), cursor), rootGroups, ::virtualTalker)
             }
         })
         HLog.i("$TAG query Hook 完成=$queryInstalled")
@@ -304,7 +304,7 @@ object ConversationGroupRuntime {
                 val merged = if (param.args?.getOrNull(0) == 0) {
                     mergeProjectedOfficialRows(context.hostContext(), parent, cursor, excluded, limit)
                 } else cursor
-                param.result = reorderNativeGroupCursor(context.hostContext(), parent, merged)
+                param.result = ConversationGroupReorderSupport.reorderNativeGroupCursor(context.hostContext(), parent, merged, ::virtualTalker, ::isVirtualTalker)
             }
         })
         val nativeGroupClickInstalled = ConversationGroupHooks.hook(nativeGroupClick, nativeGroupClickHook())
@@ -1270,116 +1270,6 @@ object ConversationGroupRuntime {
                 }
             }
         }
-    }
-
-    private fun reorderNativeGroupCursor(
-        context: Context,
-        parentTalker: String,
-        cursor: Cursor
-    ): Cursor {
-        val groups = ConversationGroupStore.load(context)
-        val parent = groups.firstOrNull { virtualTalker(it.id) == parentTalker }
-        val pinned = parent?.pinnedConversationIds.orEmpty()
-        val bottom = parent?.bottomConversationIds.orEmpty()
-        val conversationOrder = parent?.conversationOrderIds.orEmpty()
-        if (cursor.count <= 0) return cursor
-        val usernameIndex = cursor.getColumnIndex("username")
-        if (usernameIndex < 0) return cursor
-        val flagIndex = cursor.getColumnIndex("flag")
-        val pinnedRanks = pinned.withIndex().associate { (index, talker) -> talker to index }
-        val bottomRanks = bottom.withIndex().associate { (index, talker) -> talker to index }
-        val customRanks = conversationOrder.withIndex().associate { (index, talker) -> talker to index }
-        val columns = cursor.columnNames
-        val rows = arrayListOf<Triple<Int, Int, Array<Any?>>>()
-        var originalIndex = 0
-        while (cursor.moveToNext()) {
-            val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
-            val talker = row[usernameIndex]?.toString().orEmpty()
-            if (flagIndex >= 0) {
-                val originalFlag = (row[flagIndex] as? Number)?.toLong() ?: 0L
-                row[flagIndex] = if (talker in pinnedRanks) {
-                    originalFlag or CONVERSATION_TOP_FLAG
-                } else {
-                    originalFlag and CONVERSATION_TOP_FLAG.inv()
-                }
-            }
-            val section = when (talker) {
-                in pinnedRanks -> 0
-                in bottomRanks -> 2
-                else -> 1
-            }
-            val rank = if (customRanks.isNotEmpty()) {
-                customRanks[talker] ?: customRanks.size + originalIndex
-            } else {
-                when (section) {
-                    0 -> pinnedRanks[talker] ?: originalIndex
-                    2 -> bottomRanks[talker] ?: originalIndex
-                    else -> originalIndex
-                }
-            }
-            rows += Triple(section, rank, row)
-            originalIndex++
-        }
-        runCatching { cursor.close() }
-        val orderedRows = if (customRanks.isEmpty()) {
-            rows.sortedWith(
-                compareBy<Triple<Int, Int, Array<Any?>>> { it.first }.thenBy { it.second }
-            )
-        } else {
-            (0..2).flatMap { section ->
-                val sectionRows = rows.filter { it.first == section }
-                val orderedConversations = sectionRows
-                    .filterNot { row ->
-                        isVirtualTalker(row.third[usernameIndex]?.toString())
-                    }
-                    .sortedBy { it.second }
-                    .iterator()
-                sectionRows.map { row ->
-                    if (isVirtualTalker(row.third[usernameIndex]?.toString())) {
-                        row
-                    } else {
-                        orderedConversations.next()
-                    }
-                }
-            }
-        }
-        val reordered = MatrixCursor(columns, rows.size).apply {
-            orderedRows.forEach { addRow(it.third) }
-        }
-        val childGroups = parent?.let { target -> groups.filter { it.parentId == target.id } }.orEmpty()
-        return reorderVirtualGroupRows(reordered, childGroups)
-    }
-
-    private fun reorderVirtualGroupRows(
-        cursor: Cursor,
-        siblings: List<ConversationGroup>
-    ): Cursor {
-        if (cursor.count <= 1 || siblings.size <= 1) return cursor
-        val ranks = siblings
-            .sortedWith(compareByDescending<ConversationGroup> { it.pinned }.thenBy { it.order })
-            .mapIndexed { index, group -> virtualTalker(group.id) to index }
-            .toMap()
-        val usernameIndex = cursor.getColumnIndex("username")
-        if (usernameIndex < 0) return cursor
-        val columns = cursor.columnNames
-        val rows = arrayListOf<Array<Any?>>()
-        val groupPositions = arrayListOf<Int>()
-        while (cursor.moveToNext()) {
-            val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
-            val talker = row[usernameIndex]?.toString().orEmpty()
-            if (talker in ranks) groupPositions += rows.size
-            rows += row
-        }
-        if (groupPositions.size <= 1) {
-            cursor.moveToPosition(-1)
-            return cursor
-        }
-        val orderedGroups = groupPositions
-            .map(rows::get)
-            .sortedBy { row -> ranks[row[usernameIndex]?.toString().orEmpty()] ?: Int.MAX_VALUE }
-        groupPositions.forEachIndexed { index, position -> rows[position] = orderedGroups[index] }
-        runCatching { cursor.close() }
-        return MatrixCursor(columns, rows.size).apply { rows.forEach { addRow(it) } }
     }
 
     private fun shareGroupedConversationIds(context: Context): Set<String> {
