@@ -5,8 +5,8 @@ import h.Hchat.ui.SimpleFeatureSettingsProvider
 
 class CrashReportSettingsProvider : SimpleFeatureSettingsProvider(
     ID,
-    "捕获异常日志",
-    "记录微信异常并在下次启动时显示日志",
+    "日志与异常",
+    "模块调试日志开关、异常捕获与日志导出",
     FeatureSettingsProvider.CATEGORY_ENTERTAINMENT
 ) {
     companion object {

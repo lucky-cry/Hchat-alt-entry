@@ -824,15 +824,15 @@ internal fun CustomNotificationBatchEditorPage(
     onApply: (CustomNotificationBatchUpdate) -> Unit
 ) {
     var applyEnabled by remember { mutableStateOf(false) }
-    var enabled by remember { mutableStateOf(true) }
+    var enabled by remember { mutableStateOf(false) }
     var applyMode by remember { mutableStateOf(false) }
     var dnd by remember { mutableStateOf(false) }
     var applyVibrate by remember { mutableStateOf(false) }
-    var vibrate by remember { mutableStateOf(true) }
+    var vibrate by remember { mutableStateOf(false) }
     var applySound by remember { mutableStateOf(false) }
-    var sound by remember { mutableStateOf(true) }
+    var sound by remember { mutableStateOf(false) }
     var applyMarkRead by remember { mutableStateOf(false) }
-    var markRead by remember { mutableStateOf(true) }
+    var markRead by remember { mutableStateOf(false) }
     var applyQuickReply by remember { mutableStateOf(false) }
     var quickReply by remember { mutableStateOf(false) }
     var applyQuoteQuickReply by remember { mutableStateOf(false) }
@@ -840,7 +840,7 @@ internal fun CustomNotificationBatchEditorPage(
     var applyMergeByTalker by remember { mutableStateOf(false) }
     var mergeByTalker by remember { mutableStateOf(false) }
     var applyShowDetail by remember { mutableStateOf(false) }
-    var showDetail by remember { mutableStateOf(true) }
+    var showDetail by remember { mutableStateOf(false) }
     var applyIgnoreWechatDnd by remember { mutableStateOf(false) }
     var ignoreWechatDnd by remember { mutableStateOf(false) }
     var applyMute by remember { mutableStateOf(false) }

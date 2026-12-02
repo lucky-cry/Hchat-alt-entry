@@ -32,7 +32,7 @@ internal fun MessageBlockBatchBindingPage(
     onBack: () -> Unit,
     onSave: (List<MessageBlockBinding>) -> Unit
 ) {
-    var enabled by remember(request) { mutableStateOf(true) }
+    var enabled by remember(request) { mutableStateOf(false) }
     var action by remember(request) { mutableStateOf(MessageBlockSettings.ACTION_BLOCK) }
     var templateIds by remember(request) { mutableStateOf(defaultMessageBlockTemplateIds(templates)) }
     val listState = rememberLazyListState()
