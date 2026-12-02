@@ -181,7 +181,7 @@ private class HchatExtraHooker(
         prefs.unregisterOnSharedPreferenceChangeListener(messageDetailsPrefsListener)
         hideAvatarPrefs.unregisterOnSharedPreferenceChangeListener(hideAvatarPrefsListener)
         val labels = MessageDetailsBindingRegistry.labels()
-        labels.forEach { removeMessageDetailsLabel(it) }
+        labels.forEach { MessageDetailsLabelCleaner.removeMessageDetailsLabel(it) }
         val containers = MessageDetailsPaddingRegistry.containers()
         containers.forEach { MessageDetailsPaddingRegistry.restore(it) }
         MessageDetailsListenerQueues.attach.clear()
@@ -394,7 +394,7 @@ private class HchatExtraHooker(
         MessageDetailsListenerQueues.attach.cancel(root)
         MessageDetailsBindTokens.token(root)
         MessageDetailsListenerQueues.retry.cancel(root)
-        removeMessageDetailsFromRoot(root)
+        MessageDetailsLabelCleaner.removeMessageDetailsFromRoot(root)
         return state
     }
 
@@ -485,6 +485,17 @@ private class HchatExtraHooker(
         return DexMethodCache.runtimeKey(context.hostContext(), context.hostClassLoader())
     }
 
+    private fun messageDetails(
+        message: Any,
+        knownType: Int? = null,
+        includeContent: Boolean = false
+    ): MessageDetails = HchatExtraMessageDetailsFactory.create(
+        message,
+        knownType,
+        includeContent,
+        messageDetailsConfig.tokens
+    )
+
     private fun bindBottomMessageDetails(
         bindObject: Any?,
         args: Array<Any?>?,
@@ -515,7 +526,7 @@ private class HchatExtraHooker(
             ?: HchatExtraMessageResolver.resolveFromAdapter(bindObject, HchatExtraMessageResolver.bindPosition(args), bindLocator.locateChattingDataAdapterClass())
         if (nativeMessage == null) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
-                removeMessageDetailsFromRoot(root)
+                MessageDetailsLabelCleaner.removeMessageDetailsFromRoot(root)
                 MessageDetailsBindingDiagnostics.logFailure("message", holder, root)
             }
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, capturedHolder)
@@ -523,7 +534,7 @@ private class HchatExtraHooker(
         }
         val messageType = HchatExtraMessageResolver.messageType(nativeMessage)
         if (!MessageDetailsVisibility.shouldShow(messageType)) {
-            clearExcludedMessageDetails(root)
+            MessageDetailsLabelCleaner.clearExcludedMessageDetails(root)
             return true
         }
         val details = messageDetails(nativeMessage, knownType = messageType)
@@ -534,7 +545,7 @@ private class HchatExtraHooker(
         val inserted = insertMessageDetailsLabel(root, label, viewTag, details, nativeMessage = nativeMessage)
         if (!inserted) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
-                removeMessageDetailsFromRoot(root)
+                MessageDetailsLabelCleaner.removeMessageDetailsFromRoot(root)
                 MessageDetailsBindingDiagnostics.logFailure("layout", viewTag, root)
             }
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, viewTag, nativeMessage)
@@ -571,7 +582,7 @@ private class HchatExtraHooker(
     ): Boolean {
         // Preference refreshes and deferred layout/attachment callbacks use this entry too.
         if (!MessageDetailsVisibility.shouldShow(details.type)) {
-            clearExcludedMessageDetails(root)
+            MessageDetailsLabelCleaner.clearExcludedMessageDetails(root)
             return true
         }
         val configuredAvatarHidden = HchatExtraAvatarLocator.configuredHidden(
@@ -581,7 +592,7 @@ private class HchatExtraHooker(
             root, holder, configuredAvatarHidden, MessageDetailsViewSupport::isViewWithinRoot
         )
         if (avatarAnchor == null) {
-            removeMessageDetailsFromRoot(root)
+            MessageDetailsLabelCleaner.removeMessageDetailsFromRoot(root)
             return false
         }
         val label = preferredLabel?.takeIf { it.tag == TAG_MESSAGE_DETAILS_VIEW }
@@ -604,7 +615,7 @@ private class HchatExtraHooker(
             details.isSelf
         )
             ?: run {
-                removeMessageDetailsLabel(label)
+                MessageDetailsLabelCleaner.removeMessageDetailsLabel(label)
                 return false
             }
         MessageDetailsBindingRegistry.remember(label, root, nativeTimeLabel, holder, container, nativeMessage, details)
@@ -670,7 +681,7 @@ private class HchatExtraHooker(
                 if (!messageDetailsConfig.enabled) {
                     MessageDetailsListenerQueues.attach.cancel(binding.root)
                     MessageDetailsListenerQueues.retry.cancel(binding.root)
-                    removeMessageDetailsLabel(label)
+                    MessageDetailsLabelCleaner.removeMessageDetailsLabel(label)
                     return@post
                 }
                 if (label.parent === binding.root) {
@@ -754,49 +765,6 @@ private class HchatExtraHooker(
         MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, messageDetailsConfig)
         return anchor
     }
-
-    private fun removeMessageDetailsFromRoot(root: View) {
-        // 常规路径：标签就挂在行根容器里，按子树找一次即可，
-        // 不必为每条消息遍历整张绑定表（滚动时那是几十到上百次比较）。
-        var removed = false
-        if (root is ViewGroup) {
-            while (true) {
-                val label = root.findViewWithTag(TAG_MESSAGE_DETAILS_VIEW) as? TextView ?: break
-                removeMessageDetailsLabel(label)
-                removed = true
-            }
-        }
-        if (removed) return
-        // 兜底：标签被微信挪到行外时只按绑定表清理。
-        val labels = MessageDetailsBindingRegistry.labelsForRoot(root)
-        labels.forEach { removeMessageDetailsLabel(it) }
-    }
-
-    private fun clearExcludedMessageDetails(root: View) {
-        MessageDetailsListenerQueues.attach.cancel(root)
-        MessageDetailsListenerQueues.retry.cancel(root)
-        MessageDetailsBindTokens.token(root)
-        removeMessageDetailsFromRoot(root)
-    }
-
-    private fun removeMessageDetailsLabel(label: TextView) {
-        MessageDetailsListenerQueues.color.cancel(label)
-        val binding = MessageDetailsBindingRegistry.remove(label)
-        (label.parent as? ViewGroup)?.removeView(label)
-        if (label.tag == TAG_MESSAGE_DETAILS_VIEW) label.tag = null
-        MessageDetailsPaddingRegistry.restore(binding?.container)
-    }
-
-    private fun messageDetails(
-        message: Any,
-        knownType: Int? = null,
-        includeContent: Boolean = false
-    ): MessageDetails = HchatExtraMessageDetailsFactory.create(
-        message,
-        knownType,
-        includeContent,
-        messageDetailsConfig.tokens
-    )
 
     companion object {
         private const val PREF_GROUP_MEMBER_HISTORY = "hchat_group_member_history"
