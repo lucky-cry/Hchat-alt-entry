@@ -917,7 +917,7 @@ object MiuixSettingsPage {
                                     }
                                 )
                             } else if (targetPage is DetailPage.ScriptPluginAgent) {
-                                ScriptPluginAgentUi.ScriptPluginAgentWorkspacePage(
+                                ScriptPluginAgentWorkspacePage(
                                     context = activity,
                                     onBack = {
                                         if (floatingAgent) closePage()

@@ -324,7 +324,7 @@ internal fun PluginMarketUploadDialog(
                                     releaseNotes = releaseNotes + (plugin.id to notes.take(500))
                                 },
                                 onPickExtraFiles = {
-                                    ScriptPluginAgentUi.findAgentActivity(context)?.let { activity ->
+                                    findAgentActivity(context)?.let { activity ->
                                         PluginMarketExtraFilePickerBridge.launch(activity) { files ->
                                             val existing = extraFiles[plugin.id].orEmpty()
                                             val merged = (files + existing).distinctBy {

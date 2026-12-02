@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T11:06:13.040Z",
+  "generatedAt": "2026-12-02T11:17:07.042Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -35,7 +35,8 @@
     "app/src/main/java/h/Hchat/ui/miuix/GroupMemberGroupMiuixPages.kt": 1449,
     "app/src/main/java/h/Hchat/ui/miuix/MomentsAutoLikeMiuixPages.kt": 1386,
     "app/src/main/java/h/Hchat/ui/miuix/MomentsFakeMiuixPages.kt": 1328,
-    "app/src/main/java/h/Hchat/ui/miuix/ScriptPluginAgentUi.kt": 6381,
+    "app/src/main/java/h/Hchat/ui/miuix/ScriptPluginAgentChatUi.kt": 1479,
+    "app/src/main/java/h/Hchat/ui/miuix/ScriptPluginAgentWorkspaceUi.kt": 2744,
     "app/src/main/java/h/Hchat/ui/miuix/VoiceForwardMiuixDialog.kt": 1288,
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
