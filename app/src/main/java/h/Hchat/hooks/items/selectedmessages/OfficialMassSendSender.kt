@@ -6,6 +6,7 @@ import android.os.Looper
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.MassSendLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.media.WeChatEmojiApi
 import h.Hchat.hooks.api.media.WeChatVoiceApi
@@ -16,8 +17,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.scheduledtask.ScheduledTaskContentItem
 import h.Hchat.hooks.items.scheduledtask.ScheduledTaskSettings
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.result.MethodData
 import java.io.File
 import java.lang.reflect.Constructor
@@ -513,13 +512,7 @@ class OfficialMassSendSender(
         val cached = DexMethodCache.load(methodPrefs, cacheKey, context.hostClassLoader(), CACHE_ANCHOR)
         val baseRuntime = cached?.let(::runtimeFromAnchor) ?: run {
             val anchors = runCatching {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(MethodMatcher().apply {
-                            usingStrings(listOf("MicroMsg.NetSceneMasSend"))
-                        })
-                    }
-                ).mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }
+                MassSendLocators.findNetSceneMasSendAnchors(context)
             }.onFailure { logger("定位微信原生群发助手网络类失败", it) }.getOrDefault(emptyList())
             val grouped = anchors.groupBy { it.declaringClass }.mapNotNull { (_, methods) ->
                 methods.firstNotNullOfOrNull(::runtimeFromAnchor)?.let { methods.first() to it }
@@ -567,13 +560,7 @@ class OfficialMassSendSender(
         DexMethodCache.clear(methodPrefs, cacheKey, CACHE_NATIVE_DISPATCHER_GETTER)
         DexMethodCache.clear(methodPrefs, cacheKey, CACHE_NATIVE_SUBMIT)
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingStrings(listOf("MicroMsg.MassSendFooterEventImpl"))
-                    })
-                }
-            ).mapNotNull { methodData ->
+            MassSendLocators.findMassSendFooterEvent(context).mapNotNull { methodData ->
                 val invokes = methodData.invokes.mapNotNull { invokeData ->
                     runCatching {
                         invokeData.getMethodInstance(context.hostClassLoader())
@@ -627,13 +614,7 @@ class OfficialMassSendSender(
             emojiRuntimeFromSpec(methodPrefs.getString(CACHE_EMOJI_SPEC, "").orEmpty())?.let { return it }
         }
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingStrings(listOf("MicroMsg.MassSendFooterEventImpl"))
-                    })
-                }
-            ).mapNotNull { methodData ->
+            MassSendLocators.findMassSendFooterEvent(context).mapNotNull { methodData ->
                 val method = runCatching {
                     methodData.getMethodInstance(context.hostClassLoader())
                 }.getOrNull() ?: return@mapNotNull null

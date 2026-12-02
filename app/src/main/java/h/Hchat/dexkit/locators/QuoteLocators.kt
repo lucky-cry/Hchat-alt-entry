@@ -31,6 +31,38 @@ internal object QuoteLocators {
             }
         )
 
+    fun findSupportOnKeyCandidates(context: FeatureContext): List<Method> =
+        methods(
+            context,
+            FindMethod().apply {
+                matcher(
+                    MethodMatcher().apply {
+                        name("onKey")
+                        usingEqStrings("ChatFooterKtHelper", "supportAutoComplete err")
+                    }
+                )
+            }
+        )
+
+    fun findQuoteClearByStrings(
+        context: FeatureContext,
+        chatFooterClass: String,
+        vararg strings: String
+    ): List<Method> =
+        methods(
+            context,
+            FindMethod().apply {
+                matcher(
+                    MethodMatcher().apply {
+                        declaredClass(chatFooterClass)
+                        returnType("void")
+                        paramTypes("boolean", "boolean")
+                        usingEqStrings(*strings)
+                    }
+                )
+            }
+        )
+
     fun findInvalidQuoteIdCandidates(context: FeatureContext): List<Method> =
         methods(
             context,

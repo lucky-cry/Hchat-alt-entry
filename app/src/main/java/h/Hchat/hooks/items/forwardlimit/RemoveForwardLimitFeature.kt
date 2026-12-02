@@ -6,6 +6,7 @@ import android.os.Bundle
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ForwardLimitLocators
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
@@ -13,8 +14,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
@@ -187,18 +186,11 @@ private class RemoveForwardLimitHooker(
         }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            declaredClass(SELECT_CONVERSATION_UI)
-                            usingEqStrings(LIMIT_EXTRA_KEY)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(::isLimitMethod)
+            ForwardLimitLocators.findSelectConversationLimit(
+                context,
+                SELECT_CONVERSATION_UI,
+                LIMIT_EXTRA_KEY
+            ).filter(::isLimitMethod)
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("定位转发会话数量限制方法失败", it)
@@ -234,21 +226,12 @@ private class RemoveForwardLimitHooker(
         }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(
-                                MIN_LIMIT_EXTRA_KEY,
-                                LIMIT_EXTRA_KEY,
-                                FORWARD_BY_UIC_EXTRA_KEY
-                            )
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(::isUicConfigMethod)
+            ForwardLimitLocators.findForwardLimitAnchors(
+                context,
+                MIN_LIMIT_EXTRA_KEY,
+                LIMIT_EXTRA_KEY,
+                FORWARD_BY_UIC_EXTRA_KEY
+            ).filter(::isUicConfigMethod)
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("定位新版转发联系人配置失败", it)

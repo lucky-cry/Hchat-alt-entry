@@ -3,6 +3,7 @@ package h.Hchat.hooks.items.callmedialimit
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.CallLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -10,9 +11,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.enums.StringMatchType
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
@@ -126,17 +124,9 @@ internal class CallMediaLimitHooker(
 
         val methods = LinkedHashSet<Method>()
         val rawMultiTalkMethods = LinkedHashSet<Method>()
-        DEVICE_OCCUPY_ANCHORS.forEachIndexed { index, anchor ->
+        CallLocators.DEVICE_OCCUPY_ANCHORS.forEachIndexed { index, anchor ->
             val results = runCatching {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(
-                            MethodMatcher().apply {
-                                usingEqStrings(DEVICE_OCCUPY_TAG, anchor)
-                            }
-                        )
-                    }
-                )
+                CallLocators.findDeviceOccupyCandidates(context, anchor)
             }.getOrElse {
                 logger("定位通话占用方法失败: $anchor", it)
                 emptyList()
@@ -183,22 +173,8 @@ internal class CallMediaLimitHooker(
         )?.takeIf(::isVoicePlaybackGuardMethod)?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            declaredClass(CHATTING_VIEWITEMS_PREFIX, StringMatchType.StartsWith)
-                            addInvoke(
-                                MethodMatcher().apply {
-                                    declaredClass(VOIP_DEVICE_EVENT_CLASS)
-                                    name("<init>")
-                                    paramTypes()
-                                }
-                            )
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
+            CallLocators.findVoicePlaybackGuardCandidates(context)
+                .mapNotNull { data ->
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
             }.filter(::isVoicePlaybackGuardMethod)
                 .distinctBy { it.toGenericString() }
@@ -217,7 +193,7 @@ internal class CallMediaLimitHooker(
     }
 
     private fun locateVoipEventAccess(): VoipEventAccess? {
-        val eventClass = KavaReflector.loadClass(VOIP_DEVICE_EVENT_CLASS, context.hostClassLoader())
+        val eventClass = KavaReflector.loadClass(CallLocators.VOIP_DEVICE_EVENT_CLASS, context.hostClassLoader())
             ?: return logVoipAccessFailure("微信通话状态事件类缺失")
         val dispatch = instanceMethods(eventClass).singleOrNull { method ->
             method.parameterTypes.isEmpty() &&
@@ -261,7 +237,7 @@ internal class CallMediaLimitHooker(
     private fun isVoicePlaybackGuardMethod(method: Method): Boolean {
         val types = method.parameterTypes
         return KavaReflector.isStatic(method) &&
-            method.declaringClass.name.startsWith(CHATTING_VIEWITEMS_PREFIX) &&
+            method.declaringClass.name.startsWith(CallLocators.CHATTING_VIEWITEMS_PREFIX) &&
             types.size == 3 &&
             types[2].name == MSG_QUOTE_ITEM_CLASS &&
             (method.returnType == java.lang.Boolean.TYPE || method.returnType == java.lang.Void.TYPE)
@@ -335,19 +311,9 @@ internal class CallMediaLimitHooker(
         private const val CACHE_PREFS = "Hchat_call_media_limit_method_cache"
         private const val CACHE_DEVICE_OCCUPY_METHODS = "device_occupy_methods_v1"
         private const val CACHE_VOICE_PLAYBACK_GUARD = "voice_playback_guard_v1"
-        private const val DEVICE_OCCUPY_TAG = "MicroMsg.DeviceOccupy"
-        private const val VOIP_DEVICE_EVENT_CLASS =
-            "com.tencent.mm.autogen.events.VoipCheckIsDeviceUsingEvent"
         private const val MSG_QUOTE_ITEM_CLASS =
             "com.tencent.mm.plugin.msgquote.model.MsgQuoteItem"
-        private const val CHATTING_VIEWITEMS_PREFIX = "com.tencent.mm.ui.chatting.viewitems."
         private const val MULTI_TALK_ANCHOR_INDEX = 0
         private const val MIN_DEVICE_OCCUPY_METHODS = 7
-        private val DEVICE_OCCUPY_ANCHORS = listOf(
-            "isMultiTalking",
-            "isCameraUsing",
-            "isVoiceUsing",
-            "checkAppBrandVoiceUsingAndShowToast isVoiceUsing:%b, isCameraUsing:%b"
-        )
     }
 }

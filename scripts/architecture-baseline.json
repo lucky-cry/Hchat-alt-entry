@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T09:44:47.307Z",
+  "generatedAt": "2026-12-02T09:46:34.097Z",
   "files": {
     "app/src/main/java/bsh/Interpreter.java": 1661,
     "app/src/main/java/bsh/NameSpace.java": 1679,
@@ -58,8 +58,6 @@
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
   "dexkit": {
-    "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallMediaLimitFeature.kt": 2,
-    "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallRingtoneBlockFeature.kt": 4,
     "app/src/main/java/h/Hchat/hooks/items/chattime/ChatTimeStyleFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupHomeProjection.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupLocators.kt": 3,
@@ -70,7 +68,6 @@
     "app/src/main/java/h/Hchat/hooks/items/fakelocation/FakeLocationFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/fakescancamera/FakeScanCameraFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/fakevoiceduration/FakeVoiceDurationFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/forwardlimit/RemoveForwardLimitFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorHighlighter.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/hchatextra/MessageBindLocator.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/hideavatar/HideChatAvatarFeature.kt": 1,
@@ -91,10 +88,8 @@
     "app/src/main/java/h/Hchat/hooks/items/quickcontactedit/ConversationMenuLocator.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/quickcontactedit/SnsAvatarMenuLocator.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/quickread/QuickMarkReadRuntime.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/quoteclear/QuoteDeleteClearFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/realtail/RealNameTailRenderer.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/roundavatar/RoundAvatarFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/selectedmessages/OfficialMassSendSender.kt": 3,
     "app/src/main/java/h/Hchat/hooks/items/selectedmessages/SelectedMessagesFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderFeedDetailResolver.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderMediaDownloadFeature.kt": 1,

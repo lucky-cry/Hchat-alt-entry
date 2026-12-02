@@ -3,6 +3,7 @@ package h.Hchat.hooks.items.callmedialimit
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.CallLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -11,9 +12,7 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
 import org.luckypray.dexkit.query.FindClass
-import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
@@ -137,15 +136,12 @@ private class CallRingtoneBlockHooker(
             ?.let { return it }
 
         val methods = LinkedHashSet<Method>()
-        DIRECTION_ANCHOR_GROUPS.forEach { anchors ->
+        CallLocators.DIRECTION_ANCHOR_GROUPS.forEach { anchors ->
             val candidates = runCatching {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(MethodMatcher().apply { usingEqStrings(*anchors) })
+                CallLocators.findDirectionCandidates(context, anchors)
+                    .mapNotNull { data ->
+                        runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
                     }
-                ).mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
             }.getOrElse {
                 logger("定位微信通话铃声入口失败: ${anchors.firstOrNull().orEmpty()}", it)
                 emptyList()
@@ -169,18 +165,11 @@ private class CallRingtoneBlockHooker(
      * 旧锚点 requestAudioDeviceToStartRing 系列在 8.0.80 已不存在。
      */
     private fun locateMultiTalkDirectionMethodsByClassAnchor(): List<Method> {
-        val anchors = listOf(
-            "onStartRing, currentState: %s",
-            "startRing() called with: username = "
-        )
+        val anchors = CallLocators.RINGTONE_FALLBACK_ANCHORS
         val result = LinkedHashSet<Method>()
         for (anchor in anchors) {
             val found = runCatching {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(MethodMatcher().apply { usingEqStrings(anchor) })
-                    }
-                )
+                CallLocators.findRingtoneFallbackCandidates(context, anchor)
             }.getOrElse {
                 logger("铃声兜底: 查询锚点失败 $anchor", it)
                 emptyList()
@@ -223,11 +212,7 @@ private class CallRingtoneBlockHooker(
             ?.let { return it }
 
         val routeData = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingEqStrings(*MULTI_TALK_ROUTE_ANCHORS) })
-                }
-            )
+            CallLocators.findMultiTalkRouteCandidates(context)
         }.getOrElse {
             logger("定位微信群通话铃声路由失败", it)
             emptyList()
@@ -299,11 +284,7 @@ private class CallRingtoneBlockHooker(
             return emptyList()
         }
         val methodData = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingEqStrings(*CORE_START_ANCHORS) })
-                }
-            )
+            CallLocators.findCoreStartCandidates(context)
         }.getOrElse {
             logger("定位微信 CoreV2 通话铃声入口失败", it)
             return emptyList()
@@ -438,33 +419,5 @@ private class CallRingtoneBlockHooker(
         const val CACHE_CORE_SCAN_RUNTIME = "core_scan_runtime_v1"
         const val OUTGOING_ARGUMENT_INDEX = 2
         const val MULTI_TALK_OUTGOING_ARGUMENT_INDEX = 0
-        val DIRECTION_ANCHOR_GROUPS = listOf(
-            arrayOf(
-                "MicroMsg.VoIP.VoIPAudioManager",
-                "continuePlayStartRing username:",
-                "isOutCall",
-                "scene",
-                "start"
-            ),
-            arrayOf(
-                "startRing() called with: username = ",
-                "isOutCall",
-                "isSpeakOn",
-                "seekStartMs",
-                "scene",
-                "start"
-            )
-        )
-        val CORE_START_ANCHORS = arrayOf(
-            "MicroMsg.VoIPMP.CoreV2",
-            "startRing() called with: username = ",
-            ", roomType = ",
-            ", roomRole = "
-        )
-        val MULTI_TALK_ROUTE_ANCHORS = arrayOf(
-            "MicroMsg.MT.MultiTalkAudioManager",
-            "requestAudioDeviceToStartRing but waitting the bt connected",
-            "requestAudioDeviceToStartRing ignore bluetooth or not bt plug"
-        )
     }
 }

@@ -9,6 +9,7 @@ import android.widget.TextView
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.QuoteLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -318,16 +319,8 @@ private class QuoteDeleteClearRuntime(
                 return supportOnKeyMethod
             }
         val located = try {
-            context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        name("onKey")
-                        usingEqStrings("ChatFooterKtHelper", "supportAutoComplete err")
-                    })
-                }
-            ).firstNotNullOfOrNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                    ?.takeIf { method -> isSupportOnKeyCandidate(method) }
+            QuoteLocators.findSupportOnKeyCandidates(context).firstNotNullOfOrNull { method ->
+                method.takeIf { isSupportOnKeyCandidate(it) }
             }
         } catch (e: Throwable) {
             logger("删除键清引用定位按键入口异常", e)
@@ -343,19 +336,10 @@ private class QuoteDeleteClearRuntime(
     }
 
     private fun locateQuoteClearMethodByStrings(vararg strings: String): Method? {
-        return context.dexKitBridge().findMethod(
-            org.luckypray.dexkit.query.FindMethod().apply {
-                matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                    declaredClass(CHAT_FOOTER)
-                    returnType("void")
-                    paramTypes("boolean", "boolean")
-                    usingEqStrings(*strings)
-                })
+        return QuoteLocators.findQuoteClearByStrings(context, CHAT_FOOTER, *strings)
+            .firstNotNullOfOrNull { method ->
+                method.takeIf { isQuoteClearCandidate(it) }
             }
-        ).firstNotNullOfOrNull { data ->
-            runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                ?.takeIf { method -> isQuoteClearCandidate(method) }
-        }
     }
 
     private fun isSupportOnKeyCandidate(method: Method): Boolean {
