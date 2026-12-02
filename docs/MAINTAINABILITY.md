@@ -1,0 +1,149 @@
+# Hchat 可维护性契约
+
+本文管"怎么改不腐烂"；功能怎么写见 [FEATURE_FRAMEWORK.md](FEATURE_FRAMEWORK.md)，单个坑的历史见 [TECH_RETROSPECTIVE.md](TECH_RETROSPECTIVE.md)。
+
+所有规则都可以用一条命令检查：
+
+```sh
+node scripts/check_architecture.cjs
+```
+
+CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译并跑单元测试；本脚本用于把"不会编译失败、但会越来越难维护"的退化挡在提交前。
+
+## 一、分层与依赖方向
+
+| 层 | 职责 | 允许依赖 | 禁止 |
+| --- | --- | --- | --- |
+| `hooks/core/**` | 生命周期、Hook 注册、FeatureContext | dexkit、utils、event、ui 接口 | 具体功能业务 |
+| `hooks/items/<feature>/**` | 功能行为与设置 Provider | hooks/core、hooks/api、dexkit、utils、`ui.FeatureSettingsProvider` | `ui.miuix.MiuixSettingsPage`、`ui.SettingsUI`、`*MiuixPages` |
+| `hooks/api/**` | 跨功能复用的微信 API | dexkit、utils | 单个功能的私有逻辑 |
+| `dexkit/**` | 混淆名定位与缓存 | utils | 任何业务/UI 依赖 |
+| `ui/**` | 设置页与共享 UI | hooks/items、hooks/api | 不直接调 DexKit |
+
+反向依赖（UI 入口被 hook 调用）会让设置页从"可替换的表现层"变成"流程的一部分"，所以列为硬规则。
+
+## 二、生命周期契约
+
+功能生命周期已经统一在骨架里，不再新建并行接口：
+
+| 组件 | 位置 | 职责 |
+| --- | --- | --- |
+| `Feature` | `hooks/core/Feature.kt` | `onInit` / `install` / `isEnabled` / `onConfigChanged` / `onDestroy` |
+| `BaseFeature` | `hooks/core/BaseFeature.kt` | 统一回收事件订阅、被跟踪订阅、设置 Provider，并把销毁异常收敛成日志 |
+| `FeatureManager` | `hooks/core/FeatureManager.kt` | 先全部 `onInit`，再按开关 `install`；销毁时 `unhookAll` 后逆序 `onDestroy` |
+| `FeatureRegistry` | `hooks/core/FeatureRegistry.kt` | 唯一注册入口，当前 94 个功能 |
+
+现状：94 个注册功能中 92 个继承 `BaseFeature`，例外只有 `SettingsFeature`（直接实现 `Feature`）和 `WechatApiFeature`（Java），已在门禁白名单里。
+
+硬约定：
+
+1. 新功能必须继承 `BaseFeature`；直接实现 `Feature` 需要登记白名单并说明理由。
+2. Hook 安装写在 `onFeatureInstall`，不要在 `onFeatureInit` 里挂钩子；`onFeatureInit` 只做设置 Provider 注册等无副作用准备。
+3. 订阅一律走 `subscribe(...)` 或 `trackSubscription(...)`，由基类统一释放；不要自己 `new` 线程/定时器却不留取消路径。
+4. 功能自己的全局可变状态（缓存、代次、锁）只能由该功能持有；跨线程写入必须加锁并在锁内复核代次，参见 4.2。
+5. 安装失败只记录日志、不抛出：单个功能不能拖垮整条安装链；需要"装不上就降级"的功能自己返回可判定状态。
+
+门禁会检查：注册类是否存在、是否继承 `BaseFeature`、`featureId` 是否重复（当前 93 个可解析 ID，无重复）。
+
+## 三、四条硬规则
+
+1. **文件规模**：单文件硬红线 2000 行，警戒线 1500 行；新增文件不得超过 1200 行。历史大文件登记在基线里，只允许变小。
+2. **DexKit 定位收敛**：`dexKitBridge().findMethod(...)` 只允许出现在 `dexkit/**`。当前基线 90 处、分布在 53 个文件，新增一处即失败；迁移一处就把基线调小一处。
+3. **hooks 不依赖 UI 入口**：`hooks/items/**` 不得 import `MiuixSettingsPage` / `SettingsUI` / `*MiuixPages`。当前基线 2 处。
+4. **测试脚本不硬编码工具链版本**：`scripts/*.cjs` 必须走 `scripts/lib/kotlin_test_env.cjs`，从 `build.gradle.kts` 读取 Kotlin 版本。当前基线 12 个脚本待迁移。
+
+### 基线制度
+
+- 基线文件：`scripts/architecture-baseline.json`，只允许**下调**。
+- 需要更新基线时，必须是独立提交，并在提交信息里写清楚"为什么增加/为什么降低"。
+- 新增代码触发的失败不要靠改基线绕过；先改代码，改不动再讨论。
+
+## 四、重构手册
+
+### 4.1 先定边界，再动代码
+
+拆分的目标是"职责变化时只改一个文件"，不是"每个文件都小于 500 行"。一个功能包拆到下列职责清楚即可停：
+
+- **installer**：定位、Hook 安装、代次/锁；
+- **state**：需要跨调用保持一致的状态（缓存、快照、失败历史）；
+- **actions**：一次性的业务动作；
+- **support**：纯函数与格式转换。
+
+按行数拆只会得到更多互相引用的碎片。
+
+### 4.2 状态外移必须保留并发语义
+
+反例（阶段 0 实际发生）：把 `captureConversationStorage` 搬出 `ConversationGroupRuntime` 时，`synchronized(lifecycleLock)` 和"代次仍有效"的判断一起丢了，`destroy()` 与查询 Hook 并发时会把旧 storage 写回。
+
+规则：
+
+- 跨线程状态只能由**一个**所有者写；搬走方法时，把"判定 + 赋值"一起搬，或把锁一起传出去；
+- 不允许把"读快照 → 调用方赋值"当作等价重构；
+- 拆分后的方法如果拿不到锁，改造成"返回值 + 调用方在锁内提交"。
+
+### 4.3 一次拆分一次验证
+
+顺序固定：`node scripts/check_architecture.cjs` → 相关 `scripts/run_*.cjs` → 编译（CI 或本地）→ 设备冒烟 → 提交。
+
+提交信息写"搬了什么 + 行为不变 + 怎么验证"，不要只写"重构"。
+
+### 4.4 拆分提交粒度
+
+- 一个提交只搬一个职责，删改控制在 100 行左右；
+- 不为拆分新增抽象（接口/回调）除非确实消除重复；
+- 被搬走的方法如果测试脚本按名字切片，必须同一提交里更新脚本。
+
+## 五、验证链
+
+| 环节 | 命令/入口 | 说明 |
+| --- | --- | --- |
+| 架构门禁 | `node scripts/check_architecture.cjs` | 秒级，提交前必跑 |
+| 分组回归 | `node scripts/run_conversation_group_*.cjs` | 5 个脚本，覆盖父级归拢、投影、游标、文件选择 |
+| 编译 | CI `android-test.yml` / 本地 `:app:compileDebugKotlin` | 本地需 JDK 21 与 `HCAT_*` 占位变量 |
+| 真机冒烟 | 见 4.1 | 每次改 Hook 安装/生命周期必做 |
+
+### 5.1 设备冒烟清单（分组相关）
+
+1. 首页分组行显示、排序、展开/收起；
+2. 点击分组进入原生分组页再返回，不出现"非好友"页；
+3. 父子归拢：新建/移出分组后重启微信，parentRef 正确；
+4. 删除分组后虚拟行与联系人/头像行被清理；
+5. 分享面板"最近会话"不串组；
+6. 关闭功能后恢复原生 parentRef，且虚拟行全部消失。
+
+### 5.2 日志约定
+
+- 统一前缀 `[Hchat:<模块>]`，事件名稳定、可 grep；
+- 关键路径至少记录：入口、关键 ID/参数、分支、最终结果；
+- 失败分支必须带异常与关键参数；正式版保留少量关键失败日志。
+
+## 六、度量基线（2026-12-02）
+
+| 指标 | 当前 | 目标 |
+| --- | --- | --- |
+| 源码文件 / 总行数 | 990 / 325815 | 只增功能，不增碎片 |
+| >1500 行文件 | 36 | ≤8 |
+| >2000 行文件 | 12 | 0 |
+| DexKit 直调点 | 90（53 文件） | ≤20 且只在 `dexkit/**` |
+| hooks→UI 入口依赖 | 2 | 0 |
+| 硬编码 Kotlin 版本的测试脚本 | 12 | 0 |
+| 源码切片式测试 | 5 个分组脚本中 9 处切片 | 逐步改为"真实文件 + 测试桩" |
+
+> 基线以 `scripts/check_architecture.cjs` 的输出为准；上表只用于阶段汇报。
+
+## 七、阶段路线
+
+| 阶段 | 内容 | 完成标准 |
+| --- | --- | --- |
+| 0 止血 | 修行为偏差、修测试链、推 CI | 5 个分组回归全绿、CI 有结果、工作区干净 |
+| 1 定契约 | 本文档、门禁脚本、生命周期审视 | 门禁可跑、基线入库 |
+| 2 定位层收敛 | 90 处 findMethod 归并到 `dexkit/**` 的域级定位器 | 直调 ≤20，且新增只在 dexkit |
+| 3 按边界拆分 | DexFinder、脚本 Agent、通知/语音等大件 | >2000 行归零，>1500 行 ≤8 |
+| 4 验证体系 | 源码切片测试改造、CI 常态化、冒烟清单 | 切片测试为 0，push 即绿 |
+
+## 八、禁止事项
+
+- 不允许为了过门禁而调高基线；
+- 不允许把"编译没跑过"写成"已完成"；
+- 不允许把未经真机验证的 Hook 安装顺序当成已验证；
+- 不允许提交设备日志、APK、keystore、账号信息（见 `.gitignore`）。

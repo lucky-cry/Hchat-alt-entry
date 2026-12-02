@@ -4,6 +4,7 @@
 
 - `docs/AI_CODING_TUTORIAL.md`：Termux、Codex、DexClub MCP、构建、提 PR 的完整教程
 - `docs/FEATURE_FRAMEWORK.md`：模块功能架构、生命周期和构建约定
+- `docs/MAINTAINABILITY.md`：可维护性契约、架构门禁与重构手册（提交前跑 `node scripts/check_architecture.cjs`）
 - `docs/WECHAT_APIS.md`：模块公共微信 API
 - `docs/SCRIPT_PLUGIN_API.md`：脚本插件完整接口
 - `app/src/main/assets/script_plugin_agent_guide.md`：脚本插件 Agent 的运行时能力清单
