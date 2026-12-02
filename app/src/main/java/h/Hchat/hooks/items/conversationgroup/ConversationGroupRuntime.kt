@@ -1449,50 +1449,6 @@ object ConversationGroupRuntime {
         effectiveConversationIds: Map<String, List<String>> = emptyMap()
     ): Set<String> = ConversationGroupSnapshotSupport.descendantConversationIds(groups, rootId, effectiveConversationIds)
 
-    private data class ConversationParents(
-        val parents: Map<String, String>,
-        val verifyFlags: Map<String, Int>
-    ) {
-        fun officialIds(originals: Map<String, String>): Set<String> = parents.keys.filterTo(linkedSetOf()) { talker ->
-            ConversationGroupParentPolicy.isOfficial(talker, verifyFlags[talker] ?: 0, parents[talker]) ||
-                ConversationGroupParentPolicy.isOfficial(talker, 0, originals[talker])
-        }
-    }
-
-    private fun loadConversationParents(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
-        assignedTalkers: Set<String>
-    ): ConversationParents {
-        val parents = linkedMapOf<String, String>()
-        val verifyFlags = linkedMapOf<String, Int>()
-        fun read(where: String, args: Array<String>) {
-            val cursor = database.rawQuery(
-                "SELECT c.username,c.parentRef,r.verifyFlag FROM rconversation c " +
-                    "LEFT JOIN rcontact r ON r.username=c.username WHERE $where",
-                args
-            ) ?: throw IllegalStateException("读取真实会话父级失败，停止分组写入")
-            try {
-                val username = cursor.getColumnIndexOrThrow("username")
-                val parent = cursor.getColumnIndexOrThrow("parentRef")
-                val verified = cursor.getColumnIndexOrThrow("verifyFlag")
-                while (cursor.moveToNext()) {
-                    val talker = cursor.getString(username).orEmpty()
-                    if (talker.isBlank() || isVirtualTalker(talker)) continue
-                    parents[talker] = cursor.getString(parent).orEmpty()
-                    verifyFlags[talker] = if (cursor.isNull(verified)) 0 else cursor.getInt(verified)
-                }
-            } finally {
-                cursor.close()
-            }
-        }
-        read("c.parentRef LIKE ? OR c.parentRef LIKE ?", arrayOf("$PARENT_PREFIX%", "$VIRTUAL_PREFIX%"))
-        assignedTalkers.chunked(400).forEach { ids ->
-            read("c.username IN (${List(ids.size) { "?" }.joinToString(",")})", ids.toTypedArray())
-        }
-        return ConversationParents(parents, verifyFlags)
-    }
-
-    /** Reads native homepage aggregate membership without changing any parentRef. */
     private fun loadNativeHomeMembers(
         database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi
     ): Map<String, Set<String>>? {
@@ -1521,6 +1477,11 @@ object ConversationGroupRuntime {
             HLog.e("$TAG 读取原生公众号汇总成员失败", it)
         }.getOrNull()
     }
+
+    private fun loadConversationParents(
+        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
+        assignedTalkers: Set<String>
+    ): ConversationParents = ConversationGroupParentsLoader.load(database, assignedTalkers, ::isVirtualTalker)
 
     private fun applyParentPlan(
         database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
