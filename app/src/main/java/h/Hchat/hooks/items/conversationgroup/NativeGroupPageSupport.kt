@@ -1,6 +1,8 @@
 package h.Hchat.hooks.items.conversationgroup
 
+import android.app.Activity
 import android.os.Bundle
+import android.view.MenuItem
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
@@ -56,5 +58,47 @@ internal object NativeGroupPageSupport {
         return null
     }
 
+
+
+    fun installNativeGroupPageMenu(
+        fragment: Any,
+        groupId: String,
+        menuItemId: Int,
+        menuTitle: String,
+        onMenuAction: () -> Unit
+    ) {
+        val method = KavaReflector.findMethodRecursive(
+            fragment.javaClass,
+            "addTextOptionMenu",
+            Integer.TYPE,
+            String::class.java,
+            MenuItem.OnMenuItemClickListener::class.java
+        )
+        val listener = MenuItem.OnMenuItemClickListener {
+            val activity = (KavaReflector.invokeMethod(fragment, "getActivity")
+                ?: KavaReflector.invokeMethod(fragment, "thisActivity")) as? Activity
+            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                ConversationGroupMenu.show(activity, groupId) {
+                    onMenuAction()
+                    NativeGroupTitleSupport.updateNativeGroupTitle(fragment, activity)
+                    NativeGroupPageSupport.updateNativeGroupUnread(fragment)
+                }
+            }
+            true
+        }
+        if (!KavaReflector.invokeSuccessfully(
+                method,
+                fragment,
+                menuItemId,
+                menuTitle,
+                listener
+            )
+        ) {
+            HLog.e(
+                "$TAG 添加微信原生分组页菜单失败: fragment=${fragment.javaClass.name} " +
+                    "method=${method?.toGenericString().orEmpty()}"
+            )
+        }
+    }
 
 }

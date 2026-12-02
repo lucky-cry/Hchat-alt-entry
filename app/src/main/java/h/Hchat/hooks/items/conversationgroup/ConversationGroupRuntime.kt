@@ -938,45 +938,7 @@ object ConversationGroupRuntime {
             HLog.e("$TAG 刷新微信原生分组列表失败: adapter=${adapter.javaClass.name}")
         }
         NativeGroupTitleSupport.setNativeGroupTitle(target, talker, group.name, adapter)
-        installNativeGroupPageMenu(target, context, group.id)
-    }
-
-    private fun installNativeGroupPageMenu(fragment: Any, context: Context, groupId: String) {
-        val method = KavaReflector.findMethodRecursive(
-            fragment.javaClass,
-            "addTextOptionMenu",
-            Integer.TYPE,
-            String::class.java,
-            MenuItem.OnMenuItemClickListener::class.java
-        )
-        val listener = MenuItem.OnMenuItemClickListener {
-            val activity = (KavaReflector.invokeMethod(fragment, "getActivity")
-                ?: KavaReflector.invokeMethod(fragment, "thisActivity")) as? Activity
-            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
-                ConversationGroupMenu.show(activity, groupId) {
-                    syncAsync(context)
-                    NativeGroupTitleSupport.updateNativeGroupTitle(fragment, context)
-                    NativeGroupPageSupport.updateNativeGroupUnread(fragment)
-                    KavaReflector.readField(fragment, "adapter")?.let { adapter ->
-                        KavaReflector.invokeSuccessfully(nativeGroupRefreshMethod, adapter)
-                    }
-                }
-            }
-            true
-        }
-        if (!KavaReflector.invokeSuccessfully(
-                method,
-                fragment,
-                PAGE_MENU_ITEM_ID,
-                PAGE_MENU_TITLE,
-                listener
-            )
-        ) {
-            HLog.e(
-                "$TAG 添加微信原生分组页菜单失败: fragment=${fragment.javaClass.name} " +
-                    "method=${method?.toGenericString().orEmpty()}"
-            )
-        }
+        NativeGroupPageSupport.installNativeGroupPageMenu(target, group.id, PAGE_MENU_ITEM_ID, PAGE_MENU_TITLE) { syncAsync(context) }
     }
 
     private fun bindNativeGroupLongClick(
