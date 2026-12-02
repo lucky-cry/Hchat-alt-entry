@@ -761,12 +761,12 @@ object ConversationGroupRuntime {
         val activity = ConversationGroupUtils.findActivity(view.context) ?: return
         if (!ConversationGroupStore.isEnabled(activity)) return
         if (!installConversationMenuClickHook(param.thisObject)) return
-        val talker = conversationMenuTalker(param.thisObject) ?: return
+        val talker = ConversationGroupMenuSupport.conversationMenuTalker(param.thisObject) ?: return
 
         menu.removeItem(MENU_ITEM_ID)
         val groupId = runCatching { menu.getItem(0).groupId }.getOrDefault(0)
         val item = menu.add(groupId, MENU_ITEM_ID, 0, MENU_TITLE)
-        moveMenuItemToFront(menu, item)
+        ConversationGroupMenuSupport.moveMenuItemToFront(menu, item, MENU_ITEM_ID)
         menuBindings[item] = ConversationMenuTarget(activity, talker)
     }
 
@@ -806,55 +806,6 @@ object ConversationGroupRuntime {
                 }
             }
         })
-    }
-
-    private fun conversationMenuTalker(listener: Any?): String? {
-        listener ?: return null
-        val database = WeChatApis.database() ?: return null
-        var current: Class<*>? = listener.javaClass
-        while (current != null && current != Any::class.java) {
-            val talker = KavaReflector.declaredFields(current)
-                .asSequence()
-                .filter { field ->
-                    field.type == String::class.java && !Modifier.isStatic(field.modifiers)
-                }
-                .mapNotNull { field -> KavaReflector.readField(field, listener) as? String }
-                .map(String::trim)
-                .filter(String::isNotEmpty)
-                .distinct()
-                .firstOrNull { candidate ->
-                    database.queryFirstString(
-                        "SELECT username FROM rconversation WHERE username=? LIMIT 1",
-                        arrayOf(candidate),
-                        "username"
-                    ) == candidate
-                }
-            if (talker != null) return talker
-            current = current.superclass
-        }
-        return null
-    }
-
-    private fun moveMenuItemToFront(menu: ContextMenu, item: MenuItem) {
-        var current: Class<*>? = menu.javaClass
-        while (current != null && current != Any::class.java) {
-            for (field in KavaReflector.declaredFields(current)) {
-                if (!java.util.List::class.java.isAssignableFrom(field.type)) continue
-                @Suppress("UNCHECKED_CAST")
-                val items = KavaReflector.readField(field, menu) as? MutableList<Any?> ?: continue
-                val index = items.indexOfFirst { candidate ->
-                    candidate === item || (candidate as? MenuItem)?.itemId == MENU_ITEM_ID
-                }
-                if (index > 0) {
-                    runCatching {
-                        val moved = items.removeAt(index)
-                        items.add(0, moved)
-                    }
-                }
-                if (index >= 0) return
-            }
-            current = current.superclass
-        }
     }
 
     private fun nativeGroupClickHook(): HookCallback {
