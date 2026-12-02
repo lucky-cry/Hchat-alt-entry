@@ -944,7 +944,7 @@ object ConversationGroupRuntime {
             ConversationGroupHooks.hook(method, object : HookCallback {
                 override fun before(param: HookParam) {
                     nativeGroupPageParent.remove()
-                    nativeGroupTalker(param.thisObject)?.let(nativeGroupPageParent::set)
+                    NativeGroupTitleSupport.nativeGroupTalker(param.thisObject)?.let(nativeGroupPageParent::set)
                 }
 
                 override fun after(param: HookParam) {
@@ -954,7 +954,7 @@ object ConversationGroupRuntime {
                             // may finish outside the group page lifecycle callback.
                             syncAsync(context.hostContext())
                             updateNativeGroupUnread(param.thisObject)
-                            updateNativeGroupTitle(param.thisObject, context.hostContext())
+                            NativeGroupTitleSupport.updateNativeGroupTitle(param.thisObject, context.hostContext())
                         }
                     } finally {
                         nativeGroupPageParent.remove()
@@ -970,7 +970,7 @@ object ConversationGroupRuntime {
 
     private fun customizeNativeGroupPage(fragment: Any?, context: Context) {
         val target = fragment ?: return
-        val talker = nativeGroupTalker(target)
+        val talker = NativeGroupTitleSupport.nativeGroupTalker(target)
         if (talker == null) return
         val groups = ConversationGroupStore.load(context)
         val group = groups.firstOrNull { virtualTalker(it.id) == talker }
@@ -986,7 +986,7 @@ object ConversationGroupRuntime {
         if (adapter != null && !refreshed) {
             HLog.e("$TAG 刷新微信原生分组列表失败: adapter=${adapter.javaClass.name}")
         }
-        setNativeGroupTitle(target, talker, group.name, adapter)
+        NativeGroupTitleSupport.setNativeGroupTitle(target, talker, group.name, adapter)
         installNativeGroupPageMenu(target, context, group.id)
     }
 
@@ -1004,7 +1004,7 @@ object ConversationGroupRuntime {
             if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
                 ConversationGroupMenu.show(activity, groupId) {
                     syncAsync(context)
-                    updateNativeGroupTitle(fragment, context)
+                    NativeGroupTitleSupport.updateNativeGroupTitle(fragment, context)
                     updateNativeGroupUnread(fragment)
                     KavaReflector.readField(fragment, "adapter")?.let { adapter ->
                         KavaReflector.invokeSuccessfully(nativeGroupRefreshMethod, adapter)
@@ -1245,11 +1245,11 @@ object ConversationGroupRuntime {
 
     private fun refreshNativeGroupFragment(fragment: Any, context: Context) {
         val adapter = KavaReflector.readField(fragment, "adapter") ?: return
-        nativeGroupTalker(fragment)?.let { nativeGroupAdapterParents[adapter] = it }
+        NativeGroupTitleSupport.nativeGroupTalker(fragment)?.let { nativeGroupAdapterParents[adapter] = it }
         if (!KavaReflector.invokeSuccessfully(nativeGroupRefreshMethod, adapter)) {
             HLog.e("$TAG 刷新微信原生分组列表失败: adapter=${adapter.javaClass.name}")
         }
-        updateNativeGroupTitle(fragment, context)
+        NativeGroupTitleSupport.updateNativeGroupTitle(fragment, context)
         updateNativeGroupUnread(fragment)
     }
 
@@ -1439,31 +1439,9 @@ object ConversationGroupRuntime {
         )
     }
 
-    private fun updateNativeGroupTitle(fragment: Any?, context: Context) {
-        val target = fragment ?: return
-        val talker = nativeGroupTalker(target) ?: return
-        val groupName = ConversationGroupStore.load(context)
-            .firstOrNull { virtualTalker(it.id) == talker }
-            ?.name ?: return
-        setNativeGroupTitle(target, talker, groupName, KavaReflector.readField(target, "adapter"))
-    }
-
-    private fun setNativeGroupTitle(target: Any, talker: String, groupName: String, adapter: Any?) {
-        val count = (adapter as? Adapter)?.count
-        val title = count?.let { "$groupName ($it)" } ?: groupName
-        val titleMethod = KavaReflector.findMethodRecursive(
-            target.javaClass,
-            "setMMTitle",
-            String::class.java
-        )
-        if (!KavaReflector.invokeSuccessfully(titleMethod, target, title)) {
-            HLog.e("$TAG 设置微信原生分组页标题失败: talker=$talker title=$title")
-        }
-    }
-
     private fun updateNativeGroupUnread(fragment: Any?) {
         val target = fragment ?: return
-        val talker = nativeGroupTalker(target) ?: return
+        val talker = NativeGroupTitleSupport.nativeGroupTalker(target) ?: return
         val unread = WeChatApis.database()?.queryFirstString(
             "SELECT IFNULL(unReadCount,0) AS unReadCount FROM rconversation " +
                 "WHERE username=? LIMIT 1",
@@ -1482,15 +1460,7 @@ object ConversationGroupRuntime {
     }
 
     private fun isVirtualGroupFragment(fragment: Any?): Boolean {
-        return nativeGroupTalker(fragment) != null
-    }
-
-    private fun nativeGroupTalker(fragment: Any?): String? {
-        if (fragment == null) return null
-        val getterValue = KavaReflector.invokeMethod(fragment, "getUserName") as? String
-        if (isVirtualTalker(getterValue)) return getterValue
-        val fieldValue = KavaReflector.readField(fragment, "superUsername") as? String
-        return fieldValue?.takeIf(::isVirtualTalker)
+        return NativeGroupTitleSupport.nativeGroupTalker(fragment) != null
     }
 
     private fun openNativeGroupConversation(fragment: Any, talker: String): Boolean {
