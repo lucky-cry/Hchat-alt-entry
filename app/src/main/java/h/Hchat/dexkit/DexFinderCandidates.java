@@ -119,4 +119,22 @@ final class DexFinderCandidates {
         fm.matcher(mm);
         return fm;
     }
+
+    static void collectMethodOwnerClass(ClassLoader classLoader, List<MethodData> methods, List<Class<?>> out) {
+        for (MethodData m : methods) {
+            try {
+                Class<?> cl = KavaReflector.loadClass(m.getClassName(), classLoader);
+                if (!out.contains(cl)) out.add(cl);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static void addKnownAddMsgClass(ClassLoader classLoader, List<Class<?>> addMsgClasses, String className) {
+        Class<?> clazz = KavaReflector.loadClass(className, classLoader);
+        if (clazz == null) return;
+        if (!addMsgClasses.contains(clazz)) {
+            addMsgClasses.add(clazz);
+        }
+    }
 }

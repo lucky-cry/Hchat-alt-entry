@@ -384,7 +384,7 @@ public class DexFinder {
             } else if (addMsgClasses.stream().noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
                 // 旧快照可能缓存了非空但已过期的 AddMsg 类；确保 8.0.80 已知入口 x7 在场。
                 h.Hchat.utils.HLog.e(TAG + " 缓存 AddMsg 类缺少 x7，补登记");
-                addKnownAddMsgClass("com.tencent.mm.storage.x7");
+                DexFinderCandidates.addKnownAddMsgClass(classLoader, addMsgClasses, "com.tencent.mm.storage.x7");
                 repaired = true;
             }
             if (emojiSendMethod == null || !isEmojiSendMethod(emojiSendMethod)) {
@@ -605,34 +605,25 @@ public class DexFinder {
         return resolvedAll;
     }
 
-    private void collectMethodOwnerClass(List<MethodData> methods, List<Class<?>> out) {
-        for (MethodData m : methods) {
-            try {
-                Class<?> cl = KavaReflector.loadClass(m.getClassName(), classLoader);
-                if (!out.contains(cl)) out.add(cl);
-            } catch (Throwable ignored) {}
-        }
-    }
-
     // ============ AddMsg ============
     private void resolveAddMsgClasses() {
         try {
             // 策略1: 搜索 "dkAddMsg" (OR 搜索，不同时要求两个字符串)
             List<MethodData> methods1 = dexKit.findMethod(
                     DexFinderMatchers.methodUsingStrings("dkAddMsg"));
-            collectMethodOwnerClass(methods1, addMsgClasses);
+            DexFinderCandidates.collectMethodOwnerClass(classLoader, methods1, addMsgClasses);
 
             // 策略2: 搜索 "processAddMsg"
             if (addMsgClasses.isEmpty()) {
                 List<MethodData> methods2 = dexKit.findMethod(
                         DexFinderMatchers.methodUsingStrings("processAddMsg"));
-                collectMethodOwnerClass(methods2, addMsgClasses);
+                DexFinderCandidates.collectMethodOwnerClass(classLoader, methods2, addMsgClasses);
             }
 
             // 8.0.80 已移除 dkAddMsg/processAddMsg 字符串。
             // MsgInfoStorage.I1(String, MsgInfo) 是实际入库入口，MsgInfo 具备
             // e/f/h/i/m 等 AddMsg 字段，可作为稳定兜底。
-            addKnownAddMsgClass("com.tencent.mm.storage.x7");
+            DexFinderCandidates.addKnownAddMsgClass(classLoader, addMsgClasses, "com.tencent.mm.storage.x7");
 
             if (addMsgClasses.isEmpty()) {
                 h.Hchat.utils.HLog.e(TAG + " AddMsg类仍未找到");
@@ -641,16 +632,6 @@ public class DexFinder {
             }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveAddMsg 失败: " + e.getMessage(), e);
-        }
-    }
-
-    private void addKnownAddMsgClass(String className) {
-        Class<?> clazz = KavaReflector.loadClass(className, classLoader);
-        if (clazz == null) return;
-        // x7 在 8.0.80 已确认是 MsgInfoStorage：I1(String, yk.l6) 入库。
-        // 直接加入，不再依赖字段反射；Gift/MessageBlock 会自行检查参数形状。
-        if (!addMsgClasses.contains(clazz)) {
-            addMsgClasses.add(clazz);
         }
     }
 
