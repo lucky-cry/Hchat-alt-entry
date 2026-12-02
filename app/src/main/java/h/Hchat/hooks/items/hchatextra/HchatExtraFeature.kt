@@ -302,7 +302,7 @@ private class HchatExtraHooker(
     private fun locateRedPacketTimeFormatterMethod(): Method? {
         val methodCacheKey = methodCacheKey()
         DexMethodCache.load(methodPrefs, methodCacheKey, context.hostClassLoader(), "lucky_money_time_formatter")
-            ?.takeIf { isRedPacketTimeFormatterMethod(it) }
+            ?.takeIf { HchatExtraRedPacketTimeBinder.isRedPacketTimeFormatterMethod(it) }
             ?.let { return it }
         val method = runCatching {
             context.dexKitBridge().findMethod(
@@ -315,7 +315,7 @@ private class HchatExtraHooker(
                     )
                 }
             ).mapNotNull { it.toRuntimeMethodOrNull() }
-                .firstOrNull { isRedPacketTimeFormatterMethod(it) }
+                .firstOrNull { HchatExtraRedPacketTimeBinder.isRedPacketTimeFormatterMethod(it) }
         }.getOrElse {
             logger("红包详情时间格式化定位失败", it)
             null
@@ -323,14 +323,6 @@ private class HchatExtraHooker(
         if (method != null) DexMethodCache.save(methodPrefs, methodCacheKey, "lucky_money_time_formatter", method)
         else DexMethodCache.clear(methodPrefs, methodCacheKey, "lucky_money_time_formatter")
         return method
-    }
-
-    private fun isRedPacketTimeFormatterMethod(method: Method): Boolean {
-        val types = method.parameterTypes
-        return method.returnType == String::class.java &&
-            types.size == 2 &&
-            Context::class.java.isAssignableFrom(types[0]) &&
-            types[1] == java.lang.Long.TYPE
     }
 
     private fun installGroupMemberHistory(): Boolean {

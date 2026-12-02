@@ -2,6 +2,7 @@ package h.Hchat.hooks.items.hchatextra
 
 import android.content.Context
 import android.view.View
+import java.lang.reflect.Method
 import android.view.ViewGroup
 import android.widget.TextView
 
@@ -159,4 +160,13 @@ internal object HchatExtraRedPacketTimeBinder {
         }
         return current
     }
+
+    fun isRedPacketTimeFormatterMethod(method: Method): Boolean {
+        val types = method.parameterTypes
+        return method.returnType == String::class.java &&
+            types.size == 2 &&
+            Context::class.java.isAssignableFrom(types[0]) &&
+            types[1] == java.lang.Long.TYPE
+    }
+
 }
