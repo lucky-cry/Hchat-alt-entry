@@ -7,8 +7,10 @@ import android.util.TypedValue
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.RelativeLayout
 import android.widget.TextView
 
 /** 消息详情标签的 View 查找辅助。 */
@@ -165,6 +167,76 @@ internal object MessageDetailsViewSupport {
         if (kotlin.math.abs(label.textSize / label.resources.displayMetrics.scaledDensity - textSize) > 0.01f) {
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
         }
+    }
+
+
+    /**
+     * 时间仍由 RelativeLayout 布局，避免恢复成预绘制坐标计算造成闪屏。
+     * 锚点使用头像在消息行根容器中的直接子 View，贴着头像上/下边界显示。
+     */
+    fun attachLabel(
+        root: View,
+        positionView: View,
+        nativeTimeLabel: TextView?,
+        label: TextView,
+        isSelf: Boolean,
+        config: MessageDetailsConfigStore.MessageDetailsConfig,
+        layoutTag: Int
+    ): View? {
+        val relativeRoot = root as? RelativeLayout ?: return null
+        val anchor = MessageDetailsViewSupport.directChildWithin(relativeRoot, positionView) ?: return null
+        val timeAnchor = nativeTimeLabel
+            ?.takeIf { MessageDetailsViewSupport.isViewWithinRoot(it, relativeRoot) }
+            ?.let { MessageDetailsViewSupport.directChildWithin(relativeRoot, it) }
+            ?.takeIf { it !== anchor }
+        if (label.parent !== relativeRoot) {
+            (label.parent as? ViewGroup)?.removeView(label)
+            relativeRoot.addView(label)
+        }
+        val anchorId = MessageDetailsViewSupport.ensureViewId(anchor)
+        val timeAnchorId = timeAnchor?.let(MessageDetailsViewSupport::ensureViewId)
+        // 布局规则、间距、字号都没变时复用上次结果：setLayoutParams 会向整行请求重新布局，
+        // 滚动时每条消息都设一次会把列表变成持续的测量/布局。
+        var signature = anchorId
+        signature = signature * 31 + (timeAnchorId ?: 0)
+        signature = signature * 31 + if (isSelf) 1 else 0
+        signature = signature * 31 + config.marginLeftDp
+        signature = signature * 31 + config.marginTopDp
+        signature = signature * 31 + config.marginRightDp
+        signature = signature * 31 + config.marginBottomDp
+        signature = signature * 31 + (config.textSizeSp * 100).toInt()
+        signature = signature * 31 + (label.resources.displayMetrics.scaledDensity * 100).toInt()
+        if ((label.getTag(layoutTag) as? Int) == signature) {
+            MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, config)
+            return anchor
+        }
+        label.setTag(layoutTag, signature)
+        val params = RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT,
+            RelativeLayout.LayoutParams.WRAP_CONTENT
+        )
+        // 与 XChat 一致：优先接在微信原时间下方；无可用时间锚点时贴头像容器顶部。
+        params.addRule(
+            if (timeAnchor != null) RelativeLayout.BELOW else RelativeLayout.ALIGN_TOP,
+            timeAnchorId ?: anchorId
+        )
+        params.addRule(
+            if (isSelf) RelativeLayout.ALIGN_RIGHT else RelativeLayout.ALIGN_LEFT,
+            anchorId
+        )
+        params.leftMargin = HchatExtraReflection.dp(relativeRoot.context, config.marginLeftDp.toFloat())
+        params.topMargin = HchatExtraReflection.dp(relativeRoot.context, config.marginTopDp.toFloat())
+        params.rightMargin = HchatExtraReflection.dp(relativeRoot.context, config.marginRightDp.toFloat())
+        params.bottomMargin = HchatExtraReflection.dp(relativeRoot.context, config.marginBottomDp.toFloat())
+        label.layoutParams = params
+        label.gravity = Gravity.CENTER
+        label.includeFontPadding = false
+        label.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, config)
+        return anchor
     }
 
 }

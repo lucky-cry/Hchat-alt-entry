@@ -607,12 +607,14 @@ private class HchatExtraHooker(
         }
         MessageDetailsViewSupport.configureMessageDetailsLabel(label)
         MessageDetailsViewSupport.applyLabel(label, details, messageDetailsConfig)
-        val container = attachMessageDetailsLabel(
+        val container = MessageDetailsViewSupport.attachLabel(
             root,
             avatarAnchor.positionView,
             nativeTimeLabel,
             label,
-            details.isSelf
+            details.isSelf,
+            messageDetailsConfig,
+            TAG_MESSAGE_DETAILS_LAYOUT
         )
             ?: run {
                 MessageDetailsLabelCleaner.removeMessageDetailsLabel(label)
@@ -676,73 +678,6 @@ private class HchatExtraHooker(
                 }
             }
         }
-    }
-
-    /**
-     * 时间仍由 RelativeLayout 布局，避免恢复成预绘制坐标计算造成闪屏。
-     * 锚点使用头像在消息行根容器中的直接子 View，贴着头像上/下边界显示。
-     */
-    private fun attachMessageDetailsLabel(
-        root: View,
-        positionView: View,
-        nativeTimeLabel: TextView?,
-        label: TextView,
-        isSelf: Boolean
-    ): View? {
-        val relativeRoot = root as? RelativeLayout ?: return null
-        val anchor = MessageDetailsViewSupport.directChildWithin(relativeRoot, positionView) ?: return null
-        val timeAnchor = nativeTimeLabel
-            ?.takeIf { MessageDetailsViewSupport.isViewWithinRoot(it, relativeRoot) }
-            ?.let { MessageDetailsViewSupport.directChildWithin(relativeRoot, it) }
-            ?.takeIf { it !== anchor }
-        if (label.parent !== relativeRoot) {
-            (label.parent as? ViewGroup)?.removeView(label)
-            relativeRoot.addView(label)
-        }
-        val anchorId = MessageDetailsViewSupport.ensureViewId(anchor)
-        val timeAnchorId = timeAnchor?.let(MessageDetailsViewSupport::ensureViewId)
-        // 布局规则、间距、字号都没变时复用上次结果：setLayoutParams 会向整行请求重新布局，
-        // 滚动时每条消息都设一次会把列表变成持续的测量/布局。
-        var signature = anchorId
-        signature = signature * 31 + (timeAnchorId ?: 0)
-        signature = signature * 31 + if (isSelf) 1 else 0
-        signature = signature * 31 + messageDetailsConfig.marginLeftDp
-        signature = signature * 31 + messageDetailsConfig.marginTopDp
-        signature = signature * 31 + messageDetailsConfig.marginRightDp
-        signature = signature * 31 + messageDetailsConfig.marginBottomDp
-        signature = signature * 31 + (messageDetailsConfig.textSizeSp * 100).toInt()
-        signature = signature * 31 + (label.resources.displayMetrics.scaledDensity * 100).toInt()
-        if ((label.getTag(TAG_MESSAGE_DETAILS_LAYOUT) as? Int) == signature) {
-            MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, messageDetailsConfig)
-            return anchor
-        }
-        label.setTag(TAG_MESSAGE_DETAILS_LAYOUT, signature)
-        val params = RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT
-        )
-        // 与 XChat 一致：优先接在微信原时间下方；无可用时间锚点时贴头像容器顶部。
-        params.addRule(
-            if (timeAnchor != null) RelativeLayout.BELOW else RelativeLayout.ALIGN_TOP,
-            timeAnchorId ?: anchorId
-        )
-        params.addRule(
-            if (isSelf) RelativeLayout.ALIGN_RIGHT else RelativeLayout.ALIGN_LEFT,
-            anchorId
-        )
-        params.leftMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginLeftDp.toFloat())
-        params.topMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginTopDp.toFloat())
-        params.rightMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginRightDp.toFloat())
-        params.bottomMargin = HchatExtraReflection.dp(relativeRoot.context, messageDetailsConfig.marginBottomDp.toFloat())
-        label.layoutParams = params
-        label.gravity = Gravity.CENTER
-        label.includeFontPadding = false
-        label.measure(
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        MessageDetailsPaddingRegistry.apply(anchor, label.measuredHeight, messageDetailsConfig)
-        return anchor
     }
 
     companion object {
