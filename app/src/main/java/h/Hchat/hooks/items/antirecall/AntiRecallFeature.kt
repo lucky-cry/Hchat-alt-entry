@@ -22,7 +22,11 @@ import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
+import h.Hchat.hooks.api.message.MessageRowBindBus
+import h.Hchat.hooks.items.hchatextra.HchatExtraMessageResolver
 import h.Hchat.hooks.items.hchatextra.MessageBindLocator
+import h.Hchat.hooks.items.hchatextra.MessageDetailsHolderLocator
+import h.Hchat.hooks.items.hchatextra.MessageDetailsViewSupport
 import h.Hchat.hooks.items.hchatextra.MessageDetailsHookInstaller
 import h.Hchat.hooks.items.hchatextra.MessageDetailsHookListener
 import h.Hchat.preferences.HchatStorage
@@ -46,6 +50,7 @@ class AntiRecallFeature : BaseFeature() {
     private val bindVersions = Collections.synchronizedMap(WeakHashMap<View, Long>())
     private val uiHandler = Handler(Looper.getMainLooper())
     @Volatile private var featureContext: FeatureContext? = null
+    private var messageBindSubscription: AutoCloseable? = null
     @Volatile private var bindHookInstalled = false
     @Volatile private var sysMsgHookInstalled = false
     @Volatile private var sysMsgSuppressAttempted = false
@@ -74,6 +79,7 @@ class AntiRecallFeature : BaseFeature() {
                 .getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet())
                 ?: emptySet()
         )
+        messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
         installIndependentBindHook(context)
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
             if (event.isEnter() || event.isExit()) {
@@ -102,6 +108,8 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {
+        messageBindSubscription?.close()
+        messageBindSubscription = null
         chatPageSubscription?.unsubscribe()
         chatPageSubscription = null
         featureContext = null
@@ -310,8 +318,18 @@ class AntiRecallFeature : BaseFeature() {
                     adapterClass: Class<*>?
                 ) {
                     val args = param.args ?: return
-                    val root = resolveBindRoot(args) ?: return
-                    onMessageBound(root, resolveBindMessage(args))
+                    // 复用 HchatExtra 的绑定解析：item/holder/adapter 三种参数形态都能拿到行根与原生消息。
+                    val pair = HchatExtraMessageResolver.bindHolderAndRoot(
+                        args,
+                        MessageDetailsHolderLocator::findRootView
+                    ) ?: return
+                    val root = MessageDetailsViewSupport.messageRowRoot(pair.second)
+                    val message = HchatExtraMessageResolver.resolveFromBindArgs(args)
+                    h.Hchat.utils.HLog.d(
+                        "$TAG 独立绑定: adapter=" + isAdapterBind + " root=" + root.javaClass.simpleName +
+                            " hasMessage=" + (message != null)
+                    )
+                    onMessageBound(root, message)
                 }
             }
             val installed = MessageDetailsHookInstaller(
@@ -382,21 +400,48 @@ class AntiRecallFeature : BaseFeature() {
         args: Array<Any?>?
     ): Boolean {
         if (args == null || !isAntiRecallEnabled(context)) return false
-        val text = args.firstNotNullOfOrNull { value ->
-            (value as? String)?.takeIf {
-                it.contains("revokemsg", ignoreCase = true) ||
-                    (it.contains("<sysmsg", ignoreCase = true) && it.contains("revoke", ignoreCase = true))
-            }
-        } ?: return false
+        val text = findRevokeXml(args) ?: return false
         val newMsgId = revokeNewMsgIdPattern.find(text)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
         val selfSent = newMsgId > 0L && revokeMessageIsSelfSent(newMsgId)
         if (selfSent && !keepSelfRecallEnabled(context)) {
             h.Hchat.utils.HLog.i("$TAG 放行自己的撤回: newmsgid=$newMsgId")
             return false
         }
-        h.Hchat.utils.HLog.i("$TAG 拦截撤回系统消息: newmsgid=$newMsgId selfSent=$selfSent")
+        h.Hchat.utils.HLog.i(
+            "$TAG 拦截撤回系统消息: newmsgid=" + newMsgId + " selfSent=" + selfSent +
+                " xml=" + text.take(160)
+        )
         return true
     }
+
+    /** 在插入 sysmsg 的参数里找 revokemsg XML：直接 String、集合或对象字段都尝试一遍。 */
+    private fun findRevokeXml(args: Array<Any?>): String? {
+        for (value in args) {
+            if (value == null) continue
+            if (value is String && isRevokeXml(value)) return value
+            if (value is Collection<*>) {
+                value.filterIsInstance<String>().firstOrNull(::isRevokeXml)?.let { return it }
+                continue
+            }
+            if (value is Map<*, *>) {
+                value.values.filterIsInstance<String>().firstOrNull(::isRevokeXml)?.let { return it }
+                continue
+            }
+            runCatching {
+                for (field in value.javaClass.declaredFields) {
+                    if (field.type != String::class.java) continue
+                    field.isAccessible = true
+                    val text = field.get(value) as? String ?: continue
+                    if (isRevokeXml(text)) return text
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isRevokeXml(text: String): Boolean =
+        (text.contains("revokemsg", ignoreCase = true) && text.contains("sysmsg", ignoreCase = true)) ||
+            text.contains("<revokemsg", ignoreCase = true)
 
     private fun revokeMessageIsSelfSent(newMsgId: Long): Boolean {
         return runCatching {
