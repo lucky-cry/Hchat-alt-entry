@@ -20,7 +20,7 @@
 | `call_ringtone_block` | 屏蔽通话铃声 | `CallRingtoneBlockFeature` | `CallMediaLimitFeature` | `CallMediaLimitSettingsProvider` |  |  |
 | `cancel_module` | 取消模块 | `CancelModuleFeature` |  | `CancelModuleFeature` |  |  |
 | `chat_time_style` | 会话时间样式 | `ChatTimeStyleFeature` |  | `ChatTimeStyleSettingsProvider` | `ChatTimeStyleMiuixPage` |  |
-| `conversation_group` | 聊天分组 | `ConversationGroupFeature` | `ConversationGroupClickBridge`<br>`ConversationGroupHomeProjection`<br>`ConversationGroupRuntime` | `ConversationGroupSettingsProvider` | `ConversationGroupMiuixPages` | `ConversationGroupLocators`<br>`ConversationGroupStorageLocator` |
+| `conversation_group` | 聊天分组 | `ConversationGroupFeature` | `ConversationGroupClickBridge`<br>`ConversationGroupDocumentBridge`<br>`ConversationGroupHomeProjection`<br>`ConversationGroupRuntime` | `ConversationGroupSettingsProvider` | `ConversationGroupMiuixPages` | `ConversationGroupLocators`<br>`ConversationGroupStorageLocator` |
 | `conversation_priority` | 会话优先级排序 | `ConversationPriorityFeature` | `ConversationPriorityRuntime` | `ConversationPrioritySettingsProvider` | `ConversationPriorityMiuixPage` |  |
 | `conversation_tabs` | 标签分组 | `ConversationTabsFeature` | `ConversationTabsRuntime` | `ConversationTabsSettingsProvider` | `ConversationTabsMiuixPage` |  |
 | `custom_bottom_bar` | 自定义底栏 | `CustomBottomBarFeature` | `CustomBottomBarRuntime` | `CustomBottomBarSettingsProvider` | `CustomBottomBarMiuixPage` |  |
