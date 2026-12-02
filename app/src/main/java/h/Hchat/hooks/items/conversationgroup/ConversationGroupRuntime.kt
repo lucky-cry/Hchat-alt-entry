@@ -860,7 +860,7 @@ object ConversationGroupRuntime {
     private fun nativeGroupClickHook(): HookCallback {
         return object : HookCallback {
             override fun before(param: HookParam) {
-                val fragment = nativeGroupFragmentFromListener(param.thisObject) ?: return
+                val fragment = NativeGroupPageSupport.nativeGroupFragmentFromListener(param.thisObject) ?: return
                 if (!isVirtualGroupFragment(fragment)) return
                 val adapter = param.args?.getOrNull(0) as? AdapterView<*> ?: return
                 val view = param.args?.getOrNull(1) as? View ?: return
@@ -878,7 +878,7 @@ object ConversationGroupRuntime {
                         .firstOrNull { virtualTalker(it.id) == talker }
                     if (child != null) {
                         showGroup(activity, child.id)
-                    } else if (!openNativeGroupConversation(fragment, talker) &&
+                    } else if (!NativeGroupPageSupport.openNativeGroupConversation(fragment, talker) &&
                         WeChatApis.conversations()?.openChat(talker) != true
                     ) {
                         HLog.e("$TAG 打开分组内会话失败: talker=$talker")
@@ -953,7 +953,7 @@ object ConversationGroupRuntime {
                             // A read update can happen while the child chat is open and
                             // may finish outside the group page lifecycle callback.
                             syncAsync(context.hostContext())
-                            updateNativeGroupUnread(param.thisObject)
+                            NativeGroupPageSupport.updateNativeGroupUnread(param.thisObject)
                             NativeGroupTitleSupport.updateNativeGroupTitle(param.thisObject, context.hostContext())
                         }
                     } finally {
@@ -1005,7 +1005,7 @@ object ConversationGroupRuntime {
                 ConversationGroupMenu.show(activity, groupId) {
                     syncAsync(context)
                     NativeGroupTitleSupport.updateNativeGroupTitle(fragment, context)
-                    updateNativeGroupUnread(fragment)
+                    NativeGroupPageSupport.updateNativeGroupUnread(fragment)
                     KavaReflector.readField(fragment, "adapter")?.let { adapter ->
                         KavaReflector.invokeSuccessfully(nativeGroupRefreshMethod, adapter)
                     }
@@ -1250,7 +1250,7 @@ object ConversationGroupRuntime {
             HLog.e("$TAG 刷新微信原生分组列表失败: adapter=${adapter.javaClass.name}")
         }
         NativeGroupTitleSupport.updateNativeGroupTitle(fragment, context)
-        updateNativeGroupUnread(fragment)
+        NativeGroupPageSupport.updateNativeGroupUnread(fragment)
     }
 
     private fun projectedOfficialSnapshot(context: Context): EffectiveConversationSnapshot? {
@@ -1439,55 +1439,8 @@ object ConversationGroupRuntime {
         )
     }
 
-    private fun updateNativeGroupUnread(fragment: Any?) {
-        val target = fragment ?: return
-        val talker = NativeGroupTitleSupport.nativeGroupTalker(target) ?: return
-        val unread = WeChatApis.database()?.queryFirstString(
-            "SELECT IFNULL(unReadCount,0) AS unReadCount FROM rconversation " +
-                "WHERE username=? LIMIT 1",
-            arrayOf(talker),
-            "unReadCount"
-        )?.toIntOrNull()?.coerceAtLeast(0) ?: return
-        val method = KavaReflector.findCompatibleMethod(
-            target.javaClass,
-            "setUnread",
-            unread,
-            true
-        )
-        if (!KavaReflector.invokeSuccessfully(method, target, unread, true)) {
-            HLog.e("$TAG 同步微信原生分组页未读数失败: talker=$talker unread=$unread")
-        }
-    }
-
     private fun isVirtualGroupFragment(fragment: Any?): Boolean {
         return NativeGroupTitleSupport.nativeGroupTalker(fragment) != null
-    }
-
-    private fun openNativeGroupConversation(fragment: Any, talker: String): Boolean {
-        val ui = KavaReflector.readField(fragment, "ui") ?: return false
-        val bundle = Bundle().apply { putBoolean("finish_direct", false) }
-        val method = KavaReflector.findCompatibleMethod(
-            ui.javaClass,
-            "startChatting",
-            talker,
-            bundle,
-            true
-        )
-        return KavaReflector.invokeSuccessfully(method, ui, talker, bundle, true)
-    }
-
-    private fun nativeGroupFragmentFromListener(listener: Any?): Any? {
-        if (listener == null) return null
-        var current: Class<*>? = listener.javaClass
-        while (current != null && current != Any::class.java) {
-            KavaReflector.declaredFields(current).forEach { field ->
-                if (field.type.name == NATIVE_GROUP_FRAGMENT) {
-                    return KavaReflector.readField(field, listener)
-                }
-            }
-            current = current.superclass
-        }
-        return null
     }
 
     private fun snapshot(
