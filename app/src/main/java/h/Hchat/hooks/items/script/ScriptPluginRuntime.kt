@@ -237,7 +237,7 @@ object ScriptPluginRuntime {
         if (!initialLoadStarted.compareAndSet(false, true)) return
         Thread({
             try {
-                if (!awaitScriptApiReady(hostAppContext)) {
+                if (!ScriptPluginRuntimeSupport.awaitScriptApiReady(hostAppContext)) {
                     if (ScriptPluginRuntimeSupport.isPluginRuntimeEnabled(hostAppContext)) {
                         h.Hchat.utils.HLog.e("$TAG 等待联系人数据库就绪超时，跳过本次自动加载")
                     }
@@ -259,24 +259,13 @@ object ScriptPluginRuntime {
         }
     }
 
-    private fun awaitScriptApiReady(context: Context): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + INITIAL_LOAD_READY_TIMEOUT_MS
-        var pollDelay = INITIAL_LOAD_POLL_MIN_MS
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (!ScriptPluginRuntimeSupport.isPluginRuntimeEnabled(context)) return false
-            if (ScriptPluginRuntimeSupport.isScriptApiReady()) return true
-            SystemClock.sleep(pollDelay)
-            pollDelay = (pollDelay * 2L).coerceAtMost(INITIAL_LOAD_POLL_MAX_MS)
-        }
-        return false
-    }
-
-    /** 至少存在一个已启用且声明 appbrand 的插件时，小程序进程才需要脚本运行时。 */
-    private fun hasEnabledAppBrandPlugin(context: Context): Boolean {
-        return listPlugins(context).any { plugin ->
-            PROCESS_APPBRAND in plugin.processScope && isPluginEnabled(context, plugin.id)
-        }
-    }
+    private fun hasEnabledAppBrandPlugin(context: Context): Boolean =
+        ScriptPluginRuntimeSupport.hasEnabledAppBrand(
+            context,
+            PROCESS_APPBRAND,
+            ::listPlugins,
+            ::isPluginEnabled
+        )
 
     @Synchronized
     fun setGlobalEnabled(context: Context, enabled: Boolean): Result<Unit> {
