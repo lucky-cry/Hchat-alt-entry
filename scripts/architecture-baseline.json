@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T10:05:48.381Z",
+  "generatedAt": "2026-12-02T10:13:38.987Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -30,9 +30,10 @@
     "app/src/main/java/h/Hchat/ui/miuix/AutoMessageForwardMiuixPages.kt": 1457,
     "app/src/main/java/h/Hchat/ui/miuix/AutoReplyAiMiuixPages.kt": 1705,
     "app/src/main/java/h/Hchat/ui/miuix/AutoReplyMiuixPages.kt": 1332,
-    "app/src/main/java/h/Hchat/ui/miuix/ConversationGroupMiuixPages.kt": 5066,
+    "app/src/main/java/h/Hchat/ui/miuix/ConversationGroupMiuixPages.kt": 1227,
     "app/src/main/java/h/Hchat/ui/miuix/CustomNotificationMiuixPages.kt": 1379,
     "app/src/main/java/h/Hchat/ui/miuix/EntrySettingsMiuixPages.kt": 1277,
+    "app/src/main/java/h/Hchat/ui/miuix/GroupMemberGroupMiuixPages.kt": 1449,
     "app/src/main/java/h/Hchat/ui/miuix/MessageBlockMiuixPages.kt": 1790,
     "app/src/main/java/h/Hchat/ui/miuix/MiuixSettingsPagePages.kt": 1568,
     "app/src/main/java/h/Hchat/ui/miuix/MomentsAutoLikeMiuixPages.kt": 1386,
