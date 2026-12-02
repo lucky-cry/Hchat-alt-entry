@@ -1055,7 +1055,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isGetContactAddMethod(method)) continue;
+                    if (!DexFinderPredicates.isGetContactAddMethod(method)) continue;
                     KavaReflector.accessible(method);
                     if (!getContactAddMethods.contains(method)) {
                         getContactAddMethods.add(method);
@@ -1087,7 +1087,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isGetContactServiceGetter(method, serviceType)) continue;
+                    if (!DexFinderPredicates.isGetContactServiceGetter(method, serviceType)) continue;
                     KavaReflector.accessible(method);
                     if (!getContactServiceGetters.contains(method)) {
                         getContactServiceGetters.add(method);
@@ -3565,7 +3565,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isNoArgVoidMethod(method)) continue;
+                        if (!DexFinderPredicates.isNoArgVoidMethod(method)) continue;
                         KavaReflector.accessible(method);
                         chatPageFragmentEnterMethod = method;
                         break;
@@ -3580,7 +3580,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isNoArgVoidMethod(method)
+                        if (!DexFinderPredicates.isNoArgVoidMethod(method)
                                 || method.getDeclaringClass() != fragmentClass) continue;
                         KavaReflector.accessible(method);
                         chatPageFragmentExitMethod = method;
@@ -3611,7 +3611,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isChatFooterSendClickMethod(method)) continue;
+                    if (!DexFinderPredicates.isChatFooterSendClickMethod(method)) continue;
                     KavaReflector.accessible(method);
                     chatFooterSendClickMethod = method;
                     break;
@@ -3623,7 +3623,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isChatFooterSendClickMethod(method)) continue;
+                        if (!DexFinderPredicates.isChatFooterSendClickMethod(method)) continue;
                         KavaReflector.accessible(method);
                         chatFooterSendClickMethod = method;
                         break;
@@ -5355,60 +5355,5 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isNoArgVoidMethod(Method method) {
-        return method != null
-                && method.getReturnType() == void.class
-                && method.getParameterTypes().length == 0;
-    }
-
-    private boolean isChatFooterSendClickMethod(Method method) {
-        if (method == null) return false;
-        if (!"onClick".equals(method.getName())) return false;
-        if (method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 1 || params[0] != android.view.View.class) return false;
-        Class<?> owner = method.getDeclaringClass();
-        if (owner == null) return false;
-        if (!"com.tencent.mm.pluginsdk.ui.chat".equals(owner.getPackage() != null ? owner.getPackage().getName() : "")) {
-            return false;
-        }
-        for (java.lang.reflect.Field field : KavaReflector.declaredFields(owner)) {
-            Class<?> type = field.getType();
-            if (type != null && "com.tencent.mm.pluginsdk.ui.chat.ChatFooter".equals(type.getName())) {
-                return true;
-            }
-        }
-        // 8.0.80 起该监听把 ChatFooter 存成其它类型（实测字段类型 eb6/a），
-        // 但构造参数仍是 ChatFooter，用构造签名兜底。
-        for (java.lang.reflect.Constructor<?> ctor : KavaReflector.declaredConstructors(owner)) {
-            for (Class<?> param : ctor.getParameterTypes()) {
-                if (param != null
-                        && "com.tencent.mm.pluginsdk.ui.chat.ChatFooter".equals(param.getName())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean isGetContactAddMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params == null) return false;
-        if (params.length == 2) {
-            return params[0] == String.class && params[1] == String.class;
-        }
-        return params.length == 3
-                && params[0] == String.class
-                && params[1] == String.class
-                && (params[2] == int.class || params[2] == Integer.class);
-    }
-
-    private boolean isGetContactServiceGetter(Method method, Class<?> serviceType) {
-        if (method == null || serviceType == null) return false;
-        return KavaReflector.isStatic(method)
-                && method.getParameterTypes().length == 0
-                && serviceType.isAssignableFrom(method.getReturnType());
-    }
 
 }
