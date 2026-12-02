@@ -857,4 +857,56 @@ final class DexFinderPredicates {
                 && (params[2] == boolean.class || params[2] == Boolean.class);
     }
 
+    static boolean isSendImageAppInfoMethod(Method method, Class<?> sendImageAsyncParamsClass) {
+        if (!DexFinderPredicates.isSendImageMethod(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 8
+                && params[5] == String.class
+                && params[6] == String.class;
+    }
+
+    static boolean isSendImageAsyncSubmitMethod(Method method, Class<?> sendImageAsyncParamsClass) {
+        if (method == null || KavaReflector.isStatic(method)) return false;
+        if (KavaReflector.isAbstract(method.getModifiers())) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && sendImageAsyncParamsClass != null
+                && params[0] == sendImageAsyncParamsClass;
+    }
+
+    static boolean isImageCdnSubmitMethod(Method method, Class<?> imageCdnTaskClass) {
+        if (method == null || imageCdnTaskClass == null) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length != 1 && params.length != 2) return false;
+        if (!params[0].isAssignableFrom(imageCdnTaskClass)
+                && !imageCdnTaskClass.isAssignableFrom(params[0])) {
+            return false;
+        }
+        if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) return false;
+        Class<?> ret = method.getReturnType();
+        return ret == boolean.class || ret == Boolean.class || ret == int.class || ret == Integer.class
+                || ret == imageCdnTaskClass || ret == void.class;
+    }
+
+    static boolean isImageCdnServiceGetterMethod(Method method, Method imageCdnSubmitMethod) {
+        return method != null
+                && imageCdnSubmitMethod != null
+                && KavaReflector.isStatic(method)
+                && method.getParameterTypes().length == 0
+                && method.getReturnType() == imageCdnSubmitMethod.getDeclaringClass();
+    }
+
+    static boolean isProtobufStaticDispatch(Method method, Class<?> reqResp, Class<?> callback, Class<?> protobufNetSceneBaseClass) {
+        if (method == null || reqResp == null || callback == null) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return KavaReflector.isStatic(method)
+                && params != null
+                && params.length == 3
+                && params[0] == reqResp
+                && params[1] == callback
+                && params[2] == boolean.class
+                && protobufNetSceneBaseClass != null
+                && method.getReturnType() == protobufNetSceneBaseClass;
+    }
+
 }

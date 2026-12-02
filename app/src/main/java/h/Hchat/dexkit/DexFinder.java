@@ -1101,7 +1101,7 @@ public class DexFinder {
     public void resolveSendImageApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isSendImageAppInfoMethod(sendImageMethod)) {
+            if (DexFinderPredicates.isSendImageAppInfoMethod(sendImageMethod, sendImageAsyncParamsClass)) {
                 resolveSendImageAsyncAppInfoApi();
                 resolveImageBestPathApi();
                 return;
@@ -1112,7 +1112,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isSendImageAppInfoMethod(method)) continue;
+                    if (!DexFinderPredicates.isSendImageAppInfoMethod(method, sendImageAsyncParamsClass)) continue;
                     KavaReflector.accessible(method);
                     sendImageMethod = method;
                     break;
@@ -1144,7 +1144,7 @@ public class DexFinder {
             resolveMarsCdnDownloadApi();
             if (isImageCdnTaskClass(imageCdnTaskClass)
                     && isPreferredImageCdnSubmitMethod(imageCdnSubmitMethod)
-                    && isImageCdnServiceGetterMethod(imageCdnServiceGetterMethod)) {
+                    && DexFinderPredicates.isImageCdnServiceGetterMethod(imageCdnServiceGetterMethod, imageCdnSubmitMethod)) {
                 return;
             }
             imageCdnSubmitMethod = null;
@@ -1215,7 +1215,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isImageCdnSubmitMethod(method)) continue;
+                        if (!DexFinderPredicates.isImageCdnSubmitMethod(method, imageCdnTaskClass)) continue;
                         KavaReflector.accessible(method);
                         imageCdnSubmitMethod = method;
                         break;
@@ -1231,7 +1231,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isImageCdnSubmitMethod(method)) continue;
+                        if (!DexFinderPredicates.isImageCdnSubmitMethod(method, imageCdnTaskClass)) continue;
                         KavaReflector.accessible(method);
                         imageCdnSubmitMethod = method;
                         imageCdnTaskClass = method.getParameterTypes()[0];
@@ -1446,7 +1446,7 @@ public class DexFinder {
             if (sendImageAppInfoClass == null) {
                 sendImageAppInfoClass = findSendImageAppInfoClass();
             }
-            if (!isSendImageAsyncSubmitMethod(sendImageAsyncSubmitMethod)) {
+            if (!DexFinderPredicates.isSendImageAsyncSubmitMethod(sendImageAsyncSubmitMethod, sendImageAsyncParamsClass)) {
                 sendImageAsyncSubmitMethod = findSendImageAsyncSubmitMethod();
             }
             DexFinderLog.detail(VERBOSE, "图片新版appid链路: params=" + DexFinderLog.className(sendImageAsyncParamsClass)
@@ -1462,7 +1462,7 @@ public class DexFinder {
         return sendImageAsyncParamsClass != null
                 && sendImageCrossParamsClass != null
                 && sendImageAppInfoClass != null
-                && isSendImageAsyncSubmitMethod(sendImageAsyncSubmitMethod);
+                && DexFinderPredicates.isSendImageAsyncSubmitMethod(sendImageAsyncSubmitMethod, sendImageAsyncParamsClass);
     }
 
     private void resolveSendImageAsyncParamClasses() {
@@ -1511,7 +1511,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isSendImageAsyncSubmitMethod(method)) continue;
+                    if (!DexFinderPredicates.isSendImageAsyncSubmitMethod(method, sendImageAsyncParamsClass)) continue;
                     KavaReflector.accessible(method);
                     if (DexFinderPredicates.isKotlinFlowReturn(method)) return method;
                     if (fallback == null) fallback = method;
@@ -3997,14 +3997,6 @@ public class DexFinder {
         }
     }
 
-    private boolean isSendImageAppInfoMethod(Method method) {
-        if (!DexFinderPredicates.isSendImageMethod(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 8
-                && params[5] == String.class
-                && params[6] == String.class;
-    }
-
     private Constructor<?> findSendImageAsyncParamsCtor(Class<?> clazz) {
         if (clazz == null) return null;
         for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
@@ -4083,15 +4075,6 @@ public class DexFinder {
         return null;
     }
 
-    private boolean isSendImageAsyncSubmitMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)) return false;
-        if (KavaReflector.isAbstract(method.getModifiers())) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && sendImageAsyncParamsClass != null
-                && params[0] == sendImageAsyncParamsClass;
-    }
-
     private boolean isImageCdnTaskClass(Class<?> clazz) {
         if (clazz == null) return false;
         return KavaReflector.findFieldRecursive(clazz, "field_mediaId") != null
@@ -4101,34 +4084,12 @@ public class DexFinder {
                 && KavaReflector.findFieldRecursive(clazz, "field_fileType") != null;
     }
 
-    private boolean isImageCdnSubmitMethod(Method method) {
-        if (method == null || imageCdnTaskClass == null) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 1 && params.length != 2) return false;
-        if (!params[0].isAssignableFrom(imageCdnTaskClass)
-                && !imageCdnTaskClass.isAssignableFrom(params[0])) {
-            return false;
-        }
-        if (params.length == 2 && params[1] != int.class && params[1] != Integer.class) return false;
-        Class<?> ret = method.getReturnType();
-        return ret == boolean.class || ret == Boolean.class || ret == int.class || ret == Integer.class
-                || ret == imageCdnTaskClass || ret == void.class;
-    }
-
     private boolean isPreferredImageCdnSubmitMethod(Method method) {
-        if (!isImageCdnSubmitMethod(method) || KavaReflector.isStatic(method)) return false;
+        if (!DexFinderPredicates.isImageCdnSubmitMethod(method, imageCdnTaskClass) || KavaReflector.isStatic(method)) return false;
         Class<?>[] params = method.getParameterTypes();
         if (params.length != 2 || (params[1] != int.class && params[1] != Integer.class)) return false;
         Class<?> ret = method.getReturnType();
         return ret == boolean.class || ret == Boolean.class;
-    }
-
-    private boolean isImageCdnServiceGetterMethod(Method method) {
-        return method != null
-                && imageCdnSubmitMethod != null
-                && KavaReflector.isStatic(method)
-                && method.getParameterTypes().length == 0
-                && method.getReturnType() == imageCdnSubmitMethod.getDeclaringClass();
     }
 
     public boolean isMarsCdnReady() {
@@ -5440,26 +5401,13 @@ public class DexFinder {
             for (MethodData md : dexKit.findMethod(fm)) {
                 try {
                     Method method = md.getMethodInstance(classLoader);
-                    if (isProtobufStaticDispatch(method, reqResp, callback)) {
+                    if (DexFinderPredicates.isProtobufStaticDispatch(method, reqResp, callback, protobufNetSceneBaseClass)) {
                         return KavaReflector.accessible(method);
                     }
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private boolean isProtobufStaticDispatch(Method method, Class<?> reqResp, Class<?> callback) {
-        if (method == null || reqResp == null || callback == null) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return KavaReflector.isStatic(method)
-                && params != null
-                && params.length == 3
-                && params[0] == reqResp
-                && params[1] == callback
-                && params[2] == boolean.class
-                && protobufNetSceneBaseClass != null
-                && method.getReturnType() == protobufNetSceneBaseClass;
     }
 
     private boolean isNoArgVoidMethod(Method method) {
