@@ -79,6 +79,10 @@ jobs:
         run: sh ./gradlew :app:assembleRelease --build-cache --parallel --no-watch-fs -x lintVitalRelease
 
       - name: 运行单元测试
+        env:
+          HCAT_STORE_PASSWORD: ${{ secrets.HCAT_STORE_PASSWORD }}
+          HCAT_KEY_ALIAS: ${{ secrets.HCAT_KEY_ALIAS }}
+          HCAT_KEY_PASSWORD: ${{ secrets.HCAT_KEY_PASSWORD }}
         run: sh ./gradlew :app:testDebugUnitTest --no-watch-fs
 
       - name: 上传测试 APK
