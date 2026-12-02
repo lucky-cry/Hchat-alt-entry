@@ -129,10 +129,6 @@ private class HchatExtraHooker(
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
-    private val messageDetailsReservedPaddings = WeakHashMap<View, IntArray>()
-    private val messageDetailsAttachCallbacks = MessageDetailsAttachQueue()
-    private val messageDetailsRetryListeners = MessageDetailsPreDrawQueue()
-    private val messageDetailsColorListeners = MessageDetailsPreDrawQueue()
     private val messageDetailsBindStates = ThreadLocal<ArrayDeque<MessageDetailsBindState>>()
     @Volatile private var messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
     @Volatile private var hideSelfAvatar = hideAvatarPrefs.getBoolean(
@@ -187,13 +183,11 @@ private class HchatExtraHooker(
         hideAvatarPrefs.unregisterOnSharedPreferenceChangeListener(hideAvatarPrefsListener)
         val labels = MessageDetailsBindingRegistry.labels()
         labels.forEach { removeMessageDetailsLabel(it) }
-        val containers = synchronized(messageDetailsReservedPaddings) {
-            messageDetailsReservedPaddings.keys.toList()
-        }
+        val containers = MessageDetailsPaddingRegistry.containers()
         containers.forEach { restoreMessageDetailsPadding(it) }
-        messageDetailsAttachCallbacks.clear()
-        messageDetailsRetryListeners.clear()
-        messageDetailsColorListeners.clear()
+        MessageDetailsListenerQueues.attach.clear()
+        MessageDetailsListenerQueues.retry.clear()
+        MessageDetailsListenerQueues.color.clear()
         MessageDetailsBindTokens.reset()
     }
 
@@ -398,9 +392,9 @@ private class HchatExtraHooker(
         // A full/payload adapter bind invokes the item hook synchronously. Clean each row
         // once and mount from its outermost hook after all native mutations finish.
         if (messageDetailsBindStates.get()?.any { it.root === root } == true) return state
-        messageDetailsAttachCallbacks.cancel(root)
+        MessageDetailsListenerQueues.attach.cancel(root)
         MessageDetailsBindTokens.token(root)
-        messageDetailsRetryListeners.cancel(root)
+        MessageDetailsListenerQueues.retry.cancel(root)
         removeMessageDetailsFromRoot(root)
         return state
     }
@@ -517,7 +511,7 @@ private class HchatExtraHooker(
             if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return false
         }
         val root = capturedRoot ?: MessageDetailsViewSupport.messageRowRoot(holderRoot)
-        messageDetailsRetryListeners.cancel(root)
+        MessageDetailsListenerQueues.retry.cancel(root)
         val nativeMessage = capturedMessage ?: HchatExtraMessageResolver.resolveFromBindArgs(args)
             ?: HchatExtraMessageResolver.resolveFromAdapter(bindObject, HchatExtraMessageResolver.bindPosition(args), bindLocator.locateChattingDataAdapterClass())
         if (nativeMessage == null) {
@@ -575,7 +569,7 @@ private class HchatExtraHooker(
         val nextAttempt = attempt + 1
         val token = MessageDetailsBindTokens.token(root)
         val bindArgs = args?.copyOf()
-        messageDetailsRetryListeners.schedule(root, root) {
+        MessageDetailsListenerQueues.retry.schedule(root, root) {
             if (MessageDetailsBindTokens.isCurrent(root, token, messageDetailsConfig.enabled)) {
                 bindBottomMessageDetails(bindObject, bindArgs, nextAttempt, holder, nativeMessage)
             }
@@ -637,7 +631,7 @@ private class HchatExtraHooker(
     private fun observeMessageDetailsAttachment(root: View, label: TextView) {
         val reference = WeakReference(label)
         val token = MessageDetailsBindTokens.token(root)
-        messageDetailsAttachCallbacks.observe(root) { attached ->
+        MessageDetailsListenerQueues.attach.observe(root) { attached ->
             if (!MessageDetailsBindTokens.isCurrent(attached, token, messageDetailsConfig.enabled)) return@observe
             val currentLabel = reference.get() ?: return@observe
             val binding = MessageDetailsBindingRegistry.get(currentLabel)
@@ -689,8 +683,8 @@ private class HchatExtraHooker(
                 val currentBinding = MessageDetailsBindingRegistry.get(label)
                 if (currentBinding !== binding) return@post
                 if (!messageDetailsConfig.enabled) {
-                    messageDetailsAttachCallbacks.cancel(binding.root)
-                    messageDetailsRetryListeners.cancel(binding.root)
+                    MessageDetailsListenerQueues.attach.cancel(binding.root)
+                    MessageDetailsListenerQueues.retry.cancel(binding.root)
                     removeMessageDetailsLabel(label)
                     return@post
                 }
@@ -780,16 +774,7 @@ private class HchatExtraHooker(
     /** 只补偿头像容器的顶部空间，避免撑高整条消息；回收时恢复原始 padding。 */
     private fun applyMessageDetailsReservedPadding(container: View, labelHeight: Int) {
         if (labelHeight <= 0) return
-        val original = synchronized(messageDetailsReservedPaddings) {
-            messageDetailsReservedPaddings.getOrPut(container) {
-                intArrayOf(
-                    container.paddingLeft,
-                    container.paddingTop,
-                    container.paddingRight,
-                    container.paddingBottom
-                )
-            }
-        }
+        val original = MessageDetailsPaddingRegistry.originalPadding(container)
         val verticalMargin = HchatExtraReflection.dp(
             container.context,
             (messageDetailsConfig.marginTopDp + messageDetailsConfig.marginBottomDp).toFloat()
@@ -808,9 +793,7 @@ private class HchatExtraHooker(
 
     private fun restoreMessageDetailsPadding(container: View?) {
         if (container == null) return
-        val original = synchronized(messageDetailsReservedPaddings) {
-            messageDetailsReservedPaddings.remove(container)
-        } ?: return
+        val original = MessageDetailsPaddingRegistry.remove(container) ?: return
         if (container.paddingLeft == original[0] && container.paddingTop == original[1] &&
             container.paddingRight == original[2] && container.paddingBottom == original[3]
         ) {
@@ -837,14 +820,14 @@ private class HchatExtraHooker(
     }
 
     private fun clearExcludedMessageDetails(root: View) {
-        messageDetailsAttachCallbacks.cancel(root)
-        messageDetailsRetryListeners.cancel(root)
+        MessageDetailsListenerQueues.attach.cancel(root)
+        MessageDetailsListenerQueues.retry.cancel(root)
         MessageDetailsBindTokens.token(root)
         removeMessageDetailsFromRoot(root)
     }
 
     private fun removeMessageDetailsLabel(label: TextView) {
-        messageDetailsColorListeners.cancel(label)
+        MessageDetailsListenerQueues.color.cancel(label)
         val binding = MessageDetailsBindingRegistry.remove(label)
         (label.parent as? ViewGroup)?.removeView(label)
         if (label.tag == TAG_MESSAGE_DETAILS_VIEW) label.tag = null
