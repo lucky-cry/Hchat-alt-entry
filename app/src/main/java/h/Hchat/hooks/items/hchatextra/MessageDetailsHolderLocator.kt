@@ -75,4 +75,14 @@ internal object MessageDetailsHolderLocator {
         return KavaReflector.readField(field, holder) as? View
     }
 
+
+    private val timeFieldCache = ConcurrentHashMap<Class<*>, Field>()
+
+    fun findTimeTextView(holder: Any): TextView? =
+        findHolderTextView(holder, "timeTV", timeFieldCache)
+
+    fun isMessageDetailsHolder(holder: Any, root: View): Boolean {
+        val timeView = findTimeTextView(holder) ?: return false
+        return MessageDetailsViewSupport.isViewWithinRoot(timeView, root)
+    }
 }

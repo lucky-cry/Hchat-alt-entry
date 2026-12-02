@@ -127,7 +127,6 @@ private class HchatExtraHooker(
     private val methodPrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache")
     private val hookedClasses = Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val holderTimeFieldCache = ConcurrentHashMap<Class<*>, Field>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
     private val messageDetailsBindings = WeakHashMap<TextView, MessageDetailsBinding>()
@@ -397,7 +396,7 @@ private class HchatExtraHooker(
             ?: return MessageDetailsBindState(null)
         if (HchatExtraAvatarLocator.isScrollingContainer(holderRoot)) return MessageDetailsBindState(null)
         val root = MessageDetailsViewSupport.messageRowRoot(holderRoot)
-        val holder = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
+        val holder = holderRoot.tag?.takeIf { MessageDetailsHolderLocator.isMessageDetailsHolder(it, root) }
         val state = MessageDetailsBindState(holder, root, HchatExtraMessageResolver.resolveFromBindArgs(args))
         // A full/payload adapter bind invokes the item hook synchronously. Clean each row
         // once and mount from its outermost hook after all native mutations finish.
@@ -538,10 +537,10 @@ private class HchatExtraHooker(
             return true
         }
         val details = messageDetails(nativeMessage, knownType = messageType)
-        val viewTag = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
-            ?: capturedHolder?.takeIf { isMessageDetailsHolder(it, root) }
+        val viewTag = holderRoot.tag?.takeIf { MessageDetailsHolderLocator.isMessageDetailsHolder(it, root) }
+            ?: capturedHolder?.takeIf { MessageDetailsHolderLocator.isMessageDetailsHolder(it, root) }
             ?: holder
-        val label = MessageDetailsHolderLocator.findHolderTextView(viewTag, "timeTV", holderTimeFieldCache)
+        val label = MessageDetailsHolderLocator.findTimeTextView(viewTag)
         val inserted = insertMessageDetailsLabel(root, label, viewTag, details, nativeMessage = nativeMessage)
         if (!inserted) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
@@ -556,7 +555,7 @@ private class HchatExtraHooker(
     private fun logMessageDetailsFailure(reason: String, holder: Any, root: View) {
         val key = "$reason|${holder.javaClass.name}"
         if (!messageDetailsFailureKeys.add(key)) return
-        val hasTime = MessageDetailsHolderLocator.findHolderTextView(holder, "timeTV", holderTimeFieldCache) != null
+        val hasTime = MessageDetailsHolderLocator.findTimeTextView(holder) != null
         val hasAvatar = HchatExtraAvatarLocator.findHolderAvatarView(holder) != null || HchatExtraAvatarLocator.findChattingAvatarView(root) != null
         val hasClickArea = MessageDetailsContentViewLocator.findClickArea(holder) != null
         logger(
@@ -584,11 +583,6 @@ private class HchatExtraHooker(
                 bindBottomMessageDetails(bindObject, bindArgs, nextAttempt, holder, nativeMessage)
             }
         }
-    }
-
-    private fun isMessageDetailsHolder(holder: Any, root: View): Boolean {
-        val timeView = MessageDetailsHolderLocator.findHolderTextView(holder, "timeTV", holderTimeFieldCache) ?: return false
-        return MessageDetailsViewSupport.isViewWithinRoot(timeView, root)
     }
 
     private fun insertMessageDetailsLabel(
