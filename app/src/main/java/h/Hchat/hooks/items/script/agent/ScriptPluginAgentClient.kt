@@ -201,16 +201,16 @@ object ScriptPluginAgentClient {
                 skillsContext = runCatching { ScriptPluginAgentSkills.catalog(context) }.getOrElse {
                     "Skill 目录读取失败：${it.message.orEmpty().take(300)}。需要时调用 hchat.skills.list 检查。"
                 },
-                localFileContext = appendLocalContext(request.localFileContext, initialLocalFiles.context),
+                localFileContext = ScriptPluginAgentNativeHistory.appendLocalContext(request.localFileContext, initialLocalFiles.context),
                 localImagePaths = (request.localImagePaths + initialLocalFiles.imagePaths).distinct(),
                 targetPluginId = workspace?.pluginId ?: request.targetPluginId,
                 workspaceCheckpoint = workspace?.checkpoint(),
                 agentWorkContext = when {
-                    workspace != null -> appendWorkContext(
+                    workspace != null -> ScriptPluginAgentNativeHistory.appendWorkContext(
                         request.agentWorkContext,
                         "已恢复插件 ${workspace?.pluginId} 的暂存工作区 revision ${workspace?.revision}。继续使用当前工作区和已完成工具结果，不要重新执行已经成功的写入。"
                     )
-                    workspaceRestoreFailure.isNotBlank() -> appendWorkContext(
+                    workspaceRestoreFailure.isNotBlank() -> ScriptPluginAgentNativeHistory.appendWorkContext(
                         request.agentWorkContext,
                         "上次插件工作区恢复失败：$workspaceRestoreFailure。恢复点已丢弃，修改前重新读取真实插件状态。"
                     )
@@ -667,11 +667,11 @@ object ScriptPluginAgentClient {
                 }
                 val returnedGoal = turn.taskGoal.trim()
                 val lockedGoal = currentRequest.lockedTaskGoal.trim()
-                val taskGoalRequired = requiresTaskGoal(turn.status)
+                val taskGoalRequired = ScriptPluginAgentNativeHistory.requiresTaskGoal(turn.status)
                 if (!activeWorkspaceHasChanges && lockedGoal.isBlank() && taskGoalRequired) {
                     if (returnedGoal.isBlank()) {
                         currentRequest = currentRequest.copy(
-                            agentWorkContext = appendWorkContext(
+                            agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                                 currentRequest.agentWorkContext,
                                 "上一轮准备执行 ${turn.status}，但没有声明具体 taskGoal。请先确定一个目标，再继续同一任务。"
                             )
@@ -682,7 +682,7 @@ object ScriptPluginAgentClient {
                     }
                     currentRequest = currentRequest.copy(
                         lockedTaskGoal = returnedGoal,
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
                             "已锁定任务目标：$returnedGoal"
                         )
@@ -691,7 +691,7 @@ object ScriptPluginAgentClient {
                     lockedGoal.isNotBlank() && returnedGoal != lockedGoal
                 ) {
                     currentRequest = currentRequest.copy(
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
                             "上一轮偏离了锁定目标，已拒绝该结果。必须继续：$lockedGoal"
                         )
@@ -705,7 +705,7 @@ object ScriptPluginAgentClient {
                         (turn.status.equals("ready", ignoreCase = true) && !activeWorkspaceHasChanges))
                 ) {
                     currentRequest = currentRequest.copy(
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
                             when {
                                 turn.status.equals("delete", ignoreCase = true) ->
@@ -852,7 +852,7 @@ object ScriptPluginAgentClient {
                         )
                         cancellation.throwIfCancelled()
                         updateToolProgress(event, "保存结果")
-                        val failed = toolResultIsError(fileResult.first) ||
+                        val failed = ScriptPluginAgentNativeHistory.toolResultIsError(fileResult.first) ||
                             (call.kind == "search" && ScriptPluginAgentWebSearch.isError(fileResult.first))
                         val stored = finishToolEvent(
                             event,
@@ -865,7 +865,7 @@ object ScriptPluginAgentClient {
                             rawResult = fileResult.first,
                             stored = stored,
                             fileResult = fileResult.second,
-                            failed = failed || toolResultIsError(stored.modelContent)
+                            failed = failed || ScriptPluginAgentNativeHistory.toolResultIsError(stored.modelContent)
                         )
                     }
                     val executions = LinkedHashMap<String, NativeToolExecution>()
@@ -958,16 +958,16 @@ object ScriptPluginAgentClient {
                         }.toString()
                         nextRequest = when (execution.call.kind) {
                             "reverse", "skill" -> nextRequest.copy(
-                                localToolResultContext = appendToolContext(nextRequest.localToolResultContext, resultRecord)
+                                localToolResultContext = ScriptPluginAgentNativeHistory.appendToolContext(nextRequest.localToolResultContext, resultRecord)
                             )
                             "mcp" -> nextRequest.copy(
-                                mcpResultContext = appendToolContext(nextRequest.mcpResultContext, resultRecord)
+                                mcpResultContext = ScriptPluginAgentNativeHistory.appendToolContext(nextRequest.mcpResultContext, resultRecord)
                             )
                             "search" -> nextRequest.copy(
-                                searchContext = appendToolContext(nextRequest.searchContext, execution.stored.modelContent)
+                                searchContext = ScriptPluginAgentNativeHistory.appendToolContext(nextRequest.searchContext, execution.stored.modelContent)
                             )
                             "file" -> nextRequest.copy(
-                                localFileContext = appendLocalContext(
+                                localFileContext = ScriptPluginAgentNativeHistory.appendLocalContext(
                                     nextRequest.localFileContext,
                                     if (execution.stored.truncated) {
                                         execution.stored.modelContent
@@ -980,7 +980,7 @@ object ScriptPluginAgentClient {
                                 ).distinct()
                             )
                             "workspace" -> nextRequest.copy(
-                                workspaceToolResultContext = appendToolContext(
+                                workspaceToolResultContext = ScriptPluginAgentNativeHistory.appendToolContext(
                                     nextRequest.workspaceToolResultContext,
                                     resultRecord
                                 ),
@@ -989,7 +989,7 @@ object ScriptPluginAgentClient {
                             else -> nextRequest
                         }
                         nextRequest = nextRequest.copy(
-                            agentWorkContext = appendWorkContext(
+                            agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                                 nextRequest.agentWorkContext,
                                 if (execution.failed) {
                                     "工具执行失败：${execution.call.originalName}"
@@ -1000,7 +1000,7 @@ object ScriptPluginAgentClient {
                         )
                     }
                     currentRequest = nextRequest.copy(
-                        nativeToolHistory = appendNativeToolResults(
+                        nativeToolHistory = ScriptPluginAgentNativeHistory.appendNativeToolResults(
                             currentRequest.nativeToolHistory,
                             turn.nativeToolCalls,
                             orderedExecutions.associate { it.call.id to it.stored.modelContent }
@@ -1120,7 +1120,7 @@ object ScriptPluginAgentClient {
                             put("message", error.message ?: error.javaClass.simpleName)
                         }.toString()
                     }
-                    val stored = finishToolEvent(event, if (toolResultIsError(result)) "error" else "success", result)
+                    val stored = finishToolEvent(event, if (ScriptPluginAgentNativeHistory.toolResultIsError(result)) "error" else "success", result)
                     activeParentMessageId = ScriptPluginAgentEventIds.toolGroup(turnId, event.parentAssistantMessageId)
                     val resultRecord = JSONObject().apply {
                         put("tool", toolName)
@@ -1138,25 +1138,25 @@ object ScriptPluginAgentClient {
                         localToolResultContext = if (workspaceTool) {
                             currentRequest.localToolResultContext
                         } else {
-                            appendToolContext(currentRequest.localToolResultContext, resultRecord)
+                            ScriptPluginAgentNativeHistory.appendToolContext(currentRequest.localToolResultContext, resultRecord)
                         },
                         workspaceToolResultContext = if (workspaceTool) {
-                            appendToolContext(currentRequest.workspaceToolResultContext, resultRecord)
+                            ScriptPluginAgentNativeHistory.appendToolContext(currentRequest.workspaceToolResultContext, resultRecord)
                         } else {
                             currentRequest.workspaceToolResultContext
                         },
                         targetPluginId = if (workspaceTool) workspace?.pluginId.orEmpty() else currentRequest.targetPluginId,
-                        nativeToolHistory = appendNativeToolResult(
+                        nativeToolHistory = ScriptPluginAgentNativeHistory.appendNativeToolResult(
                             currentRequest.nativeToolHistory,
                             turn,
                             stored.modelContent
                         ),
                         nativeToolHistoryAfterCurrentUser = true,
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
-                            workRecord(
+                            ScriptPluginAgentNativeHistory.workRecord(
                                 turn,
-                                if (toolResultIsError(result)) "工具调用失败：$toolName，请根据错误处理。"
+                                if (ScriptPluginAgentNativeHistory.toolResultIsError(result)) "工具调用失败：$toolName，请根据错误处理。"
                                 else "已完成本地工具调用：$toolName"
                             )
                         )
@@ -1212,15 +1212,15 @@ object ScriptPluginAgentClient {
                     activeParentMessageId = ScriptPluginAgentEventIds.toolGroup(turnId, event.parentAssistantMessageId)
                     currentRequest = currentRequest.copy(
                         searchContext = stored.modelContent,
-                        nativeToolHistory = appendNativeToolResult(
+                        nativeToolHistory = ScriptPluginAgentNativeHistory.appendNativeToolResult(
                             currentRequest.nativeToolHistory,
                             turn,
                             stored.modelContent
                         ),
                         nativeToolHistoryAfterCurrentUser = true,
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
-                            workRecord(turn, "已完成联网搜索：$query")
+                            ScriptPluginAgentNativeHistory.workRecord(turn, "已完成联网搜索：$query")
                         )
                     )
                     updateProtocolTranscript(
@@ -1278,7 +1278,7 @@ object ScriptPluginAgentClient {
                             put("message", error.message ?: error.javaClass.simpleName)
                         }.toString()
                     }
-                    val stored = finishToolEvent(event, if (toolResultIsError(result)) "error" else "success", result)
+                    val stored = finishToolEvent(event, if (ScriptPluginAgentNativeHistory.toolResultIsError(result)) "error" else "success", result)
                     activeParentMessageId = ScriptPluginAgentEventIds.toolGroup(turnId, event.parentAssistantMessageId)
                     val resultRecord = JSONObject().apply {
                         put("tool", toolName)
@@ -1291,16 +1291,16 @@ object ScriptPluginAgentClient {
                         }
                     }.toString()
                     currentRequest = currentRequest.copy(
-                        mcpResultContext = appendToolContext(currentRequest.mcpResultContext, resultRecord),
-                        nativeToolHistory = appendNativeToolResult(
+                        mcpResultContext = ScriptPluginAgentNativeHistory.appendToolContext(currentRequest.mcpResultContext, resultRecord),
+                        nativeToolHistory = ScriptPluginAgentNativeHistory.appendNativeToolResult(
                             currentRequest.nativeToolHistory,
                             turn,
                             stored.modelContent
                         ),
                         nativeToolHistoryAfterCurrentUser = true,
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
-                            workRecord(turn, if (toolResultIsError(result)) {
+                            ScriptPluginAgentNativeHistory.workRecord(turn, if (ScriptPluginAgentNativeHistory.toolResultIsError(result)) {
                                 "MCP 工具调用失败：$toolName。不能假定远端未执行，不要盲目重试有副作用的工具。"
                             } else "已完成 MCP 工具调用：$toolName")
                         )
@@ -1344,20 +1344,20 @@ object ScriptPluginAgentClient {
                     )
                     activeParentMessageId = ScriptPluginAgentEventIds.toolGroup(turnId, event.parentAssistantMessageId)
                     currentRequest = currentRequest.copy(
-                        localFileContext = appendLocalContext(
+                        localFileContext = ScriptPluginAgentNativeHistory.appendLocalContext(
                             currentRequest.localFileContext,
                             if (stored.truncated) stored.modelContent else localResult.context
                         ),
                         localImagePaths = (currentRequest.localImagePaths + localResult.imagePaths).distinct(),
-                        nativeToolHistory = appendNativeToolResult(
+                        nativeToolHistory = ScriptPluginAgentNativeHistory.appendNativeToolResult(
                             currentRequest.nativeToolHistory,
                             turn,
                             stored.modelContent
                         ),
                         nativeToolHistoryAfterCurrentUser = true,
-                        agentWorkContext = appendWorkContext(
+                        agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                             currentRequest.agentWorkContext,
-                            workRecord(turn, "已读取本地路径：$path")
+                            ScriptPluginAgentNativeHistory.workRecord(turn, "已读取本地路径：$path")
                         )
                     )
                     updateProtocolTranscript(
@@ -1382,7 +1382,7 @@ object ScriptPluginAgentClient {
                                 return@runCatching it
                             }
                             currentRequest = currentRequest.copy(
-                                agentWorkContext = appendWorkContext(
+                                agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                                     currentRequest.agentWorkContext,
                                     "尚未调用插件工作区工具，不能结束文件修改。请先读取或创建目标插件工作区。"
                                 )
@@ -1399,7 +1399,7 @@ object ScriptPluginAgentClient {
                                 return@runCatching it
                             }
                             currentRequest = currentRequest.copy(
-                                agentWorkContext = appendWorkContext(
+                                agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                                     currentRequest.agentWorkContext,
                                     "插件工作区尚不能提交：$failureReason。请按错误继续修正或调用缺少的检查工具；完成后依次调用 workspace_status 和 show_diff(path=\".\")。"
                                 )
@@ -1435,7 +1435,7 @@ object ScriptPluginAgentClient {
                             return@runCatching it
                         }
                         currentRequest = currentRequest.copy(
-                            agentWorkContext = appendWorkContext(
+                            agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                                 currentRequest.agentWorkContext,
                                 "插件工作区已有未提交变更。完成前必须依次调用 workspace_status 和 show_diff(path=\".\")，确认通过后返回 workspace_done；不能直接返回 ready、answer 或完整代码草稿。"
                             )
@@ -1513,9 +1513,9 @@ object ScriptPluginAgentClient {
                 currentRequest = currentRequest.copy(
                     existing = existing,
                     targetPluginId = existing.pluginId,
-                    agentWorkContext = appendWorkContext(
+                    agentWorkContext = ScriptPluginAgentNativeHistory.appendWorkContext(
                         currentRequest.agentWorkContext,
-                        workRecord(turn, "已读取现有插件：${existing.pluginId}")
+                        ScriptPluginAgentNativeHistory.workRecord(turn, "已读取现有插件：${existing.pluginId}")
                     )
                 )
                 attempt++
@@ -1818,89 +1818,6 @@ object ScriptPluginAgentClient {
         )
     }
 
-    private fun appendNativeToolResult(
-        current: String,
-        turn: ScriptPluginAgentTurn,
-        result: String
-    ): String {
-        if (turn.nativeToolCallId.isBlank() || turn.nativeToolCallName.isBlank()) return current
-        val history = runCatching { if (current.isBlank()) JSONArray() else JSONArray(current) }
-            .getOrElse { JSONArray() }
-        history.put(JSONObject().apply {
-            put("role", "assistant")
-            put("tool_calls", JSONArray().put(JSONObject().apply {
-                put("id", turn.nativeToolCallId)
-                put("type", "function")
-                put("function", JSONObject().apply {
-                    put("name", turn.nativeToolCallName)
-                    put("arguments", turn.nativeToolCallArguments.ifBlank { "{}" })
-                })
-            }))
-        })
-        history.put(JSONObject().apply {
-            put("role", "tool")
-            put("tool_call_id", turn.nativeToolCallId)
-            put("content", result)
-        })
-        return trimNativeToolHistory(history)
-    }
-
-    private fun appendNativeToolResults(
-        current: String,
-        calls: List<ScriptPluginAgentNativeToolCall>,
-        results: Map<String, String>
-    ): String {
-        if (calls.isEmpty()) return current
-        val history = runCatching { if (current.isBlank()) JSONArray() else JSONArray(current) }
-            .getOrElse { JSONArray() }
-        history.put(JSONObject().apply {
-            put("role", "assistant")
-            put("tool_calls", JSONArray().apply {
-                calls.forEach { call ->
-                    put(JSONObject().apply {
-                        put("id", call.id)
-                        put("type", "function")
-                        if (call.providerMetadata.isNotBlank()) put("provider_metadata", call.providerMetadata)
-                        put("function", JSONObject().apply {
-                            put("name", call.protocolName)
-                            put("arguments", call.arguments.ifBlank { "{}" })
-                        })
-                    })
-                }
-            })
-        })
-        calls.forEach { call ->
-            history.put(JSONObject().apply {
-                put("role", "tool")
-                put("tool_call_id", call.id)
-                put("content", results[call.id].orEmpty())
-            })
-        }
-        return trimNativeToolHistory(history)
-    }
-
-    private fun nativeAssistantCount(history: JSONArray): Int {
-        var count = 0
-        for (index in 0 until history.length()) {
-            if (history.optJSONObject(index)?.optString("role") == "assistant") count++
-        }
-        return count
-    }
-
-    private fun trimNativeToolHistory(history: JSONArray): String {
-        while (nativeAssistantCount(history) > 1 && history.toString().length > 120_000) {
-            val first = history.optJSONObject(0)
-            val toolCount = if (first?.optString("role") == "assistant") {
-                first.optJSONArray("tool_calls")?.length() ?: 0
-            } else {
-                0
-            }
-            history.remove(0)
-            repeat(toolCount.coerceAtMost(history.length())) { history.remove(0) }
-        }
-        return history.toString()
-    }
-
     fun fetchModels(config: ScriptPluginAgentConfig): Result<List<String>> {
         return runCatching {
             require(config.apiBaseUrl.isNotBlank()) { "请填写 API 地址" }
@@ -2044,57 +1961,6 @@ object ScriptPluginAgentClient {
                 HLog.e("$TAG 上下文压缩失败: ${it.message}", it)
             }
         }
-    }
-
-    private fun appendToolContext(current: String, next: String): String {
-        return listOf(current, next)
-            .filter { it.isNotBlank() }
-            .joinToString("\n")
-            .takeLast(96_000)
-    }
-
-    private fun appendLocalContext(current: String, next: String): String {
-        return listOf(current, next)
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
-            .takeLast(120_000)
-    }
-
-    private fun appendWorkContext(current: String, next: String): String {
-        return listOf(current, next)
-            .filter { it.isNotBlank() }
-            .joinToString("\n")
-            .takeLast(16_000)
-    }
-
-    private fun workRecord(turn: ScriptPluginAgentTurn, completed: String): String {
-        return buildString {
-            append(completed)
-            if (turn.reply.isNotBlank() && !ScriptPluginAgentTurnParser.isControlReply(turn.reply)) {
-                append("；说明：").append(turn.reply.take(500))
-            }
-        }
-    }
-
-    private fun requiresTaskGoal(status: String): Boolean {
-        return status.equals("native_tools", ignoreCase = true) ||
-            status.equals("search", ignoreCase = true) ||
-            status.equals("mcp", ignoreCase = true) ||
-            status.equals("local_tool", ignoreCase = true) ||
-            status.equals("read_file", ignoreCase = true) ||
-            status.equals("inspect", ignoreCase = true) ||
-            status.equals("workspace_done", ignoreCase = true) ||
-            status.equals("ready", ignoreCase = true) ||
-            status.equals("delete", ignoreCase = true)
-    }
-
-    private fun toolResultIsError(result: String): Boolean {
-        return runCatching {
-            val json = JSONObject(result)
-            json.optBoolean("isError", false) ||
-                json.optBoolean("error", false) ||
-                (json.has("ok") && !json.optBoolean("ok", true))
-        }.getOrDefault(false)
     }
 
     private fun executeChat(
