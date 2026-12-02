@@ -1232,7 +1232,7 @@ object ConversationGroupRuntime {
         plan.updates.entries.groupBy({ it.value }, { it.key }).forEach { (parent, talkers) ->
             talkers.chunked(200).forEach { chunk ->
                 check(account == ConversationGroupStore.accountKey()) { "账号已切换，停止分组写入" }
-                if (updateParentRefs(database, chunk, parent)) successful.addAll(chunk)
+                if (ConversationGroupParentWriter.update(database, chunk, parent, parentUpdateMethod, conversationStorage)) successful.addAll(chunk)
             }
         }
         val remaining = plan.originalParents - successful.intersect(plan.restoring)
@@ -1671,40 +1671,6 @@ object ConversationGroupRuntime {
             database.delete("rcontact", "username=?", arrayOf(talker))
             database.delete("img_flag", "username=?", arrayOf(talker))
         }
-    }
-
-    private fun updateParentRefs(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
-        talkers: List<String>,
-        parentRef: String
-    ): Boolean {
-        if (talkers.isEmpty()) return true
-        val method = parentUpdateMethod ?: return false
-        val receiver = conversationStorage?.takeIf(method.declaringClass::isInstance)
-            ?: database.storageObjectForMethod(method)
-        if (receiver == null) return false
-        return runCatching {
-            val usernames = talkers.toTypedArray()
-            if (method.parameterTypes.size == 2) {
-                KavaReflector.invokeOrThrow(method, receiver, usernames, parentRef)
-            } else {
-                KavaReflector.invokeOrThrow(method, receiver, usernames, parentRef, true, true)
-            }
-            val placeholders = List(talkers.size) { "?" }.joinToString(",")
-            val args = (talkers + parentRef).toTypedArray()
-            val matched = database.queryFirstString(
-                "SELECT COUNT(*) AS matched FROM rconversation " +
-                    "WHERE username IN ($placeholders) AND IFNULL(parentRef,'')=?",
-                args,
-                "matched"
-            ).toIntOrNull() ?: 0
-            if (matched != talkers.size) {
-                throw IllegalStateException("数据库仅更新 $matched/${talkers.size} 条会话")
-            }
-            true
-        }.onFailure {
-            HLog.e("$TAG 调用微信原生会话归拢失败: count=${talkers.size} ${it.message}", it)
-        }.getOrDefault(false)
     }
 
     private fun resolveConversationStorageFromService(context: FeatureContext) {
