@@ -537,7 +537,7 @@ private class HchatExtraHooker(
     }
 
     private fun bindRedPacketRecordTime(holder: Any?, record: Any?) {
-        val timestamp = getTimestampFromRecord(record) ?: return
+        val timestamp = HchatExtraRedPacketTimeBinder.timestampFromRecord(record, ::fieldsRecursive) ?: return
         HchatExtraRedPacketTimeBinder.bind(
             holder = holder,
             timestamp = timestamp,
@@ -550,15 +550,6 @@ private class HchatExtraHooker(
             },
             findRoot = ::findRootView,
             methodsOf = ::methodsRecursive
-        )
-    }
-
-    private fun getTimestampFromRecord(record: Any?): Long? {
-        return HchatExtraTimeFormatter.findTimestampInObject(
-            record,
-            0,
-            HchatExtraTimeFormatter.newVisitedSet(),
-            ::fieldsRecursive
         )
     }
 

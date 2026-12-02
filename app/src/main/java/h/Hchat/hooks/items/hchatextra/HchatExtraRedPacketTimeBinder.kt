@@ -169,4 +169,16 @@ internal object HchatExtraRedPacketTimeBinder {
             types[1] == java.lang.Long.TYPE
     }
 
+
+    fun timestampFromRecord(
+        record: Any?,
+        fieldsOf: (Class<*>?) -> List<java.lang.reflect.Field>
+    ): Long? {
+        return HchatExtraTimeFormatter.findTimestampInObject(
+            record,
+            0,
+            HchatExtraTimeFormatter.newVisitedSet(),
+            fieldsOf
+        )
+    }
 }
