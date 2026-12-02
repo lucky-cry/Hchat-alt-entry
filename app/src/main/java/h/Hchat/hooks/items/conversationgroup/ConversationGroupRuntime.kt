@@ -1372,12 +1372,15 @@ object ConversationGroupRuntime {
             oldSnapshot.projectedOfficialIds != nextSnapshot.projectedOfficialIds ||
             (nextSnapshot.projectedOfficialIds.isNotEmpty() &&
                 oldSnapshot.conversationIds != nextSnapshot.conversationIds)
-        notifyVirtualGroupRows(
+        ConversationGroupVirtualRowsNotifier.notify(
             database,
             activeGroups.filter {
                 it.first.id in readyGroupIds &&
                     (officialProjectionChanged || it.first.id in virtualRows.changedGroupIds)
-            }
+            },
+            parentUpdateMethod,
+            conversationStorage,
+            ::virtualTalker
         )
         // 每次同步都让首页投影重读虚拟行。仅按 changedGroupIds 判断会漏掉
         // 原生适配器已缓存但未标记 changed 的预览更新。
@@ -1574,45 +1577,6 @@ object ConversationGroupRuntime {
             readyGroupIds = ready,
             changedGroupIds = changed
         )
-    }
-
-    private fun notifyVirtualGroupRows(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
-        groups: List<Pair<ConversationGroup, GroupSnapshot>>
-    ) {
-        if (groups.isEmpty()) return
-        val method = parentUpdateMethod ?: return
-        val receiver = conversationStorage?.takeIf(method.declaringClass::isInstance)
-            ?: database.storageObjectForMethod(method)
-            ?: return
-        groups.groupBy { (group, _) -> group.parentId?.let(::virtualTalker).orEmpty() }
-            .forEach { (parentRef, states) ->
-                states.map { (group, _) -> virtualTalker(group.id) }
-                    .chunked(200)
-                    .forEach { talkers ->
-                        runCatching {
-                            val usernames = talkers.toTypedArray()
-                            if (method.parameterTypes.size == 2) {
-                                KavaReflector.invokeOrThrow(method, receiver, usernames, parentRef)
-                            } else {
-                                KavaReflector.invokeOrThrow(
-                                    method,
-                                    receiver,
-                                    usernames,
-                                    parentRef,
-                                    true,
-                                    parentRef.isNotBlank()
-                                )
-                            }
-                        }.onFailure {
-                            HLog.e(
-                                "$TAG 通知虚拟分组会话刷新失败: count=${talkers.size} " +
-                                    "parent=$parentRef ${it.message}",
-                                it
-                            )
-                        }
-                    }
-            }
     }
 
     private fun resolveConversationStorageFromService(context: FeatureContext) {
