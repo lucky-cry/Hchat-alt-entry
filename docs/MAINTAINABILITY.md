@@ -59,6 +59,10 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 - **不要为了过门禁而硬拆文件**；拆分只按职责边界做。维护性的目标是"改一个行为只改一处、出问题能顺着日志找到入口"，
   不是"每个文件都小于 N 行"。见第四节重构手册与 [DEBUGGING.md](DEBUGGING.md)。
 
+### 冒烟与验证
+
+每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。
+
 ### 模块索引
 
 新增/移动功能入口、SettingsProvider 或设置页时，运行 `node scripts/gen_module_map.cjs` 重新生成 [MODULE_MAP.md](MODULE_MAP.md) 并一起提交；CI 会用 `--check` 校验索引是否最新。索引是排查入口（见 [DEBUGGING.md](DEBUGGING.md)），不要手改。

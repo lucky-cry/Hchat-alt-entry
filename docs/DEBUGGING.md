@@ -135,7 +135,7 @@
 | --- | --- |
 | 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` |
 | 会话分组父级运行时测试 | `node scripts/run_conversation_group_parent_runtime_tests.cjs <maven缓存目录>` |
-| 设备冒烟 | 按"开关 → 触发 → 看日志 → 看结果"四步执行，记录微信版本与设备 |
+| 设备冒烟 | 按 [SMOKE_TEST.md](SMOKE_TEST.md) 的四步法执行并记录 |
 
 门禁当前只对**硬规则**失败：DexKit 直调越界、hooks 反向依赖 UI 入口、测试脚本硬编码 Kotlin 版本。
 文件行数只作观察提示，**不要为了数字拆文件**。
