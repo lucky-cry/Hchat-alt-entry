@@ -1143,7 +1143,7 @@ public class DexFinder {
         try {
             resolveMarsCdnDownloadApi();
             if (isImageCdnTaskClass(imageCdnTaskClass)
-                    && isPreferredImageCdnSubmitMethod(imageCdnSubmitMethod)
+                    && DexFinderPredicates.isPreferredImageCdnSubmitMethod(imageCdnSubmitMethod, imageCdnTaskClass)
                     && DexFinderPredicates.isImageCdnServiceGetterMethod(imageCdnServiceGetterMethod, imageCdnSubmitMethod)) {
                 return;
             }
@@ -1198,7 +1198,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isPreferredImageCdnSubmitMethod(method)) continue;
+                        if (!DexFinderPredicates.isPreferredImageCdnSubmitMethod(method, imageCdnTaskClass)) continue;
                         KavaReflector.accessible(method);
                         imageCdnSubmitMethod = method;
                         break;
@@ -4084,14 +4084,6 @@ public class DexFinder {
                 && KavaReflector.findFieldRecursive(clazz, "field_fileType") != null;
     }
 
-    private boolean isPreferredImageCdnSubmitMethod(Method method) {
-        if (!DexFinderPredicates.isImageCdnSubmitMethod(method, imageCdnTaskClass) || KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        if (params.length != 2 || (params[1] != int.class && params[1] != Integer.class)) return false;
-        Class<?> ret = method.getReturnType();
-        return ret == boolean.class || ret == Boolean.class;
-    }
-
     public boolean isMarsCdnReady() {
         return marsCdnManagerClass != null
                 && marsCdnDownloadRequestClass != null
@@ -5251,30 +5243,13 @@ public class DexFinder {
             for (MethodData md : dexKit.findMethod(fm)) {
                 try {
                     Method method = md.getMethodInstance(classLoader);
-                    if (!isProtobufCallbackMethod(method)) continue;
+                    if (!DexFinderPredicates.isProtobufCallbackMethod(method, protobufNetSceneBaseClass)) continue;
                     protobufCallbackClass = method.getDeclaringClass();
                     protobufReqRespClass = method.getParameterTypes()[3];
                     return;
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
-    }
-
-    private boolean isProtobufCallbackMethod(Method method) {
-        if (method == null) return false;
-        if (!"callback".equals(method.getName()) || method.getReturnType() != int.class) return false;
-        Class<?> owner = method.getDeclaringClass();
-        Class<?>[] params = method.getParameterTypes();
-        return owner != null
-                && owner.isInterface()
-                && params.length == 5
-                && params[0] == int.class
-                && params[1] == int.class
-                && params[2] == String.class
-                && params[3] != null
-                && params[3] != Object.class
-                && protobufNetSceneBaseClass != null
-                && params[4] == protobufNetSceneBaseClass;
     }
 
     private Class<?> findOnGYNetEndClass() {
@@ -5287,27 +5262,13 @@ public class DexFinder {
             for (MethodData md : dexKit.findMethod(fm)) {
                 try {
                     Method method = md.getMethodInstance(classLoader);
-                    if (isOnGYNetEndMethod(method)) {
+                    if (DexFinderPredicates.isOnGYNetEndMethod(method)) {
                         return method.getDeclaringClass();
                     }
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private boolean isOnGYNetEndMethod(Method method) {
-        if (method == null || !"onGYNetEnd".equals(method.getName())) return false;
-        Class<?> owner = method.getDeclaringClass();
-        Class<?>[] params = method.getParameterTypes();
-        return owner != null
-                && owner.isInterface()
-                && params != null
-                && params.length == 6
-                && params[0] == int.class
-                && params[1] == int.class
-                && params[2] == int.class
-                && params[3] == String.class;
     }
 
     private List<Method> findProtobufSceneEndMethods() {
@@ -5322,29 +5283,13 @@ public class DexFinder {
             for (MethodData md : dexKit.findMethod(fm)) {
                 try {
                     Method method = md.getMethodInstance(classLoader);
-                    if (isProtobufSceneEndMethod(method) && !result.contains(method)) {
+                    if (DexFinderPredicates.isProtobufSceneEndMethod(method, protobufNetSceneBaseClass) && !result.contains(method)) {
                         result.add(KavaReflector.accessible(method));
                     }
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         return result;
-    }
-
-    private boolean isProtobufSceneEndMethod(Method method) {
-        if (method == null || !"onSceneEnd".equals(method.getName())) return false;
-        Class<?> owner = method.getDeclaringClass();
-        Class<?>[] params = method.getParameterTypes();
-        return owner != null
-                && !owner.isInterface()
-                && method.getReturnType() == void.class
-                && params != null
-                && params.length == 4
-                && params[0] == int.class
-                && params[1] == int.class
-                && params[2] == String.class
-                && protobufNetSceneBaseClass != null
-                && protobufNetSceneBaseClass.isAssignableFrom(params[3]);
     }
 
     private void resolveProtobufDispatchApi() {

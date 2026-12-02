@@ -909,4 +909,59 @@ final class DexFinderPredicates {
                 && method.getReturnType() == protobufNetSceneBaseClass;
     }
 
+    static boolean isPreferredImageCdnSubmitMethod(Method method, Class<?> imageCdnTaskClass) {
+        if (!DexFinderPredicates.isImageCdnSubmitMethod(method, imageCdnTaskClass) || KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        if (params.length != 2 || (params[1] != int.class && params[1] != Integer.class)) return false;
+        Class<?> ret = method.getReturnType();
+        return ret == boolean.class || ret == Boolean.class;
+    }
+
+    static boolean isProtobufCallbackMethod(Method method, Class<?> protobufNetSceneBaseClass) {
+        if (method == null) return false;
+        if (!"callback".equals(method.getName()) || method.getReturnType() != int.class) return false;
+        Class<?> owner = method.getDeclaringClass();
+        Class<?>[] params = method.getParameterTypes();
+        return owner != null
+                && owner.isInterface()
+                && params.length == 5
+                && params[0] == int.class
+                && params[1] == int.class
+                && params[2] == String.class
+                && params[3] != null
+                && params[3] != Object.class
+                && protobufNetSceneBaseClass != null
+                && params[4] == protobufNetSceneBaseClass;
+    }
+
+    static boolean isOnGYNetEndMethod(Method method) {
+        if (method == null || !"onGYNetEnd".equals(method.getName())) return false;
+        Class<?> owner = method.getDeclaringClass();
+        Class<?>[] params = method.getParameterTypes();
+        return owner != null
+                && owner.isInterface()
+                && params != null
+                && params.length == 6
+                && params[0] == int.class
+                && params[1] == int.class
+                && params[2] == int.class
+                && params[3] == String.class;
+    }
+
+    static boolean isProtobufSceneEndMethod(Method method, Class<?> protobufNetSceneBaseClass) {
+        if (method == null || !"onSceneEnd".equals(method.getName())) return false;
+        Class<?> owner = method.getDeclaringClass();
+        Class<?>[] params = method.getParameterTypes();
+        return owner != null
+                && !owner.isInterface()
+                && method.getReturnType() == void.class
+                && params != null
+                && params.length == 4
+                && params[0] == int.class
+                && params[1] == int.class
+                && params[2] == String.class
+                && protobufNetSceneBaseClass != null
+                && protobufNetSceneBaseClass.isAssignableFrom(params[3]);
+    }
+
 }
