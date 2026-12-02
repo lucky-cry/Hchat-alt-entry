@@ -5446,7 +5446,7 @@ public class DexFinder {
             fc.matcher(cm);
             for (ClassData cd : dexKit.findClass(fc)) {
                 Class<?> cl = KavaReflector.loadClass(cd.getName(), classLoader);
-                if (isNativeNetSceneCandidate(cl, cgiId)) {
+                if (DexFinderPredicates.isNativeNetSceneCandidate(cl, cgiId, protobufNetSceneBaseClass)) {
                     DexFinderLog.detail(VERBOSE, "原生NetScene定位: uri=" + uri + " type=" + cgiId + " class=" + cl.getName());
                     return cl;
                 }
@@ -5457,7 +5457,7 @@ public class DexFinder {
             FindMethod fm = DexFinderMatchers.methodUsingStrings(uri);
             for (MethodData md : dexKit.findMethod(fm)) {
                 Class<?> cl = KavaReflector.loadClass(md.getClassName(), classLoader);
-                if (isNativeNetSceneCandidate(cl, cgiId)) {
+                if (DexFinderPredicates.isNativeNetSceneCandidate(cl, cgiId, protobufNetSceneBaseClass)) {
                     DexFinderLog.detail(VERBOSE, "原生NetScene定位: uri=" + uri + " type=" + cgiId + " class=" + cl.getName());
                     return cl;
                 }
@@ -5466,28 +5466,6 @@ public class DexFinder {
             h.Hchat.utils.HLog.e(TAG + " findNativeNetSceneClass 失败: uri=" + uri + " type=" + cgiId + " | " + e.getMessage(), e);
         }
         return null;
-    }
-
-    private boolean isNativeNetSceneCandidate(Class<?> cl, int cgiId) {
-        if (cl == null) return false;
-        if (protobufNetSceneBaseClass != null && !protobufNetSceneBaseClass.isAssignableFrom(cl)) {
-            return false;
-        }
-        try {
-            Method method = KavaReflector.findMethodRecursive(cl, "getType");
-            if (method != null && method.getParameterTypes().length == 0) {
-                Object value = KavaReflector.invoke(method, KavaReflector.newInstance(KavaReflector.findConstructor(cl)));
-                if (value instanceof Number && ((Number) value).intValue() == cgiId) return true;
-            }
-        } catch (Throwable ignored) {}
-        try {
-            for (Method method : KavaReflector.declaredMethods(cl)) {
-                if (!"getType".equals(method.getName())) continue;
-                if (method.getParameterTypes().length != 0) continue;
-                if (method.getReturnType() == int.class || method.getReturnType() == Integer.class) return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
     }
 
     private Class<?> findGenericRespClass() {

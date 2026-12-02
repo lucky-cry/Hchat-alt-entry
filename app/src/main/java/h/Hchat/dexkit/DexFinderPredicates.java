@@ -511,4 +511,26 @@ final class DexFinderPredicates {
                 && (params.length == 2 || params[2] == long.class);
     }
 
+    static boolean isNativeNetSceneCandidate(Class<?> cl, int cgiId, Class<?> baseClass) {
+        if (cl == null) return false;
+        if (baseClass != null && !baseClass.isAssignableFrom(cl)) {
+            return false;
+        }
+        try {
+            Method method = KavaReflector.findMethodRecursive(cl, "getType");
+            if (method != null && method.getParameterTypes().length == 0) {
+                Object value = KavaReflector.invoke(method, KavaReflector.newInstance(KavaReflector.findConstructor(cl)));
+                if (value instanceof Number && ((Number) value).intValue() == cgiId) return true;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            for (Method method : KavaReflector.declaredMethods(cl)) {
+                if (!"getType".equals(method.getName())) continue;
+                if (method.getParameterTypes().length != 0) continue;
+                if (method.getReturnType() == int.class || method.getReturnType() == Integer.class) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
 }
