@@ -252,6 +252,7 @@ import h.Hchat.hooks.items.custombottombar.FloatingBottomBarSettings
 import h.Hchat.hooks.items.customnotify.CustomNotificationFeature
 import h.Hchat.hooks.items.customnotify.CustomNotificationRule
 import h.Hchat.hooks.items.customnotify.CustomNotificationRuntime
+import h.Hchat.hooks.items.customnotify.freezeRingtoneUri
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarFeature
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarPicker
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarSettings
@@ -769,7 +770,7 @@ internal fun KeywordNotificationAlertCard(
                     Toast.makeText(context, "当前页面无法打开铃声选择器", Toast.LENGTH_SHORT).show()
                 } else {
                     RingtonePickerBridge.launchSystem(activity, notifyRingtone) { picked ->
-                        notifyRingtone = CustomNotificationRuntime.freezeRingtoneUri(context, picked)
+                        notifyRingtone = freezeRingtoneUri(context, picked)
                         sp.edit().putString(ringtoneKey, notifyRingtone).apply()
                         Toast.makeText(context, "铃声已保存", Toast.LENGTH_SHORT).show()
                     }
@@ -782,7 +783,7 @@ internal fun KeywordNotificationAlertCard(
                     Toast.makeText(context, "当前页面无法打开文件选择器", Toast.LENGTH_SHORT).show()
                 } else {
                     RingtonePickerBridge.launchFile(activity) { picked ->
-                        notifyRingtone = CustomNotificationRuntime.freezeRingtoneUri(context, picked)
+                        notifyRingtone = freezeRingtoneUri(context, picked)
                         sp.edit().putString(ringtoneKey, notifyRingtone).apply()
                         Toast.makeText(context, "铃声已保存", Toast.LENGTH_SHORT).show()
                     }

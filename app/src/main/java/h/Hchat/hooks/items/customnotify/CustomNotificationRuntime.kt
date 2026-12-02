@@ -1,27 +1,20 @@
 package h.Hchat.hooks.items.customnotify
 
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.TextUtils
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
@@ -35,27 +28,18 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.atallnotify.AtAllNotificationBlockRuntime
 import h.Hchat.hooks.items.atallnotify.AtAllNotificationBlockSettings
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarSettings
-import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarStore
-import h.Hchat.hooks.items.notification.NotificationNameResolver
 import h.Hchat.hooks.items.quickread.QuickMarkReadRuntime
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import java.io.File
-import java.io.FileOutputStream
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.net.URL
-import java.security.MessageDigest
 import java.util.ArrayDeque
-import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 object CustomNotificationRuntime {
     private const val TAG = "[Hchat:CustomNotification]"
-    private const val MARK_HCHAT = "hchat_custom_notification"
-    private const val MARK_KEYWORD_NOTIFICATION = "hchat_keyword_notification"
     private const val EXTRA_TALKER = "hchat_custom_notification_talker"
     private const val EXTRA_NATIVE_TITLE = "hchat_custom_notification_native_title"
     private const val EXTRA_NATIVE_TEXT = "hchat_custom_notification_native_text"
@@ -70,8 +54,6 @@ object CustomNotificationRuntime {
     private const val ACTION_QUICK_REPLY = "h.Hchat.action.CUSTOM_NOTIFICATION_REPLY"
     private const val ACTION_MARK_READ = "h.Hchat.action.CUSTOM_NOTIFICATION_MARK_READ"
     private const val REMOTE_INPUT_KEY = "hchat_reply_text"
-    private const val CHANNEL_PREFIX = "Hchat_custom_notification_"
-    private const val KEYWORD_CHANNEL_PREFIX = "Hchat_keyword_notification_"
     private const val NOTIFICATION_ITEM = "com.tencent.mm.booter.notification.NotificationItem"
     private const val CACHE_PREFS = "Hchat_custom_notification_method_cache"
     private const val CACHE_NATIVE_BUILDER = "native_notification_builder"
@@ -99,15 +81,12 @@ object CustomNotificationRuntime {
 
     private val installed = java.util.concurrent.atomic.AtomicBoolean(false)
     private val receiverRegistered = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val notifySeq = AtomicInteger(0)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Hchat-CustomNotify").apply { isDaemon = true }
     }
     private val quickReplyExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Hchat-QuickReply").apply { isDaemon = true }
     }
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val avatarCache = ConcurrentHashMap<String, Bitmap?>()
     private val nativeNotifyAt = ConcurrentHashMap<String, Long>()
     private val nativeHandledMessages = ConcurrentHashMap<NativeMessageKey, Long>()
     private val notificationDedupAt = ConcurrentHashMap<NotificationDedupKey, Long>()
@@ -116,9 +95,7 @@ object CustomNotificationRuntime {
     private val nativeMessageClasses = ConcurrentHashMap<Class<*>, Boolean>()
     private val nativeNotificationBuildStack = ThreadLocal<ArrayDeque<Boolean>>()
     private val nativeForegroundSoundBlockStack = ThreadLocal<ArrayDeque<Boolean>>()
-    @Volatile private var avatarRoot: String? = null
     @Volatile private var notificationActionReceiver: BroadcastReceiver? = null
-    @Volatile private var lastManualSoundAt: Long = 0L
     @Volatile private var methodCachePrefs: android.content.SharedPreferences? = null
 
     fun notificationTalker(notification: Notification): String {
@@ -1459,227 +1436,6 @@ object CustomNotificationRuntime {
         }
     }
 
-    private fun isCurrentChatVisible(context: Context, talker: String): Boolean {
-        val chatPage = WeChatApis.interaction().chatPage()
-        val current = chatPage?.currentTalker().orEmpty()
-        if (current != talker || chatPage?.isInChatPage() != true) return false
-        return isWechatProcessVisible(context)
-    }
-
-    private fun isWechatProcessVisible(context: Context): Boolean {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
-        val pid = android.os.Process.myPid()
-        return runCatching {
-            manager.runningAppProcesses?.firstOrNull { it.pid == pid }?.let {
-                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
-                    it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
-            } ?: true
-        }.getOrDefault(true)
-    }
-
-    private fun isInMuteWindow(rule: CustomNotificationRule): Boolean {
-        if (!rule.muteEnable) return false
-        val start = CustomNotificationSettings.parseTimeToSecond(rule.muteStart)
-        val end = CustomNotificationSettings.parseTimeToSecond(rule.muteEnd)
-        if (start < 0 || end < 0) return false
-        if (start == end) return true
-        val calendar = Calendar.getInstance()
-        val now = calendar.get(Calendar.HOUR_OF_DAY) * 3600 +
-            calendar.get(Calendar.MINUTE) * 60 + calendar.get(Calendar.SECOND)
-        return if (start < end) now in start until end else now >= start || now < end
-    }
-
-    private fun wechatDoNotDisturbState(
-        rule: CustomNotificationRule,
-        talker: String
-    ): Boolean? {
-        if (rule.ignoreWechatDnd) return false
-        return runCatching {
-            WeChatApis.conversations()?.getWechatDoNotDisturbState(talker)
-        }.getOrNull()
-    }
-
-    private fun isHchatNotification(notification: Notification): Boolean {
-        val extras = notification.extras
-        return extras?.getBoolean(MARK_HCHAT, false) == true ||
-            extras?.getBoolean(MARK_KEYWORD_NOTIFICATION, false) == true ||
-            (Build.VERSION.SDK_INT >= 26 &&
-                (notification.channelId?.startsWith(CHANNEL_PREFIX) == true ||
-                    notification.channelId?.startsWith(KEYWORD_CHANNEL_PREFIX) == true))
-    }
-
-    private fun displayName(talker: String): String {
-        return NotificationNameResolver.displayName(talker)
-    }
-
-    private fun soundUri(value: String): Uri? {
-        return runCatching {
-            if (value.isBlank()) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            else Uri.parse(value)
-        }.getOrNull()
-    }
-
-    fun freezeRingtoneUri(context: Context, rawUri: String): String {
-        if (rawUri.isBlank()) return ""
-        val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return rawUri
-        val scheme = uri.scheme.orEmpty()
-        if (!scheme.equals("content", ignoreCase = true)) return rawUri
-        return runCatching {
-            val dir = File(context.getExternalFilesDir(null), "custom_notification_ringtones").apply { mkdirs() }
-            val base = uri.lastPathSegment
-                ?.let { Uri.decode(it) }
-                ?.substringAfterLast('/')
-                ?.substringAfterLast(':')
-                ?.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
-                ?.takeIf { it.isNotBlank() }
-                ?: "ringtone_${System.currentTimeMillis()}"
-            val name = if (base.contains('.')) base else "$base.mp3"
-            val dst = File(dir, name)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(dst, false).use { output -> input.copyTo(output) }
-            } ?: return@runCatching rawUri
-            Uri.fromFile(dst).toString()
-        }.getOrDefault(rawUri)
-    }
-
-    private fun playManualNotificationSound(context: Context, uri: Uri?) {
-        if (uri == null) return
-        val now = System.currentTimeMillis()
-        if (now - lastManualSoundAt < 1200L) return
-        lastManualSoundAt = now
-        mainHandler.post {
-            val ringtone = runCatching { RingtoneManager.getRingtone(context, uri) }.getOrNull() ?: return@post
-            runCatching {
-                @Suppress("DEPRECATION")
-                ringtone.setStreamType(android.media.AudioManager.STREAM_NOTIFICATION)
-            }
-            runCatching { ringtone.play() }
-            mainHandler.postDelayed({ stopRingtone(ringtone) }, 3500L)
-        }
-    }
-
-    private fun stopRingtone(ringtone: Ringtone) {
-        runCatching {
-            if (ringtone.isPlaying) ringtone.stop()
-        }
-    }
-
-    private fun chatPendingIntent(context: Context, talker: String, id: Int): PendingIntent? {
-        val intents = buildChatOpenIntents(context, talker)
-        if (intents.isEmpty()) return null
-        var flags = PendingIntent.FLAG_UPDATE_CURRENT
-        if (Build.VERSION.SDK_INT >= 23) flags = flags or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getActivities(context, id, intents.toTypedArray(), flags)
-    }
-
-    private fun buildChatOpenIntents(context: Context, talker: String): List<Intent> {
-        val result = ArrayList<Intent>()
-        val home = Intent().apply {
-            component = ComponentName(context.packageName, "com.tencent.mm.ui.LauncherUI")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        result += home
-        if (talker.isNotBlank()) {
-            result += Intent().apply {
-                component = ComponentName(context.packageName, "com.tencent.mm.ui.chatting.ChattingUI")
-                putExtra("Chat_User", talker)
-                putExtra("Chat_Mode", 1)
-                putExtra("finish_direct", true)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-        }
-        return result
-    }
-
-    private fun nextNotifyId(talker: String): Int {
-        val seq = notifySeq.updateAndGet { if (it >= 999999) 1 else it + 1 }
-        val raw = 0x4A000000L or ((talker.hashCode().toLong() and 0x3ffL) shl 20) or (seq.toLong() and 0xfffffL)
-        return (raw and 0x7fffffffL).toInt()
-    }
-
-    private fun mergedNotifyId(talker: String): Int {
-        return 0x4B000000 or (talker.hashCode() and 0x00ffffff)
-    }
-
-
-    private fun loadAvatarBitmap(context: Context, talker: String): Bitmap? {
-        if (talker.isBlank()) return null
-        if (CustomFriendAvatarSettings.notificationsEnabled(context)) {
-            CustomFriendAvatarStore.loadBitmap(context, talker)?.let { return it }
-        }
-        if (avatarCache.containsKey(talker)) return avatarCache[talker]
-        val contacts = WeChatApis.contact().contacts()
-        val primary = contacts?.getAvatarUrl(talker, true).orEmpty()
-        val backup = contacts?.getAvatarUrl(talker, false).orEmpty()
-        val bitmap = avatarSources(context, talker, primary, backup).firstNotNullOfOrNull { source ->
-            loadBitmap(source)
-        }
-        avatarCache[talker] = bitmap
-        return bitmap
-    }
-
-    private fun avatarSources(context: Context, wxId: String, primary: String, backup: String): List<String> {
-        val result = LinkedHashSet<String>()
-        if (primary.isNotBlank()) result += primary
-        if (backup.isNotBlank()) result += backup
-        localAvatarPath(context, wxId, hd = false)?.let { result += it }
-        localAvatarPath(context, wxId, hd = true)?.let { result += it }
-        return result.toList()
-    }
-
-    private fun localAvatarPath(context: Context, wxId: String, hd: Boolean): String? {
-        val root = avatarRoot ?: resolveAvatarRoot().also { avatarRoot = it } ?: return null
-        val hash = md5Lower(wxId) ?: return null
-        return buildString {
-            append(root.trimEnd('/'))
-            append('/')
-            append(hash.substring(0, 2))
-            append('/')
-            append(hash.substring(2, 4))
-            append("/user_")
-            if (hd) append("hd_")
-            append(hash)
-            append(".png")
-        }.takeIf { File(it).exists() }
-    }
-
-    private fun resolveAvatarRoot(): String? {
-        val database = WeChatApis.database() ?: return null
-        val rows = runCatching { database.query("PRAGMA database_list", null) }.getOrDefault(emptyList())
-        for (row in rows) {
-            val filePath = row["file"]?.toString().orEmpty()
-            if (filePath.isBlank()) continue
-            val parent = File(filePath).parentFile ?: continue
-            val avatarDir = File(parent, "avatar")
-            if (avatarDir.isDirectory || parent.isDirectory) return avatarDir.absolutePath
-        }
-        return null
-    }
-
-    private fun loadBitmap(value: String): Bitmap? {
-        return runCatching {
-            if (value.startsWith("http://") || value.startsWith("https://")) {
-                val connection = URL(value).openConnection()
-                connection.connectTimeout = 3000
-                connection.readTimeout = 3000
-                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
-            } else {
-                File(value).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath) }
-            }
-        }.getOrNull()
-    }
-
-    private fun md5Lower(value: String): String? {
-        return runCatching {
-            val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-            buildString(digest.size * 2) {
-                for (b in digest) {
-                    append(((b.toInt() ushr 4) and 0xF).toString(16))
-                    append((b.toInt() and 0xF).toString(16))
-                }
-            }
-        }.getOrNull()
-    }
 
     private data class NotifyPayload(
         val title: String,
@@ -1715,3 +1471,4 @@ object CustomNotificationRuntime {
         val createdAt: Long
     )
 }
+

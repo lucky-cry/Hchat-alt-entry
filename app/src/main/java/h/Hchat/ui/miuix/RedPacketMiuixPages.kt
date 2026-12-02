@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import h.Hchat.hooks.items.customnotify.CustomNotificationRuntime
+import h.Hchat.hooks.items.customnotify.freezeRingtoneUri
 import h.Hchat.hooks.items.payment.core.PaymentTemplateTimeFormatter
 import h.Hchat.hooks.items.payment.core.RedPacketRuleBinding
 import h.Hchat.hooks.items.payment.core.RedPacketRuleConfig
@@ -681,7 +682,7 @@ internal fun RedPacketMiuixPage(
                                     val onPicked: (String) -> Unit = { uri ->
                                         if (uri.isNotBlank()) {
                                             val storedUri = if (mode == RedPacketSettings.NOTIFY_SOUND_MODE_CUSTOM) {
-                                                CustomNotificationRuntime.freezeRingtoneUri(context, uri)
+                                                freezeRingtoneUri(context, uri)
                                             } else {
                                                 uri
                                             }

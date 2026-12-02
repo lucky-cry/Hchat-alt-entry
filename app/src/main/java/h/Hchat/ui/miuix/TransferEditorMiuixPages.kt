@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import h.Hchat.hooks.items.customnotify.CustomNotificationRuntime
+import h.Hchat.hooks.items.customnotify.freezeRingtoneUri
 import h.Hchat.hooks.items.payment.transfer.AutoTransferSettings
 import h.Hchat.hooks.items.payment.transfer.TransferRuleBinding
 import h.Hchat.hooks.items.payment.transfer.TransferRuleConfig
@@ -356,7 +357,7 @@ internal fun TransferNotificationSettingsCard(
                         if (uri.isNotBlank()) {
                             onSoundUri(
                                 if (soundMode == AutoTransferSettings.NOTIFY_SOUND_MODE_CUSTOM) {
-                                    CustomNotificationRuntime.freezeRingtoneUri(context, uri)
+                                    freezeRingtoneUri(context, uri)
                                 } else uri
                             )
                         }
