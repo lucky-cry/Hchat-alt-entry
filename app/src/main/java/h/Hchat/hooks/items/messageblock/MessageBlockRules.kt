@@ -222,4 +222,3 @@ internal object MessageBlockRules {
             message.isVideoNumberVideo()
     }
 }
-

@@ -105,4 +105,3 @@ class MessageBlockFeature : BaseFeature() {
         const val ID = "message_block"
     }
 }
-
