@@ -1443,45 +1443,11 @@ object ConversationGroupRuntime {
         return NativeGroupTitleSupport.nativeGroupTalker(fragment) != null
     }
 
-    private fun snapshot(
-        groups: List<ConversationGroup>,
-        groupId: String,
-        records: Map<String, ConversationRecord>,
-        effectiveConversationIds: Map<String, List<String>>
-    ): GroupSnapshot {
-        val ids = descendantConversationIds(groups, groupId, effectiveConversationIds)
-        val groupRecords = ids.mapNotNull(records::get)
-        return GroupSnapshot(
-            totalConversations = groupRecords.size,
-            unreadCount = groupRecords.sumOf { it.unreadCount.coerceAtLeast(0).toLong() }
-                .coerceAtMost(Int.MAX_VALUE.toLong())
-                .toInt(),
-            mutedUnreadCount = groupRecords.sumOf {
-                if (it.wechatMuted) it.unreadCount.coerceAtLeast(0).toLong() else 0L
-            }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            latest = groupRecords.maxByOrNull { it.conversationTime }
-        )
-    }
-
     internal fun descendantConversationIds(
         groups: List<ConversationGroup>,
         rootId: String,
         effectiveConversationIds: Map<String, List<String>> = emptyMap()
-    ): Set<String> {
-        val byParent = groups.groupBy { it.parentId }
-        val byId = groups.associateBy { it.id }
-        val result = linkedSetOf<String>()
-        val visited = hashSetOf<String>()
-        fun collect(id: String) {
-            if (!visited.add(id)) return
-            val group = byId[id]
-            (effectiveConversationIds[id] ?: group?.conversationIds).orEmpty()
-                .forEach { if (it.isNotBlank()) result.add(it) }
-            byParent[id].orEmpty().forEach { collect(it.id) }
-        }
-        collect(rootId)
-        return result
-    }
+    ): Set<String> = ConversationGroupSnapshotSupport.descendantConversationIds(groups, rootId, effectiveConversationIds)
 
     private fun loadRecords(ids: Collection<String>): Map<String, ConversationRecord> {
         if (ids.isEmpty()) return emptyMap()
@@ -1711,7 +1677,7 @@ object ConversationGroupRuntime {
         val records = if (enabled) loadRecords(effectiveConversationIds.values.flatten()) else emptyMap()
         val activeGroups = if (enabled) {
             groups.mapNotNull { group ->
-                val state = snapshot(groups, group.id, records, effectiveConversationIds)
+                val state = ConversationGroupSnapshotSupport.snapshot(groups, group.id, records, effectiveConversationIds)
                 group.takeIf { state.totalConversations > 0 || it.showEmpty }?.let { it to state }
             }
         } else {
@@ -2241,13 +2207,6 @@ object ConversationGroupRuntime {
         UNBOTTOM,
         EXTENSION
     }
-
-    private data class GroupSnapshot(
-        val totalConversations: Int,
-        val unreadCount: Int,
-        val mutedUnreadCount: Int,
-        val latest: ConversationRecord?
-    )
 
     private data class UpsertResult(
         val success: Boolean,
