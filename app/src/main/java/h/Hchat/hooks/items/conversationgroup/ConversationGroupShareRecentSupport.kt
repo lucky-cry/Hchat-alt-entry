@@ -115,4 +115,23 @@ internal object ConversationGroupShareRecentSupport {
         queryDepth.remove()
         expanding.remove()
     }
+
+    fun shareGroupedConversationIds(
+        context: android.content.Context,
+        effective: Map<String, List<String>>
+    ): Set<String> {
+        val groups = ConversationGroupStore.load(context)
+        val configured = groups.asSequence()
+            .flatMap { group -> (effective[group.id] ?: group.conversationIds).asSequence() }
+            .filter { it.isNotBlank() && !ConversationGroupRuntime.isVirtualTalker(it) }
+            .toSet()
+        val persisted = h.Hchat.hooks.api.core.WeChatApis.database()?.query(
+            "SELECT username FROM rconversation WHERE parentRef LIKE ?",
+            arrayOf("wxid_hchat_group_%")
+        ).orEmpty().asSequence()
+            .map { row -> ConversationGroupUtils.value(row, "username") }
+            .filter { it.isNotBlank() && !ConversationGroupRuntime.isVirtualTalker(it) }
+            .toSet()
+        return persisted + configured
+    }
 }

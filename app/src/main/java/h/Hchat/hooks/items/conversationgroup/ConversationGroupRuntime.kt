@@ -1433,19 +1433,10 @@ object ConversationGroupRuntime {
 
     private fun shareGroupedConversationIds(context: Context): Set<String> {
         val groups = ConversationGroupStore.load(context)
-        val effective = effectiveConversationIdsForPicker(groups)
-        val configured = groups.asSequence()
-            .flatMap { group -> (effective[group.id] ?: group.conversationIds).asSequence() }
-            .filter { it.isNotBlank() && !isVirtualTalker(it) }
-            .toSet()
-        val persisted = WeChatApis.database()?.query(
-            "SELECT username FROM rconversation WHERE parentRef LIKE ?",
-            arrayOf("$VIRTUAL_PREFIX%")
-        ).orEmpty().asSequence()
-            .map { row -> ConversationGroupUtils.value(row, "username") }
-            .filter { it.isNotBlank() && !isVirtualTalker(it) }
-            .toSet()
-        return persisted + configured
+        return ConversationGroupShareRecentSupport.shareGroupedConversationIds(
+            context,
+            effectiveConversationIdsForPicker(groups)
+        )
     }
 
     private fun updateNativeGroupTitle(fragment: Any?, context: Context) {
