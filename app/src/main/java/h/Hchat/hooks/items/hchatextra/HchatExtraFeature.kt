@@ -269,7 +269,7 @@ private class HchatExtraHooker(
         if (bindMethod != null) {
             hooked = hookAfterOnce(bindMethod) { param ->
                 if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookAfterOnce
-                bindRedPacketRecordTime(param.args?.getOrNull(0), param.args?.getOrNull(1))
+                HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, ::findRootView, ::methodsRecursive, ::fieldsRecursive)
             } || hooked
         }
 
@@ -534,23 +534,6 @@ private class HchatExtraHooker(
 
     private fun methodCacheKey(): String {
         return DexMethodCache.runtimeKey(context.hostContext(), context.hostClassLoader())
-    }
-
-    private fun bindRedPacketRecordTime(holder: Any?, record: Any?) {
-        val timestamp = HchatExtraRedPacketTimeBinder.timestampFromRecord(record, ::fieldsRecursive) ?: return
-        HchatExtraRedPacketTimeBinder.bind(
-            holder = holder,
-            timestamp = timestamp,
-            hostContext = context.hostContext(),
-            isEnabled = {
-                enabled(
-                    HchatExtraSettings.KEY_RED_PACKET_DETAILS,
-                    HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS
-                )
-            },
-            findRoot = ::findRootView,
-            methodsOf = ::methodsRecursive
-        )
     }
 
     private fun bindBottomMessageDetails(

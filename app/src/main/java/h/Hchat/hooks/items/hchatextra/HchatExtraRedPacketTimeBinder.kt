@@ -181,4 +181,24 @@ internal object HchatExtraRedPacketTimeBinder {
             fieldsOf
         )
     }
+
+    fun bindRecord(
+        holder: Any?,
+        record: Any?,
+        hostContext: android.content.Context,
+        isEnabled: () -> Boolean,
+        findRoot: (Any) -> android.view.View?,
+        methodsOf: (Class<*>?) -> List<java.lang.reflect.Method>,
+        fieldsOf: (Class<*>?) -> List<java.lang.reflect.Field>
+    ) {
+        val timestamp = timestampFromRecord(record, fieldsOf) ?: return
+        bind(
+            holder = holder,
+            timestamp = timestamp,
+            hostContext = hostContext,
+            isEnabled = isEnabled,
+            findRoot = findRoot,
+            methodsOf = methodsOf
+        )
+    }
 }
