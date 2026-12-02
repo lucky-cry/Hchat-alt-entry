@@ -429,6 +429,9 @@ import h.Hchat.hooks.items.script.market.PluginMarketReviewStatus
 import h.Hchat.hooks.items.script.market.PluginMarketUserIdentity
 import h.Hchat.hooks.items.script.agent.CodexSettings
 import h.Hchat.hooks.items.script.agent.ScriptPluginAgentClient
+import h.Hchat.hooks.items.script.agent.compact
+import h.Hchat.hooks.items.script.agent.fetchModels
+import h.Hchat.hooks.items.script.agent.testConnection
 import h.Hchat.hooks.items.script.agent.ScriptPluginAgentAttachment
 import h.Hchat.hooks.items.script.agent.ScriptPluginAgentChatMessage
 import h.Hchat.hooks.items.script.agent.ScriptPluginAgentConfig
@@ -2091,7 +2094,7 @@ fun ScriptPluginAgentWorkspacePage(
                 nativeHistorySnapshot,
                 protocolTranscriptSnapshot
             )
-            val result = ScriptPluginAgentClient.compact(
+            val result = compact(
                 config = config,
                 previousSummary = summarySnapshot,
                 messages = messagesToCompact,
@@ -2329,7 +2332,7 @@ fun ScriptPluginAgentWorkspacePage(
         testingConnection = true
         Toast.makeText(context, "正在测试连接", Toast.LENGTH_SHORT).show()
         Thread({
-            val result = ScriptPluginAgentClient.testConnection(config)
+            val result = testConnection(config)
             Handler(Looper.getMainLooper()).post {
                 testingConnection = false
                 result.onSuccess {
@@ -4891,7 +4894,7 @@ internal fun ScriptPluginAgentModelPickerPage(
         loading = true
         loadError = ""
         scope.launch {
-            val result = withContext(Dispatchers.IO) { ScriptPluginAgentClient.fetchModels(config) }
+            val result = withContext(Dispatchers.IO) { fetchModels(config) }
             loading = false
             result.onSuccess { fetched ->
                 models = fetched

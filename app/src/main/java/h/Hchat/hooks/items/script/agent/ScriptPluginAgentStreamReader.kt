@@ -15,7 +15,7 @@ fun readStream(
     cancellation: ScriptPluginAgentCancellation,
     onUpdate: (ScriptPluginAgentStreamUpdate) -> Unit,
     firstLine: String? = null
-): ScriptPluginAgentClient.StreamCapture {
+): StreamCapture {
     val content = StringBuilder()
     val reasoning = StringBuilder()
     val nativeToolCalls = LinkedHashMap<String, NativeToolCallBuilder>()
@@ -127,12 +127,12 @@ fun readStream(
     reader.useLines { lines -> lines.forEach(::consume) }
     pendingUpdate?.let { publish(it, force = true) }
     if (!streamCompleted) throw IOException("AI 流式响应意外中断")
-    return ScriptPluginAgentClient.StreamCapture(
+    return StreamCapture(
         content = content.toString(),
         reasoning = reasoning.toString(),
         nativeToolCalls = nativeToolCalls.values.mapNotNull { call ->
             call.name.takeIf { it.isNotBlank() }?.let {
-                ScriptPluginAgentClient.NativeToolCall(call.id, it, call.arguments.ifBlank { "{}" }, call.providerMetadata)
+                NativeToolCall(call.id, it, call.arguments.ifBlank { "{}" }, call.providerMetadata)
             }
         }
     )
