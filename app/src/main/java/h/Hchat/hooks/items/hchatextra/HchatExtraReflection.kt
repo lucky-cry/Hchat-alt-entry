@@ -2,6 +2,7 @@ package h.Hchat.hooks.items.hchatextra
 
 import android.content.Context
 import h.Hchat.utils.KavaReflector
+import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
 /** HchatExtra 里可复用的反射/文本小工具。 */
@@ -79,4 +80,25 @@ internal object HchatExtraReflection {
             content
         }
     }
+
+    fun methodsRecursive(clazz: Class<*>?): List<Method> {
+        val methods = ArrayList<Method>()
+        var current = clazz
+        while (current != null && current != Any::class.java) {
+            methods += KavaReflector.declaredMethods(current)
+            current = current.superclass
+        }
+        return methods
+    }
+
+    fun fieldsRecursive(clazz: Class<*>?): List<java.lang.reflect.Field> {
+        val fields = ArrayList<java.lang.reflect.Field>()
+        var current = clazz
+        while (current != null && current != Any::class.java) {
+            fields += KavaReflector.declaredFields(current)
+            current = current.superclass
+        }
+        return fields
+    }
+
 }

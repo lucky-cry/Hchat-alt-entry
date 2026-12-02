@@ -268,7 +268,7 @@ private class HchatExtraHooker(
         if (bindMethod != null) {
             hooked = hookAfterOnce(bindMethod) { param ->
                 if (!enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS)) return@hookAfterOnce
-                HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, ::findRootView, ::methodsRecursive, ::fieldsRecursive)
+                HchatExtraRedPacketTimeBinder.bindRecord(param.args?.getOrNull(0), param.args?.getOrNull(1), context.hostContext(), { enabled(HchatExtraSettings.KEY_RED_PACKET_DETAILS, HchatExtraSettings.DEFAULT_RED_PACKET_DETAILS) }, ::findRootView, HchatExtraReflection::methodsRecursive, HchatExtraReflection::fieldsRecursive)
             } || hooked
         }
 
@@ -336,7 +336,7 @@ private class HchatExtraHooker(
                 HchatExtraGroupHistory.installFromList(activity, context)
             } || hooked
         }
-        methodsRecursive(clazz).firstOrNull { it.name == "onPreferenceTreeClick" }?.let { method ->
+        HchatExtraReflection.methodsRecursive(clazz).firstOrNull { it.name == "onPreferenceTreeClick" }?.let { method ->
             hooked = hookOnce(method) { param ->
                 val activity = param.thisObject as? Activity ?: return@hookOnce
                 if (!enabled(HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY, HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY)) return@hookOnce
@@ -951,7 +951,7 @@ private class HchatExtraHooker(
 
     private fun findHolderTextView(holder: Any, fieldName: String, cache: ConcurrentHashMap<Class<*>, Field>): TextView? {
         cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? TextView }
-        val field = fieldsRecursive(holder.javaClass).firstOrNull {
+        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
             it.name == fieldName && TextView::class.java.isAssignableFrom(it.type)
         } ?: return null
         cache[holder.javaClass] = field
@@ -964,7 +964,7 @@ private class HchatExtraHooker(
         cache: ConcurrentHashMap<Class<*>, Field>
     ): View? {
         cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? View }
-        val field = fieldsRecursive(holder.javaClass).firstOrNull {
+        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
             it.name == fieldName && View::class.java.isAssignableFrom(it.type)
         } ?: return null
         cache[holder.javaClass] = field
@@ -1011,7 +1011,7 @@ private class HchatExtraHooker(
         val holderClass = holder.javaClass
         val method = holderMainContainerMethodCache[holderClass] ?: run {
             if (holderWithoutMainContainerMethod.contains(holderClass)) return null
-            val resolved = methodsRecursive(holderClass).firstOrNull { candidate ->
+            val resolved = HchatExtraReflection.methodsRecursive(holderClass).firstOrNull { candidate ->
                 candidate.name == "getMainContainerView" &&
                     candidate.parameterTypes.isEmpty() &&
                     View::class.java.isAssignableFrom(candidate.returnType)
@@ -1049,7 +1049,7 @@ private class HchatExtraHooker(
         val rootView = findRootView(holder)
         val clickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache)
         val fields = holderContentFieldCache.getOrPut(holder.javaClass) {
-            fieldsRecursive(holder.javaClass)
+            HchatExtraReflection.fieldsRecursive(holder.javaClass)
                 .filter { View::class.java.isAssignableFrom(it.type) }
                 .filterNot { isAuxiliaryMessageViewField(it.name) }
         }
@@ -1098,26 +1098,6 @@ private class HchatExtraHooker(
         if (view.contentDescription?.toString().orEmpty().contains("avatar", ignoreCase = true)) score -= 600
         if (width in 1..HchatExtraReflection.dp(view.context, 72f) && height in 1..HchatExtraReflection.dp(view.context, 72f)) score -= 500
         return score
-    }
-
-    private fun methodsRecursive(clazz: Class<*>?): List<Method> {
-        val methods = ArrayList<Method>()
-        var current = clazz
-        while (current != null && current != Any::class.java) {
-            methods += KavaReflector.declaredMethods(current)
-            current = current.superclass
-        }
-        return methods
-    }
-
-    private fun fieldsRecursive(clazz: Class<*>?): List<java.lang.reflect.Field> {
-        val fields = ArrayList<java.lang.reflect.Field>()
-        var current = clazz
-        while (current != null && current != Any::class.java) {
-            fields += KavaReflector.declaredFields(current)
-            current = current.superclass
-        }
-        return fields
     }
 
     companion object {
