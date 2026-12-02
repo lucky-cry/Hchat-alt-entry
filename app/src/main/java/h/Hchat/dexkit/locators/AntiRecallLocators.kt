@@ -33,6 +33,20 @@ internal object AntiRecallLocators {
     fun findRevokeEntries(context: FeatureContext, strings: Array<out String>): List<MethodData> =
         find(context, MethodMatcher().usingStrings(strings.toList()))
 
+    /** WeChat 把 `sysmsg` 写入消息库的入口；用于按 WeKit 方案拦截撤回系统消息。 */
+    fun findSysMsgInsertMethods(context: FeatureContext): List<MethodData> =
+        find(
+            context,
+            MethodMatcher().usingStrings(
+                listOf(
+                    "will insert sysmsg from:",
+                    "content null, cannot to insert sysmsg!",
+                    "failed to insert sysmsg",
+                    "sysmsg inserted"
+                )
+            )
+        )
+
     private fun find(context: FeatureContext, matcher: MethodMatcher): List<MethodData> =
         DexLocate.guard(
             "AntiRecallLocators",
