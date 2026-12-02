@@ -456,18 +456,18 @@ class AntiRecallFeature : BaseFeature() {
         if (featureContext == null) return
         val key = messageRecallKey(message)
         if (key == null) {
-            // Adapter 的 payload/外层绑定会再派发一次 null message，但不是“该行
-            // 已变成空行”。如果这里直接清理，会把刚延迟加上的撤回标记立刻抹掉，
-            // 表现为打开聊天页闪一下“已撤回”。
-            if (message == null) return
-            boundMessageRows.remove(root)
-            bindVersions.remove(root)
-            clearRowStyle(root)
+            // 绑定事件会重复派发：Adapter payload / 外层绑定 / 非消息对象都会走到这里。
+            // 它们不代表“该行换成了其它消息”，一旦这里 clearRowStyle，就会把刚打上的
+            // “已撤回”徽标抹掉，表现就是标记时有时无。行复用由下面的显式清理负责。
             return
         }
         boundMessageRows[root] = message
         val version = System.nanoTime()
         bindVersions[root] = version
+        if (!recalledKeys.contains(key)) {
+            // 行被复用给一条未撤回消息：先立即摘掉上一轮的徽标，避免滚动时错位。
+            clearRowStyle(root)
+        }
         val messageTalker = key.substringBefore(':')
         val generation = chatPageGeneration
         // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
