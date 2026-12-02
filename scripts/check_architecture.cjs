@@ -17,6 +17,11 @@ function walk(directory, result = []) {
     return result;
 }
 
+// 第三方 vendored 代码（BeanShell）不参与自有代码的规模门禁。
+function isVendored(rel) {
+    return rel.startsWith('app/src/main/java/bsh/');
+}
+
 function relative(file) {
     return path.relative(root, file).split(path.sep).join('/');
 }
@@ -32,6 +37,7 @@ const uiEntry = [];
 for (const file of sources) {
     const text = readLines(file);
     const rel = relative(file);
+    if (isVendored(rel)) continue;
     const lines = text.split('\n').length;
     size.set(rel, lines);
     const calls = (text.match(/dexKitBridge\(\)\.findMethod\(/g) || []).length;

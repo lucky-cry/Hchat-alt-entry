@@ -1,13 +1,6 @@
 {
-  "generatedAt": "2026-12-02T09:52:39.122Z",
+  "generatedAt": "2026-12-02T10:05:48.381Z",
   "files": {
-    "app/src/main/java/bsh/Interpreter.java": 1661,
-    "app/src/main/java/bsh/NameSpace.java": 1679,
-    "app/src/main/java/bsh/Parser.java": 8823,
-    "app/src/main/java/bsh/ParserTokenManager.java": 2331,
-    "app/src/main/java/bsh/Reflect.java": 1362,
-    "app/src/main/java/bsh/org/objectweb/asm/Frame.java": 1468,
-    "app/src/main/java/bsh/org/objectweb/asm/MethodWriter.java": 2069,
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
     "app/src/main/java/h/Hchat/hooks/api/message/WeChatMessageApi.java": 1468,
@@ -46,7 +39,6 @@
     "app/src/main/java/h/Hchat/ui/miuix/MomentsFakeMiuixPages.kt": 1328,
     "app/src/main/java/h/Hchat/ui/miuix/NotificationSpeechZombieMiuixPages.kt": 1565,
     "app/src/main/java/h/Hchat/ui/miuix/PickerMiuixPages.kt": 1658,
-    "app/src/main/java/h/Hchat/ui/miuix/PluginMarketUi.kt": 2780,
     "app/src/main/java/h/Hchat/ui/miuix/ProfileMiuixPages.kt": 1840,
     "app/src/main/java/h/Hchat/ui/miuix/RedPacketMiuixPages.kt": 2172,
     "app/src/main/java/h/Hchat/ui/miuix/ScheduledTaskMiuixPages.kt": 1755,
