@@ -562,36 +562,9 @@ public class DexFinder {
     }
 
     /** 缓存作废后清掉全部 locator 字段，避免非关键旧值让全量解析短路。 */
-    private void clearAllLocatorFieldsForReparse() {
-        for (java.lang.reflect.Field field : DexFinder.class.getDeclaredFields()) {
-            int modifiers = field.getModifiers();
-            if (java.lang.reflect.Modifier.isStatic(modifiers)
-                    || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
-            try {
-                Class<?> type = field.getType();
-                if (type == Method.class || type == Constructor.class || type == Class.class) {
-                    field.setAccessible(true);
-                    field.set(this, null);
-                } else if (java.util.List.class.isAssignableFrom(type)) {
-                    field.setAccessible(true);
-                    field.set(this, new ArrayList<>());
-                } else if (type == boolean.class
-                        && !"resolvedAll".equals(field.getName())
-                        && !"cacheLoadAttempted".equals(field.getName())) {
-                    field.setAccessible(true);
-                    field.setBoolean(this, false);
-                }
-            } catch (Throwable e) {
-                h.Hchat.utils.HLog.wRateLimited(
-                        "dex.clearLocator." + field.getName(),
-                        TAG + " 清理缓存字段失败: " + field.getName() + " " + e.getMessage(), e);
-            }
-        }
-    }
-
     /** 缓存作废后清掉关键字段，确保接下来的全量解析不会因旧值短路。 */
     private void resetCriticalForReparse() {
-        clearAllLocatorFieldsForReparse();
+        DexFinderCacheSupport.clearLocatorFields(this);
         sqliteDbWrapperClass = null;
         if (addMsgClasses != null) addMsgClasses.clear();
         emojiSendMethod = null;
