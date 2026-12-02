@@ -52,9 +52,9 @@ import java.util.function.Consumer
 
 object ScriptPluginRuntime {
     private const val TAG = "[Hchat:Script]"
-    private const val MAIN_FILE = "main.java"
-    private const val INFO_FILE = "info.prop"
-    private const val README_FILE = "README.md"
+    internal const val MAIN_FILE = "main.java"
+    internal const val INFO_FILE = "info.prop"
+    internal const val README_FILE = "README.md"
     private const val RELOAD_DEBOUNCE_MS = 500L
     private const val INITIAL_LOAD_READY_TIMEOUT_MS = 30_000L
     private const val INITIAL_LOAD_POLL_MIN_MS = 250L
@@ -73,10 +73,7 @@ object ScriptPluginRuntime {
     private var runtimeProcess = PROCESS_MAIN
     @Volatile
     private var runtimeProcessName = ""
-    @Volatile
-    private var scriptRootObserver: FileObserver? = null
     private val loadedPlugins = ConcurrentHashMap<String, LoadedPlugin>()
-    private val pluginDirObservers = ConcurrentHashMap<String, FileObserver>()
     private val reloadTasks = ConcurrentHashMap<String, Runnable>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val protobufListenerLock = Any()
@@ -416,7 +413,7 @@ object ScriptPluginRuntime {
 
     @Synchronized
     fun refreshPluginObserver(context: Context, pluginId: String) {
-        pluginDirObservers.remove(pluginId)?.stopWatching()
+        ScriptPluginObservers.removeDir(pluginId)
         reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
         startPluginObservers(context.applicationContext ?: context)
     }
@@ -1668,63 +1665,15 @@ object ScriptPluginRuntime {
         )
     }
 
-    @Synchronized
     private fun startPluginObservers(context: Context) {
         val root = ensureDirs(context)
-        if (scriptRootObserver == null) {
-            scriptRootObserver = object : FileObserver(
-                root.absolutePath,
-                CREATE or DELETE or MOVED_TO or MOVED_FROM or DELETE_SELF or MOVE_SELF
-            ) {
-                override fun onEvent(event: Int, path: String?) {
-                    refreshPluginDirObservers(root)
-                    ScriptPluginCatalogEvents.notifyChanged()
-                }
-            }.also { it.startWatching() }
-        }
-        refreshPluginDirObservers(root)
-    }
-
-    @Synchronized
-    private fun refreshPluginDirObservers(root: File) {
-        val currentIds = root.listFiles()
-            ?.asSequence()
-            ?.filter(ScriptPluginCatalog::isPluginDirectory)
-            ?.map { it.name }
-            ?.toSet()
-            ?: emptySet()
-        val stale = pluginDirObservers.keys.filter { it !in currentIds }
-        for (pluginId in stale) {
-            pluginDirObservers.remove(pluginId)?.stopWatching()
+        ScriptPluginObservers.start(
+            root,
+            ScriptPluginCatalogEvents::notifyChanged,
+            ::schedulePluginReload
+        ) { pluginId ->
             reloadTasks.remove(pluginId)?.let { mainHandler.removeCallbacks(it) }
         }
-        root.listFiles()
-            ?.filter(ScriptPluginCatalog::isPluginDirectory)
-            ?.forEach { dir ->
-                if (pluginDirObservers.containsKey(dir.name)) return@forEach
-                val observer = object : FileObserver(
-                    dir.absolutePath,
-                    CLOSE_WRITE or CREATE or DELETE or MOVED_TO or MOVED_FROM or DELETE_SELF or MOVE_SELF
-                ) {
-                    override fun onEvent(event: Int, path: String?) {
-                        val fileName = path?.substringAfterLast('/') ?: ""
-                        if (fileName.isEmpty()) {
-                            ScriptPluginCatalogEvents.notifyChanged()
-                            return
-                        }
-                        if (fileName == MAIN_FILE) {
-                            ScriptPluginCatalogEvents.notifyChanged()
-                            schedulePluginReload(dir.name)
-                            return
-                        }
-                        if (fileName == INFO_FILE || fileName == README_FILE) {
-                            ScriptPluginCatalogEvents.notifyChanged()
-                        }
-                    }
-                }
-                observer.startWatching()
-                pluginDirObservers[dir.name] = observer
-            }
     }
 
     private fun schedulePluginReload(pluginId: String) {
