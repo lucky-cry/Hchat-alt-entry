@@ -128,7 +128,6 @@ private class HchatExtraHooker(
     private val hookedClasses = Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
     private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
     private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
-    private val messageDetailsFailureKeys = ConcurrentHashMap.newKeySet<String>()
     private val messageDetailsBindStates = ThreadLocal<ArrayDeque<MessageDetailsBindState>>()
     @Volatile private var messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
     @Volatile private var hideSelfAvatar = hideAvatarPrefs.getBoolean(
@@ -517,7 +516,7 @@ private class HchatExtraHooker(
         if (nativeMessage == null) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
                 removeMessageDetailsFromRoot(root)
-                logMessageDetailsFailure("message", holder, root)
+                MessageDetailsBindingDiagnostics.logFailure("message", holder, root)
             }
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, capturedHolder)
             return false
@@ -536,25 +535,11 @@ private class HchatExtraHooker(
         if (!inserted) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
                 removeMessageDetailsFromRoot(root)
-                logMessageDetailsFailure("layout", viewTag, root)
+                MessageDetailsBindingDiagnostics.logFailure("layout", viewTag, root)
             }
             scheduleMessageDetailsRetry(root, bindObject, args, attempt, viewTag, nativeMessage)
         }
         return inserted
-    }
-
-    private fun logMessageDetailsFailure(reason: String, holder: Any, root: View) {
-        val key = "$reason|${holder.javaClass.name}"
-        if (!messageDetailsFailureKeys.add(key)) return
-        val hasTime = MessageDetailsHolderLocator.findTimeTextView(holder) != null
-        val hasAvatar = HchatExtraAvatarLocator.findHolderAvatarView(holder) != null || HchatExtraAvatarLocator.findChattingAvatarView(root) != null
-        val hasClickArea = MessageDetailsContentViewLocator.findClickArea(holder) != null
-        logger(
-            "消息详情绑定失败 reason=$reason holder=${holder.javaClass.name} " +
-                "root=${root.javaClass.name} " +
-                "time=$hasTime avatar=$hasAvatar clickArea=$hasClickArea",
-            null
-        )
     }
 
     private fun scheduleMessageDetailsRetry(
