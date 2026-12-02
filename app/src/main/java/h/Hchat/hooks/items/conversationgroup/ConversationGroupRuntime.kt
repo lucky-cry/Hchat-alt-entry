@@ -246,7 +246,7 @@ object ConversationGroupRuntime {
                 }
                 val rootGroups = ConversationGroupStore.load(context.hostContext())
                     .filter { it.parentId == null }
-                param.result = ConversationGroupReorderSupport.reorderVirtualGroupRows(filterProjectedOfficialRows(context.hostContext(), cursor), rootGroups, ::virtualTalker)
+                param.result = ConversationGroupReorderSupport.reorderVirtualGroupRows(ConversationGroupOfficialProjectionSupport.filter(context.hostContext(), cursor, projectedOfficialSnapshot(context.hostContext()), ::virtualTalker), rootGroups, ::virtualTalker)
             }
         })
         HLog.i("$TAG query Hook 完成=$queryInstalled")
@@ -302,7 +302,7 @@ object ConversationGroupRuntime {
                     .orEmpty().filterIsInstance<String>().toSet()
                 val limit = param.args?.getOrNull(3) as? Int ?: 0
                 val merged = if (param.args?.getOrNull(0) == 0) {
-                    mergeProjectedOfficialRows(context.hostContext(), parent, cursor, excluded, limit)
+                    ConversationGroupOfficialProjectionSupport.merge(context.hostContext(), parent, cursor, excluded, limit, projectedOfficialSnapshot(context.hostContext()), ::virtualTalker)
                 } else cursor
                 param.result = ConversationGroupReorderSupport.reorderNativeGroupCursor(context.hostContext(), parent, merged, ::virtualTalker, ::isVirtualTalker)
             }
@@ -1213,48 +1213,6 @@ object ConversationGroupRuntime {
         }
     }
 
-    private fun filterProjectedOfficialRows(context: Context, cursor: Cursor): Cursor {
-        if (ConversationGroupHomeProjection.hasTabFilterInQuery()) return cursor
-        val snapshot = projectedOfficialSnapshot(context) ?: return cursor
-        return runCatching {
-            ConversationGroupOfficialCursor.filter(cursor, snapshot.hiddenHomeIds)
-        }.onFailure { HLog.e("$TAG 过滤首页公众号分组投影失败", it) }.getOrDefault(cursor)
-    }
-
-    private fun mergeProjectedOfficialRows(
-        context: Context,
-        parentTalker: String,
-        cursor: Cursor,
-        excluded: Set<String>,
-        limit: Int
-    ): Cursor {
-        val snapshot = projectedOfficialSnapshot(context) ?: return cursor
-        val group = snapshot.groups.firstOrNull { virtualTalker(it.id) == parentTalker } ?: return cursor
-        val ids = snapshot.conversationIds[group.id].orEmpty()
-            .filter { it in snapshot.projectedOfficialIds && it !in excluded }
-        if (ids.isEmpty()) return cursor
-        val database = WeChatApis.database() ?: return cursor
-        val extras = arrayListOf<Cursor>()
-        return try {
-            ids.distinct().chunked(400).forEach { chunk ->
-                val placeholders = List(chunk.size) { "?" }.joinToString(",")
-                extras += database.rawQuery(
-                    "SELECT * FROM rconversation WHERE username IN ($placeholders) " +
-                        "ORDER BY flag DESC, conversationTime DESC",
-                    chunk.toTypedArray()
-                ) ?: throw IllegalStateException("读取分组公众号会话失败")
-            }
-            if (snapshot.account != ConversationGroupStore.accountKey()) {
-                throw IllegalStateException("查询公众号期间账号已切换")
-            }
-            ConversationGroupOfficialCursor.merge(cursor, extras, limit)
-        } catch (error: Throwable) {
-            extras.forEach { runCatching { it.close() } }
-            HLog.e("$TAG 补入分组公众号会话失败", error)
-            cursor
-        }
-    }
-
     private fun refreshProjectedOfficialGroups(context: Context, account: String, parentTalkers: Set<String>) {
         if (parentTalkers.isEmpty()) return
         main.post {
@@ -1970,7 +1928,7 @@ object ConversationGroupRuntime {
         val changedGroupIds: Set<String>
     )
 
-    private data class EffectiveConversationSnapshot(
+    internal data class EffectiveConversationSnapshot(
         val account: String,
         val groups: List<ConversationGroup>,
         val conversationIds: Map<String, List<String>>,
