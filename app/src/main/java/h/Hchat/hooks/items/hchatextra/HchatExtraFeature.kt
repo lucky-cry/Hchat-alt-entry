@@ -29,6 +29,7 @@ import android.widget.Toast
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.MessageDetailsLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.model.WeChatMessage
 import h.Hchat.hooks.api.model.WeChatMessageTypes
@@ -42,9 +43,7 @@ import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
 import org.json.JSONObject
 import org.luckypray.dexkit.query.FindClass
-import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.result.MethodData
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -286,16 +285,8 @@ private class HchatExtraHooker(
             ?.takeIf { HchatExtraRedPacketTimeBinder.isRedPacketTimeFormatterMethod(it) }
             ?.let { return it }
         val method = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    searchPackages("com.tencent.mm.plugin.luckymoney.model")
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(listOf("HH:mm"))
-                        }
-                    )
-                }
-            ).mapNotNull { it.toRuntimeMethodOrNull() }
+            MessageDetailsLocators.findRedPacketTimeFormatter(context)
+                .mapNotNull { it.toRuntimeMethodOrNull() }
                 .firstOrNull { HchatExtraRedPacketTimeBinder.isRedPacketTimeFormatterMethod(it) }
         }.getOrElse {
             logger("红包详情时间格式化定位失败", it)
@@ -402,16 +393,8 @@ private class HchatExtraHooker(
         val methodCacheKey = methodCacheKey()
         DexMethodCache.load(methodPrefs, methodCacheKey, context.hostClassLoader(), cacheName)?.let { return it }
         val method = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    if (!searchPackage.isNullOrBlank()) searchPackages(searchPackage)
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(strings)
-                        }
-                    )
-                }
-            ).firstNotNullOfOrNull { it.toRuntimeMethodOrNull() }
+            MessageDetailsLocators.findMethodByStrings(context, strings, searchPackage)
+                .firstNotNullOfOrNull { it.toRuntimeMethodOrNull() }
         }.getOrElse {
             logger("DexKit定位失败: $cacheName", it)
             null
@@ -427,16 +410,8 @@ private class HchatExtraHooker(
             .filter { it.declaringClass == clazz }
         if (cached.isNotEmpty()) return cached
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            declaredClass(clazz.name)
-                            usingStrings(strings)
-                        }
-                    )
-                }
-            ).mapNotNull { it.toRuntimeMethodOrNull() }
+            MessageDetailsLocators.findMethodsInClass(context, clazz, strings)
+                .mapNotNull { it.toRuntimeMethodOrNull() }
         }.getOrElse {
             logger("DexKit定位失败: $cacheName", it)
             emptyList()

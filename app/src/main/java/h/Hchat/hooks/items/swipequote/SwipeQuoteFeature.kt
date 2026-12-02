@@ -21,6 +21,7 @@ import android.widget.Toast
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.QuoteLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.media.VoiceMessageDurationResolver
@@ -439,16 +440,8 @@ private class SwipeQuoteAdapter(
             .distinctBy { it.toGenericString() }
         if (cached.isNotEmpty()) return cached
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        declaredClass(MSG_RETRANSMIT_UI)
-                        usingStrings(listOf("sendResult", "SendMsgUsernames"))
-                    })
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter { isRetransmitDoneCandidate(it) }
+            QuoteLocators.findRetransmitDoneCandidates(context)
+                .filter { isRetransmitDoneCandidate(it) }
                 .distinctBy { it.toGenericString() }
         }.getOrDefault(emptyList())
         if (methods.isNotEmpty()) {
@@ -986,15 +979,7 @@ private class SwipeQuoteAdapter(
 
     private fun findMethodsByStrings(vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        usingStrings(strings.toList())
-                    })
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }
+            QuoteLocators.findMethodsByStrings(context, *strings)
         }.getOrElse {
             logger("左滑引用定位方法失败", it)
             emptyList()
@@ -1414,16 +1399,8 @@ private class SwipeQuoteAdapter(
                 return dexQuoteMethod
             }
         val located = runCatching {
-            context.dexKitBridge().findMethod(
-                org.luckypray.dexkit.query.FindMethod().apply {
-                    matcher(org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
-                        usingStrings(listOf("invalid quote msg id"))
-                    })
-                }
-            ).firstNotNullOfOrNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                    ?.takeIf { method -> isNewQuoteCandidate(method) }
-            }
+            QuoteLocators.findInvalidQuoteIdCandidates(context)
+                .firstNotNullOfOrNull { method -> method.takeIf { isNewQuoteCandidate(it) } }
         }.getOrNull()
         if (located != null) {
             dexQuoteMethod = KavaReflector.accessible(located)
@@ -1599,7 +1576,7 @@ private class SwipeQuoteAdapter(
 
     private companion object {
         const val CHAT_FOOTER = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
-        const val MSG_RETRANSMIT_UI = "com.tencent.mm.ui.transmit.MsgRetransmitUI"
+        const val MSG_RETRANSMIT_UI = QuoteLocators.MSG_RETRANSMIT_UI
         const val EXTRA_HCHAT_SILENT_REPEAT = "hchat_silent_repeat"
         const val MENU_REPEAT_ID = SingleMessageMenuLocator.HCHAT_REPEAT_MENU_ITEM_ID
         const val MENU_REPEAT_TITLE = "复读[H]"

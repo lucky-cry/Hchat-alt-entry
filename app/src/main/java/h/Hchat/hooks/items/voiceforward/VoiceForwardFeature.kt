@@ -15,6 +15,7 @@ import android.widget.Toast
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.VoiceForwardLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.media.FavoriteMenuItemResolver
@@ -37,8 +38,6 @@ import h.Hchat.utils.KavaReflector
 import h.Hchat.utils.WeChatIdRules
 import me.yun.silk.AacCodec
 import me.yun.silk.SilkCodec
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -246,17 +245,7 @@ private class VoiceForwardHooker(
             cacheName
         ).filter(::isFavoriteSearchItemClickMethod).takeIf { it.isNotEmpty() }?.let { return it }
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(listOf(FAVORITE_TOP_SEARCH_CLICK_ANCHOR))
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }
+            VoiceForwardLocators.findFavoriteTopSearchClick(context)
                 .filter(::isFavoriteSearchItemClickMethod)
                 .distinctBy(Method::toGenericString)
         }.onFailure {
@@ -1003,17 +992,8 @@ private class VoiceForwardHooker(
         if (cached.isNotEmpty()) return cached
 
         val methods = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(listOf("ChattingItemVoice", "Retr_Msg_content", "Retr_Msg_Type"))
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter { isVoiceClickMethod(it) }
+            VoiceForwardLocators.findVoiceClickCandidates(context)
+                .filter { isVoiceClickMethod(it) }
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("转发语音DexKit定位失败", it)
@@ -1416,18 +1396,8 @@ private class VoiceForwardHooker(
 
     private fun locateFavoriteDataPathMethods(dataClass: Class<*>): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            returnType("java.lang.String")
-                            paramTypes(dataClass.name)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter { isFavoriteDataPathMethod(it, dataClass) }
+            VoiceForwardLocators.findFavoriteDataPathMethods(context, dataClass)
+                .filter { isFavoriteDataPathMethod(it, dataClass) }
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("收藏语音定位文件路径方法失败", it)
@@ -2098,8 +2068,6 @@ private class VoiceForwardHooker(
             "com.tencent.mm.plugin.fav.ui.FavSearchUI",
             "com.tencent.mm.plugin.fav.ui.FavFilterUI"
         )
-        private const val FAVORITE_TOP_SEARCH_CLICK_ANCHOR =
-            "FavTopSearchUIC\$initOnItemClickListener\$1"
         private const val FAVORITE_SELECT_UI_CLASS = "com.tencent.mm.plugin.fav.ui.FavSelectUI"
         private val FAVORITE_SELECTOR_UI_NAMES = setOf(
             FAVORITE_SELECT_UI_CLASS,

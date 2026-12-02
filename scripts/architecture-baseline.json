@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T09:41:55.955Z",
+  "generatedAt": "2026-12-02T09:44:47.307Z",
   "files": {
     "app/src/main/java/bsh/Interpreter.java": 1661,
     "app/src/main/java/bsh/NameSpace.java": 1679,
@@ -12,7 +12,6 @@
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
     "app/src/main/java/h/Hchat/hooks/api/message/WeChatMessageApi.java": 1468,
     "app/src/main/java/h/Hchat/hooks/api/ui/SettingsInjector.java": 1556,
-    "app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt": 1219,
     "app/src/main/java/h/Hchat/hooks/items/automessageforward/AutoMessageForwardRuntime.kt": 1500,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupClickBridge.kt": 1334,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupMenu.kt": 1224,
@@ -31,9 +30,9 @@
     "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentClient.kt": 2045,
     "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentLocalReverseTools.kt": 1711,
     "app/src/main/java/h/Hchat/hooks/items/script/agent/ScriptPluginAgentWorkspaceTools.kt": 2412,
-    "app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt": 1667,
+    "app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt": 1644,
     "app/src/main/java/h/Hchat/hooks/items/textspeech/TextSpeechRuntime.kt": 1286,
-    "app/src/main/java/h/Hchat/hooks/items/voiceforward/VoiceForwardFeature.kt": 2123,
+    "app/src/main/java/h/Hchat/hooks/items/voiceforward/VoiceForwardFeature.kt": 2091,
     "app/src/main/java/h/Hchat/ui/miuix/AboutMiuixPages.kt": 1255,
     "app/src/main/java/h/Hchat/ui/miuix/AutoMessageForwardMiuixPages.kt": 1457,
     "app/src/main/java/h/Hchat/ui/miuix/AutoReplyAiMiuixPages.kt": 1705,
@@ -59,7 +58,6 @@
     "app/src/main/java/me/yun/silk/AacCodec.java": 1223
   },
   "dexkit": {
-    "app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt": 3,
     "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallMediaLimitFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallRingtoneBlockFeature.kt": 4,
     "app/src/main/java/h/Hchat/hooks/items/chattime/ChatTimeStyleFeature.kt": 1,
@@ -74,7 +72,6 @@
     "app/src/main/java/h/Hchat/hooks/items/fakevoiceduration/FakeVoiceDurationFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/forwardlimit/RemoveForwardLimitFeature.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorHighlighter.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/hchatextra/HchatExtraFeature.kt": 3,
     "app/src/main/java/h/Hchat/hooks/items/hchatextra/MessageBindLocator.kt": 2,
     "app/src/main/java/h/Hchat/hooks/items/hideavatar/HideChatAvatarFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/hometextcolor/HomeTextColorFeature.kt": 4,
@@ -101,10 +98,7 @@
     "app/src/main/java/h/Hchat/hooks/items/selectedmessages/SelectedMessagesFeature.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderFeedDetailResolver.kt": 1,
     "app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderMediaDownloadFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt": 3,
-    "app/src/main/java/h/Hchat/hooks/items/typingreport/TypingReportBlockFeature.kt": 1,
-    "app/src/main/java/h/Hchat/hooks/items/voiceforward/VoiceForwardFeature.kt": 3,
-    "app/src/main/java/h/Hchat/hooks/items/zombiecheck/ZombieCheckFeature.kt": 3
+    "app/src/main/java/h/Hchat/hooks/items/typingreport/TypingReportBlockFeature.kt": 1
   },
   "uiEntry": [
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupMenu.kt -> import h.Hchat.ui.SettingsUI",
