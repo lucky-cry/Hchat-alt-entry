@@ -17,6 +17,7 @@ import h.Hchat.R
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -24,8 +25,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -465,18 +464,8 @@ private class FinderMediaDownloadHooker(
 
     private fun findMethods(methodName: String?, vararg strings: String): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            if (methodName != null) name(methodName)
-                            usingStrings(strings.toList())
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.distinctBy { it.toGenericString() }
+            ChatLocators.findMethodsByNameAndStrings(context, methodName, *strings)
+                .distinctBy { it.toGenericString() }
         }.getOrElse {
             logger("视频号菜单DexKit定位失败", it)
             emptyList()

@@ -4,6 +4,7 @@ import android.content.Context
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -12,8 +13,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
@@ -111,11 +110,7 @@ private class FakeLocationHooker(
         val methods = LinkedHashSet<Method>()
         CALLBACK_ANCHORS.forEach { anchors ->
             val candidates = runCatching {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(MethodMatcher().apply { usingEqStrings(*anchors) })
-                    }
-                )
+                ChatLocators.findMethodDataByExactStrings(context, *anchors)
             }.getOrElse {
                 logger("定位微信定位回调失败: ${anchors.joinToString()}", it)
                 emptyList()

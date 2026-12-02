@@ -1,7 +1,10 @@
 package h.Hchat.dexkit.locators
 
 import h.Hchat.hooks.core.FeatureContext
+import h.Hchat.utils.KavaReflector
+import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
+import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Method
@@ -25,6 +28,61 @@ internal object ChatLocators {
         methods(
             context,
             MethodMatcher().usingStrings(listOf("MicroMsg.MvvmChattingItem", "[onBindView]"))
+        )
+
+    /** 可选方法名 + 字符串锚点的查询。 */
+    fun findMethodsByNameAndStrings(
+        context: FeatureContext,
+        methodName: String?,
+        vararg strings: String
+    ): List<Method> =
+        methods(
+            context,
+            MethodMatcher().apply {
+                if (methodName != null) name(methodName)
+                usingStrings(strings.toList())
+            }
+        )
+
+    /** 微信布局创建入口（LayoutInflater.Factory2.onCreateView）。 */
+    fun findLayoutInflaterFactoryCandidates(context: FeatureContext): List<Method> =
+        methods(
+            context,
+            MethodMatcher().apply {
+                name("onCreateView")
+                returnType("android.view.View")
+                paramTypes(
+                    "java.lang.String",
+                    "android.content.Context",
+                    "android.util.AttributeSet"
+                )
+            }
+        )
+
+    /** 按类锚点找到类，再返回其声明方法。 */
+    fun findMethodsFromClassAnchor(context: FeatureContext, anchor: String): List<Method> =
+        context.dexKitBridge().findClass(
+            FindClass().apply {
+                matcher(ClassMatcher().apply { usingStrings(listOf(anchor)) })
+            }
+        ).asSequence()
+            .mapNotNull { KavaReflector.loadClass(it.name, context.hostClassLoader()) }
+            .flatMap { KavaReflector.declaredMethods(it).asSequence() }
+            .toList()
+
+    /** 表情收藏上限 getter（锚点 CustomEmojiMaxSize）。 */
+    fun findEmojiLimitGetter(context: FeatureContext): List<MethodData> =
+        methodData(
+            context,
+            MethodMatcher().name("a").paramCount(0)
+                .returnType("int").usingEqStrings("CustomEmojiMaxSize")
+        )
+
+    /** 原生未读更新入口（updateUnreadByTalker / unReadMuteCount / atCount）。 */
+    fun findUnreadUpdateMethods(context: FeatureContext): List<Method> =
+        methods(
+            context,
+            MethodMatcher().usingEqStrings("updateUnreadByTalker %s", "unReadMuteCount", "atCount")
         )
 
     private fun methods(context: FeatureContext, matcher: MethodMatcher): List<Method> =

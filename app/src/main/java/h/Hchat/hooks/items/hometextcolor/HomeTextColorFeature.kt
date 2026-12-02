@@ -23,6 +23,7 @@ import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.R
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.event.Events
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -32,10 +33,6 @@ import h.Hchat.hooks.items.membertitle.MemberTitleStore
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindClass
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.ClassMatcher
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -240,14 +237,7 @@ private class HomeTextColorRuntime(
         if (!allowDexSearch) return emptyList()
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingStrings(listOf(spec.anchor)) })
-                }
-            ).asSequence()
-                .mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
+            ChatLocators.findMethodsByStrings(context, spec.anchor).asSequence()
                 .filter { method -> isConversationAdapterGetView(method, spec) }
                 .distinctBy(::methodDescriptor)
                 .toList()
@@ -308,22 +298,9 @@ private class HomeTextColorRuntime(
 
         val candidates = runCatching {
             val methods = if (anchorOnMethod) {
-                context.dexKitBridge().findMethod(
-                    FindMethod().apply {
-                        matcher(MethodMatcher().apply { usingStrings(listOf(anchor)) })
-                    }
-                ).mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
+                ChatLocators.findMethodsByStrings(context, anchor)
             } else {
-                context.dexKitBridge().findClass(
-                    FindClass().apply {
-                        matcher(ClassMatcher().apply { usingStrings(listOf(anchor)) })
-                    }
-                ).asSequence()
-                    .mapNotNull { KavaReflector.loadClass(it.name, context.hostClassLoader()) }
-                    .flatMap { KavaReflector.declaredMethods(it).asSequence() }
-                    .toList()
+                ChatLocators.findMethodsFromClassAnchor(context, anchor)
             }
             methods.asSequence()
                 .filter { it.declaringClass.name.startsWith(ownerPrefix) }
@@ -464,18 +441,10 @@ private class HomeTextColorRuntime(
         if (!allowDexSearch) return null
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingStrings(MODERN_CONVERSATION_BIND_ANCHORS)
-                        }
-                    )
-                }
+            ChatLocators.findMethodsByStrings(
+                context,
+                *MODERN_CONVERSATION_BIND_ANCHORS.toTypedArray()
             ).asSequence()
-                .mapNotNull { data ->
-                    runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-                }
                 .filter(::isModernConversationBind)
                 .distinctBy(::methodDescriptor)
                 .toList()
@@ -554,23 +523,8 @@ private class HomeTextColorRuntime(
         }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            name("onCreateView")
-                            returnType("android.view.View")
-                            paramTypes(
-                                "java.lang.String",
-                                "android.content.Context",
-                                "android.util.AttributeSet"
-                            )
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(::isLayoutInflaterFactoryMethod)
+            ChatLocators.findLayoutInflaterFactoryCandidates(context)
+                .filter(::isLayoutInflaterFactoryMethod)
                 .distinctBy(::methodDescriptor)
         }.getOrElse {
             HLog.e("$TAG 定位微信布局创建入口失败: ${it.message}", it)

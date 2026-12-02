@@ -25,6 +25,7 @@ import android.text.TextUtils
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.message.WeChatMessageObserveApi
 import h.Hchat.hooks.api.model.WeChatMessage
@@ -39,8 +40,6 @@ import h.Hchat.hooks.items.notification.NotificationNameResolver
 import h.Hchat.hooks.items.quickread.QuickMarkReadRuntime
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.reflect.Field
@@ -508,13 +507,8 @@ object CustomNotificationRuntime {
             .takeIf { it.isNotEmpty() }
             ?.let { return it }
         val located = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply { usingStrings(listOf(anchor)) })
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter(predicate)
+            ChatLocators.findMethodsByStrings(context, anchor)
+                .filter(predicate)
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             HLog.e("$TAG 定位微信通知方法失败 anchor=$anchor: ${it.message}", it)
@@ -577,15 +571,8 @@ object CustomNotificationRuntime {
 
     private fun findNativeNotificationBuilderMethods(context: FeatureContext): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(MethodMatcher().apply {
-                        usingStrings(listOf("MicroMsg.Notification.AppMsg.Handle"))
-                    })
-                }
-            ).mapNotNull { data ->
-                runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
-            }.filter { isNativeNotificationBuilderCandidate(it) }
+            ChatLocators.findMethodsByStrings(context, "MicroMsg.Notification.AppMsg.Handle")
+                .filter { isNativeNotificationBuilderCandidate(it) }
                 .distinctBy { it.toGenericString() }
         }.getOrElse {
             HLog.e("$TAG 定位微信原生通知构建方法失败: ${it.message}", it)

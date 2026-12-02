@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.model.WeChatMessage
 import h.Hchat.hooks.api.model.WeChatMessageTypes
@@ -16,8 +17,6 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 
 object QuickMarkReadRuntime {
@@ -408,15 +407,7 @@ object QuickMarkReadRuntime {
 
     private fun findNativeMarkReadMethods(context: FeatureContext): List<Method> {
         return runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings("updateUnreadByTalker %s", "unReadMuteCount", "atCount")
-                        }
-                    )
-                }
-            ).mapNotNull { it.getMethodInstance(context.hostClassLoader()) }
+            ChatLocators.findUnreadUpdateMethods(context)
         }.getOrElse {
             HLog.e("$TAG DexKit 定位原生已读入口失败: ${it.message}", it)
             emptyList()

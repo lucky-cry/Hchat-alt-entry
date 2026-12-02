@@ -4,6 +4,7 @@ import android.content.Context
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
@@ -12,8 +13,6 @@ import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import org.json.JSONObject
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 
@@ -123,15 +122,8 @@ private class MiniProgramCompatibilityRuntime(
         )?.takeIf(::isLaunchConstructor)?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(CGI_LOG_TAG, CGI_CONSTRUCTOR_LOG)
-                        }
-                    )
-                }
-            ).mapNotNull { data ->
+            ChatLocators.findMethodDataByExactStrings(context, CGI_LOG_TAG, CGI_CONSTRUCTOR_LOG)
+                .mapNotNull { data ->
                 if (!data.isConstructor) return@mapNotNull null
                 runCatching {
                     data.getConstructorInstance(context.hostClassLoader())
@@ -170,18 +162,11 @@ private class MiniProgramCompatibilityRuntime(
         )?.takeIf(::isPrivateOpenUrlMethod)?.let { return it }
 
         val candidates = runCatching {
-            context.dexKitBridge().findMethod(
-                FindMethod().apply {
-                    matcher(
-                        MethodMatcher().apply {
-                            usingEqStrings(
-                                PRIVATE_OPEN_URL_API,
-                                PRIVATE_OPEN_URL_RAW_URL_KEY,
-                                PRIVATE_OPEN_URL_APP_ID_KEY
-                            )
-                        }
-                    )
-                }
+            ChatLocators.findMethodDataByExactStrings(
+                context,
+                PRIVATE_OPEN_URL_API,
+                PRIVATE_OPEN_URL_RAW_URL_KEY,
+                PRIVATE_OPEN_URL_APP_ID_KEY
             ).mapNotNull { data ->
                 if (data.isConstructor) return@mapNotNull null
                 runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()

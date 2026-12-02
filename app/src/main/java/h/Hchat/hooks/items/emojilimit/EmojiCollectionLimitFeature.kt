@@ -1,6 +1,7 @@
 package h.Hchat.hooks.items.emojilimit
 
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.dexkit.locators.ChatLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
@@ -11,8 +12,6 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.SimpleFeatureSettingsProvider
 import h.Hchat.utils.KavaReflector
-import org.luckypray.dexkit.query.FindMethod
-import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -44,12 +43,7 @@ class EmojiCollectionLimitFeature : BaseFeature() {
         val cached = DexMethodCache.load(prefs, runtimeKey, loader, CACHE_METHOD)?.takeIf(::isLimitGetter)
         // The storage full check, collection manager and album picker share this getter.
         val known = cached ?: findKnownLimitGetter(loader)
-        val method = known ?: context.dexKitBridge().findMethod(
-            FindMethod().matcher(
-                MethodMatcher().name("a").paramCount(0)
-                    .returnType("int").usingEqStrings("CustomEmojiMaxSize")
-            )
-        ).firstOrNull {
+        val method = known ?: ChatLocators.findEmojiLimitGetter(context).firstOrNull {
             runCatching { isLimitGetterShape(it.getMethodInstance(loader)) }.getOrDefault(false)
         }?.getMethodInstance(loader)
         if (method == null) {
