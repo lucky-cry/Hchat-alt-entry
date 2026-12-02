@@ -663,4 +663,92 @@ final class DexFinderPredicates {
                 && !returnType.isPrimitive();
     }
 
+    static boolean isVoiceInfoQueryMethod(Method method, Class<?> voiceInfoClass) {
+        if (method == null || voiceInfoClass == null || !KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && params[0] == String.class
+                && method.getReturnType() == voiceInfoClass;
+    }
+
+    static boolean isContactMuteStateMethod(Method method, Method muteMethod) {
+        if (method == null || !DexFinderPredicates.isContactMuteMethod(muteMethod)
+                || !KavaReflector.isStatic(method)
+                || method.getReturnType() != boolean.class
+                || method.getDeclaringClass() != muteMethod.getDeclaringClass()) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1 && params[0] == muteMethod.getParameterTypes()[0];
+    }
+
+    static boolean isContactStorageQueryMethod(Method method, Class<?> contactType) {
+        if (method == null || contactType == null || KavaReflector.isStatic(method)
+                || method.getReturnType() != contactType) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 2
+                && params[0] == String.class
+                && params[1] == boolean.class;
+    }
+
+    static boolean isContactStorageGetterMethod(Method method, Method query) {
+        if (method == null || query == null || KavaReflector.isStatic(method)
+                || method.getParameterTypes().length != 0) return false;
+        Class<?> returnType = method.getReturnType();
+        return returnType != void.class
+                && !returnType.isPrimitive()
+                && query.getDeclaringClass().isAssignableFrom(returnType);
+    }
+
+    static boolean isChatroomMuteBuildMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method)
+                || method.getReturnType() == void.class
+                || method.getReturnType().isPrimitive()
+                || !method.getReturnType().getName().startsWith("com.tencent.mm.roomsdk.model.factory.")) {
+            return false;
+        }
+        Class<?>[] params = method.getParameterTypes();
+        return (params.length == 2 || params.length == 3)
+                && params[0] == String.class
+                && params[1] == int.class
+                && (params.length == 2 || params[2] == int.class);
+    }
+
+    static boolean isChatroomMuteServiceGetterMethod(Method method, Method build) {
+        if (method == null || build == null || KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1
+                && params[0] == String.class
+                && method.getReturnType() == build.getDeclaringClass();
+    }
+
+    static boolean isChatroomMuteSubmitMethod(Method method, Method build) {
+        return method != null
+                && build != null
+                && !KavaReflector.isStatic(method)
+                && method.getReturnType() == void.class
+                && method.getParameterTypes().length == 0
+                && method.getDeclaringClass().isAssignableFrom(build.getReturnType());
+    }
+
+    static boolean isLocalSystemMessageMethod(Method method) {
+        if (method == null || method.getReturnType() != void.class) return false;
+        if (KavaReflector.isStatic(method)) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 3
+                && params[0] == String.class
+                && params[1] == String.class
+                && params[2] == String.class;
+    }
+
+    static boolean isNoArgStringMethod(Method method) {
+        return method != null
+                && method.getReturnType() == String.class
+                && method.getParameterTypes().length == 0;
+    }
+
+    static boolean isStringBooleanMethod(Method method) {
+        if (method == null || method.getReturnType() != boolean.class) return false;
+        Class<?>[] params = method.getParameterTypes();
+        return params.length == 1 && params[0] == String.class;
+    }
+
 }

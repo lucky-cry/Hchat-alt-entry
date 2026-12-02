@@ -2012,7 +2012,7 @@ public class DexFinder {
                 for (MethodData callerData : data.getCallers()) {
                     try {
                         Method caller = callerData.getMethodInstance(classLoader);
-                        if (!isVoiceInfoQueryMethod(caller, storageMethod.getReturnType())) continue;
+                        if (!DexFinderPredicates.isVoiceInfoQueryMethod(caller, storageMethod.getReturnType())) continue;
                         KavaReflector.accessible(caller);
                         if (!wrappers.contains(caller)) wrappers.add(caller);
                     } catch (Throwable ignored) {}
@@ -2020,14 +2020,6 @@ public class DexFinder {
             }
         } catch (Throwable ignored) {}
         return wrappers.size() == 1 ? wrappers.get(0) : null;
-    }
-
-    private boolean isVoiceInfoQueryMethod(Method method, Class<?> voiceInfoClass) {
-        if (method == null || voiceInfoClass == null || !KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && params[0] == String.class
-                && method.getReturnType() == voiceInfoClass;
     }
 
     public void resolveSendEmojiApi() {
@@ -2129,7 +2121,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isNoArgStringMethod(method)) continue;
+                        if (!DexFinderPredicates.isNoArgStringMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiAccPathMethod = method;
                         break;
@@ -2143,7 +2135,7 @@ public class DexFinder {
                 for (MethodData methodData : methods) {
                     try {
                         Method method = methodData.getMethodInstance(classLoader);
-                        if (!isStringBooleanMethod(method)) continue;
+                        if (!DexFinderPredicates.isStringBooleanMethod(method)) continue;
                         KavaReflector.accessible(method);
                         emojiCheckGifMethod = method;
                         break;
@@ -2894,7 +2886,7 @@ public class DexFinder {
                 contactMuteDisableMethod = findUniqueMethodUsingString(
                         "unSetMute contact invalid username: %s, contactId: %s");
             }
-            if (!isContactMuteStateMethod(contactMuteStateMethod, contactMuteEnableMethod)) {
+            if (!DexFinderPredicates.isContactMuteStateMethod(contactMuteStateMethod, contactMuteEnableMethod)) {
                 contactMuteStateMethod = findContactMuteStateMethod();
             }
             if (!isContactStorageLookupApiReady()) {
@@ -2948,22 +2940,13 @@ public class DexFinder {
             for (MethodData invokeData : entry.getInvokes()) {
                 try {
                     Method method = invokeData.getMethodInstance(classLoader);
-                    if (!isContactMuteStateMethod(method, mute) || candidates.contains(method)) continue;
+                    if (!DexFinderPredicates.isContactMuteStateMethod(method, mute) || candidates.contains(method)) continue;
                     KavaReflector.accessible(method);
                     candidates.add(method);
                 } catch (Throwable ignored) {}
             }
         }
         return candidates.size() == 1 ? candidates.get(0) : null;
-    }
-
-    private boolean isContactMuteStateMethod(Method method, Method muteMethod) {
-        if (method == null || !DexFinderPredicates.isContactMuteMethod(muteMethod)
-                || !KavaReflector.isStatic(method)
-                || method.getReturnType() != boolean.class
-                || method.getDeclaringClass() != muteMethod.getDeclaringClass()) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && params[0] == muteMethod.getParameterTypes()[0];
     }
 
     private void resolveContactStorageLookupApi() {
@@ -2988,9 +2971,9 @@ public class DexFinder {
 
         List<Method[]> pairs = new ArrayList<>();
         for (Method query : invokes) {
-            if (!isContactStorageQueryMethod(query, contactType)) continue;
+            if (!DexFinderPredicates.isContactStorageQueryMethod(query, contactType)) continue;
             for (Method getter : invokes) {
-                if (!isContactStorageGetterMethod(getter, query)) continue;
+                if (!DexFinderPredicates.isContactStorageGetterMethod(getter, query)) continue;
                 pairs.add(new Method[]{getter, query});
             }
         }
@@ -3007,26 +2990,8 @@ public class DexFinder {
     private boolean isContactStorageLookupApiReady() {
         if (!DexFinderPredicates.isContactMuteMethod(contactMuteEnableMethod)) return false;
         Class<?> contactType = contactMuteEnableMethod.getParameterTypes()[0];
-        return isContactStorageQueryMethod(contactStorageQueryMethod, contactType)
-                && isContactStorageGetterMethod(contactStorageGetterMethod, contactStorageQueryMethod);
-    }
-
-    private boolean isContactStorageQueryMethod(Method method, Class<?> contactType) {
-        if (method == null || contactType == null || KavaReflector.isStatic(method)
-                || method.getReturnType() != contactType) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 2
-                && params[0] == String.class
-                && params[1] == boolean.class;
-    }
-
-    private boolean isContactStorageGetterMethod(Method method, Method query) {
-        if (method == null || query == null || KavaReflector.isStatic(method)
-                || method.getParameterTypes().length != 0) return false;
-        Class<?> returnType = method.getReturnType();
-        return returnType != void.class
-                && !returnType.isPrimitive()
-                && query.getDeclaringClass().isAssignableFrom(returnType);
+        return DexFinderPredicates.isContactStorageQueryMethod(contactStorageQueryMethod, contactType)
+                && DexFinderPredicates.isContactStorageGetterMethod(contactStorageGetterMethod, contactStorageQueryMethod);
     }
 
     private void resolveChatroomMuteApi() {
@@ -3048,12 +3013,12 @@ public class DexFinder {
                 } catch (Throwable ignored) {}
             }
             for (Method build : invokes) {
-                if (!isChatroomMuteBuildMethod(build)) continue;
+                if (!DexFinderPredicates.isChatroomMuteBuildMethod(build)) continue;
                 Method getter = null;
                 Method submit = null;
                 for (Method invoked : invokes) {
-                    if (isChatroomMuteServiceGetterMethod(invoked, build)) getter = invoked;
-                    if (isChatroomMuteSubmitMethod(invoked, build)) submit = invoked;
+                    if (DexFinderPredicates.isChatroomMuteServiceGetterMethod(invoked, build)) getter = invoked;
+                    if (DexFinderPredicates.isChatroomMuteSubmitMethod(invoked, build)) submit = invoked;
                 }
                 if (getter == null || submit == null) continue;
                 KavaReflector.accessible(getter);
@@ -3070,41 +3035,10 @@ public class DexFinder {
     }
 
     private boolean isChatroomMuteApiReady() {
-        return isChatroomMuteBuildMethod(chatroomMuteBuildMethod)
-                && isChatroomMuteServiceGetterMethod(
+        return DexFinderPredicates.isChatroomMuteBuildMethod(chatroomMuteBuildMethod)
+                && DexFinderPredicates.isChatroomMuteServiceGetterMethod(
                         chatroomMuteServiceGetterMethod, chatroomMuteBuildMethod)
-                && isChatroomMuteSubmitMethod(chatroomMuteSubmitMethod, chatroomMuteBuildMethod);
-    }
-
-    private boolean isChatroomMuteBuildMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method)
-                || method.getReturnType() == void.class
-                || method.getReturnType().isPrimitive()
-                || !method.getReturnType().getName().startsWith("com.tencent.mm.roomsdk.model.factory.")) {
-            return false;
-        }
-        Class<?>[] params = method.getParameterTypes();
-        return (params.length == 2 || params.length == 3)
-                && params[0] == String.class
-                && params[1] == int.class
-                && (params.length == 2 || params[2] == int.class);
-    }
-
-    private boolean isChatroomMuteServiceGetterMethod(Method method, Method build) {
-        if (method == null || build == null || KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1
-                && params[0] == String.class
-                && method.getReturnType() == build.getDeclaringClass();
-    }
-
-    private boolean isChatroomMuteSubmitMethod(Method method, Method build) {
-        return method != null
-                && build != null
-                && !KavaReflector.isStatic(method)
-                && method.getReturnType() == void.class
-                && method.getParameterTypes().length == 0
-                && method.getDeclaringClass().isAssignableFrom(build.getReturnType());
+                && DexFinderPredicates.isChatroomMuteSubmitMethod(chatroomMuteSubmitMethod, chatroomMuteBuildMethod);
     }
 
     public void resolveLocalMessageApi() {
@@ -3174,7 +3108,7 @@ public class DexFinder {
             for (MethodData methodData : methods) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isLocalSystemMessageMethod(method)) continue;
+                    if (!DexFinderPredicates.isLocalSystemMessageMethod(method)) continue;
                     localSystemMessageMethod = KavaReflector.accessible(method);
                     break;
                 } catch (Throwable ignored) {}
@@ -3182,16 +3116,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveLocalSystemMessageMethod 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isLocalSystemMessageMethod(Method method) {
-        if (method == null || method.getReturnType() != void.class) return false;
-        if (KavaReflector.isStatic(method)) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 3
-                && params[0] == String.class
-                && params[1] == String.class
-                && params[2] == String.class;
     }
 
     private void setLocalMessageApi(Method method) {
@@ -4364,18 +4288,6 @@ public class DexFinder {
         if (method == null || method.getReturnType() != void.class) return false;
         Class<?>[] params = method.getParameterTypes();
         return params.length == 1 && DexFinderPredicates.isEmojiInfoClass(params[0]);
-    }
-
-    private boolean isNoArgStringMethod(Method method) {
-        return method != null
-                && method.getReturnType() == String.class
-                && method.getParameterTypes().length == 0;
-    }
-
-    private boolean isStringBooleanMethod(Method method) {
-        if (method == null || method.getReturnType() != boolean.class) return false;
-        Class<?>[] params = method.getParameterTypes();
-        return params.length == 1 && params[0] == String.class;
     }
 
     private boolean isTransferOperationClass(Class<?> clazz) {
