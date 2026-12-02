@@ -59,6 +59,12 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 - **不要为了过门禁而硬拆文件**；拆分只按职责边界做。维护性的目标是"改一个行为只改一处、出问题能顺着日志找到入口"，
   不是"每个文件都小于 N 行"。见第四节重构手册与 [DEBUGGING.md](DEBUGGING.md)。
 
+### 测试策略
+
+- **新测试放 `app/src/test`**：JUnit 4 + Robolectric，CI 跑 `:app:testDebugUnitTest`；纯逻辑（Policy/Gate/Matcher/Parser）优先抽成可测函数再写单测。
+- **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 8 个，记录在 `architecture-baseline.json` 的 `slicingScripts`），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。
+- **设备行为**按 [SMOKE_TEST.md](SMOKE_TEST.md) 冒烟，不依赖切片脚本。
+
 ### 冒烟与验证
 
 每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。

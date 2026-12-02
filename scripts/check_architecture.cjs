@@ -67,12 +67,25 @@ for (const entry of fs.readdirSync(scriptsDir)) {
     }
 }
 
+// 源码切片测试：读取 app/src/main/java 的源码再编译/断言，改结构就断，属历史遗留。
+// 新测试请放 app/src/test（Gradle JUnit/Robolectric）；这里只允许减少。
+const slicingScripts = [];
+const TEST_TOOLING = new Set(['check_architecture.cjs', 'gen_module_map.cjs']);
+for (const entry of fs.readdirSync(scriptsDir)) {
+    if (!entry.endsWith('.cjs') || TEST_TOOLING.has(entry)) continue;
+    const text = readLines(path.join(scriptsDir, entry));
+    if (/readFileSync/.test(text) && /app\/src\/main\/java/.test(text)) {
+        slicingScripts.push('scripts/' + entry);
+    }
+}
+
 const baseline = {
     files: {},
     dexkit: {},
     uiEntry: [],
     pinnedKotlin: [],
     featureAllowlist: [],
+    slicingScripts: [],
     ...(fs.existsSync(baselinePath) ? JSON.parse(readLines(baselinePath)) : {})
 };
 
@@ -171,6 +184,17 @@ for (const rel of pinnedKotlin) {
     }
 }
 
+for (const rel of slicingScripts) {
+    if (!baseline.slicingScripts.includes(rel)) {
+        errors.push('新增源码切片测试（请改为 app/src/test 的 Gradle 单元测试）: ' + rel);
+    }
+}
+for (const rel of baseline.slicingScripts) {
+    if (!slicingScripts.includes(rel)) {
+        warnings.push('基线中的源码切片测试已删除，可更新基线: ' + rel);
+    }
+}
+
 const totalLines = [...size.values()].reduce((sum, value) => sum + value, 0);
 const above2000 = [...size.values()].filter(value => value > MAX_HARD).length;
 const above1500 = [...size.values()].filter(value => value > MAX_WATCH).length;
@@ -185,7 +209,8 @@ if (updateBaseline) {
         dexkit: Object.fromEntries([...dexkit.entries()].filter(([rel]) => !isLocatorFile(rel)).sort()),
         uiEntry: uiEntry.slice().sort(),
         pinnedKotlin: pinnedKotlin.slice().sort(),
-        featureAllowlist: notBaseFeature.map(entry => entry.split(' @ ')[0]).sort()
+        featureAllowlist: notBaseFeature.map(entry => entry.split(' @ ')[0]).sort(),
+        slicingScripts: slicingScripts.slice().sort()
     };
     fs.writeFileSync(baselinePath, JSON.stringify(next, null, 2) + '\n');
     console.log('已更新基线: ' + path.relative(root, baselinePath));
@@ -193,7 +218,7 @@ if (updateBaseline) {
 
 console.log('源码文件: ' + size.size + '，总行数: ' + totalLines);
 console.log('>2000 行: ' + above2000 + '，>1500 行: ' + above1500 + '，DexKit 直调: ' + dexkitTotal);
-console.log('UI 入口反向依赖: ' + uiEntry.length + '，版本硬编码脚本: ' + pinnedKotlin.length);
+console.log('UI 入口反向依赖: ' + uiEntry.length + '，版本硬编码脚本: ' + pinnedKotlin.length + '，源码切片测试: ' + slicingScripts.length);
 console.log('功能注册: ' + registered.length + '，可解析 featureId: ' + featureIds.size + '，未继承 BaseFeature: ' + notBaseFeature.length);
 for (const warning of warnings.slice(0, 40)) console.log('WARN  ' + warning);
 for (const error of errors) console.log('ERROR ' + error);

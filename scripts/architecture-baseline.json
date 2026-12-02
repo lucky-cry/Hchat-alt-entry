@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T11:56:03.360Z",
+  "generatedAt": "2026-12-02T12:49:49.913Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -14,7 +14,7 @@
     "app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutRuntime.kt": 1263,
     "app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorRuntime.kt": 1383,
     "app/src/main/java/h/Hchat/hooks/items/hometextcolor/HomeTextColorFeature.kt": 1682,
-    "app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardHooker.kt": 1492,
+    "app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardHooker.kt": 1491,
     "app/src/main/java/h/Hchat/hooks/items/moments/MomentsKeywordBlockFeature.kt": 1217,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginManager.kt": 1615,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginRuntime.kt": 1634,
@@ -61,5 +61,15 @@
   "featureAllowlist": [
     "SettingsFeature",
     "WechatApiFeature"
+  ],
+  "slicingScripts": [
+    "scripts/run_conversation_group_file_tests.cjs",
+    "scripts/run_conversation_group_parent_runtime_tests.cjs",
+    "scripts/run_conversation_tabs_lifecycle_tests.cjs",
+    "scripts/run_message_block_tests.cjs",
+    "scripts/run_send_text_request_compat_tests.cjs",
+    "scripts/run_sns_video_compat_tests.cjs",
+    "scripts/run_sns_video_locator_runtime_tests.cjs",
+    "scripts/run_voice_compat_tests.cjs"
   ]
 }
