@@ -125,9 +125,6 @@ object ConversationGroupRuntime {
     private val nativeGroupQueryParent = ThreadLocal<String>()
     private val nativeGroupPageParent = ThreadLocal<String>()
     private val nativeGroupLongClickTarget = ThreadLocal<NativeGroupLongClickTarget>()
-    private val shareRecentQueryDepth = ThreadLocal<Int>()
-    private val expandingShareRecentQuery = ThreadLocal<Boolean>()
-    private val shareRecentErrorLogAt = AtomicLong(0L)
     private val automaticAvatarSources = ConcurrentHashMap<String, String>()
     @Volatile private var effectiveConversationSnapshot: EffectiveConversationSnapshot? = null
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -237,14 +234,14 @@ object ConversationGroupRuntime {
         HLog.i("$TAG 安装 query Hook")
         val queryInstalled = ConversationGroupHooks.hook(query, object : HookCallback {
             override fun after(param: HookParam) {
-                if (isExpandingShareRecentQuery()) return
+                if (ConversationGroupShareRecentSupport.isExpandingShareRecentQuery()) return
                 captureConversationStorage(param.thisObject, parentUpdate, context.hostContext(), generation)
                 if (!ConversationGroupStore.isEnabled(context.hostContext())) return
                 val cursor = param.result as? Cursor ?: return
-                if (isShareRecentQuery()) {
+                if (ConversationGroupShareRecentSupport.isShareRecentQuery()) {
                     val groupedIds = shareGroupedConversationIds(context.hostContext())
-                    val expanded = expandShareRecentQuery(query, param, 2, groupedIds)
-                    param.result = flattenShareRecentCursor(cursor, expanded, groupedIds)
+                    val expanded = ConversationGroupShareRecentSupport.expandShareRecentQuery(query, param, 2, groupedIds)
+                    param.result = ConversationGroupShareRecentSupport.flattenShareRecentCursor(cursor, expanded, groupedIds)
                     return
                 }
                 val rootGroups = ConversationGroupStore.load(context.hostContext())
@@ -257,11 +254,11 @@ object ConversationGroupRuntime {
             shareRecentAdapterReset,
             object : HookCallback {
                 override fun before(param: HookParam) {
-                    enterShareRecentQuery()
+                    ConversationGroupShareRecentSupport.enterShareRecentQuery()
                 }
 
                 override fun after(param: HookParam) {
-                    leaveShareRecentQuery()
+                    ConversationGroupShareRecentSupport.leaveShareRecentQuery()
                 }
             }
         )
@@ -269,21 +266,21 @@ object ConversationGroupRuntime {
             shareRecentForwardQuery,
             object : HookCallback {
                 override fun after(param: HookParam) {
-                    if (isExpandingShareRecentQuery() || !isShareRecentQuery() ||
+                    if (ConversationGroupShareRecentSupport.isExpandingShareRecentQuery() || !ConversationGroupShareRecentSupport.isShareRecentQuery() ||
                         !ConversationGroupStore.isEnabled(context.hostContext())
                     ) {
                         return
                     }
                     val cursor = param.result as? Cursor ?: return
                     val groupedIds = shareGroupedConversationIds(context.hostContext())
-                    val expanded = expandShareRecentQuery(
+                    val expanded = ConversationGroupShareRecentSupport.expandShareRecentQuery(
                         shareRecentForwardQuery,
                         param,
                         3,
                         groupedIds,
                         candidateListArgumentIndex = 0
                     )
-                    param.result = flattenShareRecentCursor(cursor, expanded, groupedIds)
+                    param.result = ConversationGroupShareRecentSupport.flattenShareRecentCursor(cursor, expanded, groupedIds)
                 }
             }
         )
@@ -501,8 +498,7 @@ object ConversationGroupRuntime {
         nativeGroupQueryParent.remove()
         nativeGroupPageParent.remove()
         nativeGroupLongClickTarget.remove()
-        shareRecentQueryDepth.remove()
-        expandingShareRecentQuery.remove()
+        ConversationGroupShareRecentSupport.reset()
         main.removeCallbacksAndMessages(null)
         clearNativeGroupLongClickListeners()
         ConversationGroupQuickDialog.closeAll()
@@ -1435,44 +1431,6 @@ object ConversationGroupRuntime {
         return MatrixCursor(columns, rows.size).apply { rows.forEach { addRow(it) } }
     }
 
-    private fun flattenShareRecentCursor(
-        rootCursor: Cursor,
-        expandedCursor: Cursor?,
-        groupedIds: Set<String>
-    ): Cursor {
-        val usernameIndex = rootCursor.getColumnIndex("username")
-        if (usernameIndex < 0) {
-            expandedCursor?.let { runCatching { it.close() } }
-            return rootCursor
-        }
-        val rootTalkers = linkedSetOf<String>()
-        while (rootCursor.moveToNext()) {
-            rootCursor.getString(usernameIndex)
-                ?.takeIf { it.isNotBlank() && !isVirtualTalker(it) }
-                ?.let(rootTalkers::add)
-        }
-        val source = expandedCursor ?: rootCursor
-        source.moveToPosition(-1)
-        val sourceUsernameIndex = source.getColumnIndex("username")
-        if (sourceUsernameIndex < 0) {
-            rootCursor.moveToPosition(-1)
-            expandedCursor?.let { runCatching { it.close() } }
-            return rootCursor
-        }
-        val allowedTalkers = rootTalkers + groupedIds
-        val columns = source.columnNames
-        val rows = arrayListOf<Array<Any?>>()
-        while (source.moveToNext()) {
-            val talker = source.getString(sourceUsernameIndex).orEmpty()
-            if (!isVirtualTalker(talker) && talker in allowedTalkers) {
-                rows += Array(columns.size) { column -> ConversationGroupRowSupport.cursorValue(source, column) }
-            }
-        }
-        if (source !== rootCursor) runCatching { source.close() }
-        runCatching { rootCursor.close() }
-        return MatrixCursor(columns, rows.size).apply { rows.forEach { addRow(it) } }
-    }
-
     private fun shareGroupedConversationIds(context: Context): Set<String> {
         val groups = ConversationGroupStore.load(context)
         val effective = effectiveConversationIdsForPicker(groups)
@@ -1488,60 +1446,6 @@ object ConversationGroupRuntime {
             .filter { it.isNotBlank() && !isVirtualTalker(it) }
             .toSet()
         return persisted + configured
-    }
-
-    private fun expandShareRecentQuery(
-        method: Method,
-        param: HookParam,
-        parentArgumentIndex: Int,
-        groupedIds: Set<String>,
-        candidateListArgumentIndex: Int? = null
-    ): Cursor? {
-        if (groupedIds.isEmpty()) return null
-        val args = param.args?.copyOf() ?: return null
-        if (parentArgumentIndex !in args.indices || args[parentArgumentIndex] != null) return null
-        if (candidateListArgumentIndex != null) {
-            val candidates = args.getOrNull(candidateListArgumentIndex) as? List<*> ?: return null
-            args[candidateListArgumentIndex] = candidates
-                .asSequence()
-                .filterIsInstance<String>()
-                .plus(groupedIds.asSequence())
-                .distinct()
-                .toList()
-        }
-        args[parentArgumentIndex] = ""
-        expandingShareRecentQuery.set(true)
-        return try {
-            KavaReflector.invokeOrThrow(method, param.thisObject, *args) as? Cursor
-        } catch (throwable: Throwable) {
-            logShareRecentExpandFailure(throwable)
-            null
-        } finally {
-            expandingShareRecentQuery.remove()
-        }
-    }
-
-    private fun enterShareRecentQuery() {
-        shareRecentQueryDepth.set((shareRecentQueryDepth.get() ?: 0) + 1)
-    }
-
-    private fun leaveShareRecentQuery() {
-        val depth = shareRecentQueryDepth.get() ?: return
-        if (depth <= 1) shareRecentQueryDepth.remove() else shareRecentQueryDepth.set(depth - 1)
-    }
-
-    private fun isShareRecentQuery(): Boolean = (shareRecentQueryDepth.get() ?: 0) > 0
-
-    private fun isExpandingShareRecentQuery(): Boolean = expandingShareRecentQuery.get() == true
-
-    private fun logShareRecentExpandFailure(throwable: Throwable) {
-        val now = SystemClock.elapsedRealtime()
-        while (true) {
-            val previous = shareRecentErrorLogAt.get()
-            if (previous != 0L && now - previous < SHARE_RECENT_ERROR_LOG_COOLDOWN_MS) return
-            if (shareRecentErrorLogAt.compareAndSet(previous, now)) break
-        }
-        HLog.e("$TAG 展开分享最近会话查询失败: ${throwable.message}", throwable)
     }
 
     private fun updateNativeGroupTitle(fragment: Any?, context: Context) {
