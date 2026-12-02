@@ -143,7 +143,6 @@ private class HchatExtraHooker(
     private val messageDetailsRetryListeners = MessageDetailsPreDrawQueue()
     private val messageDetailsColorListeners = MessageDetailsPreDrawQueue()
     private val messageDetailsBindStates = ThreadLocal<ArrayDeque<MessageDetailsBindState>>()
-    private val messageDetailsBindTokens = WeakHashMap<View, Any>()
     @Volatile private var messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
     @Volatile private var hideSelfAvatar = hideAvatarPrefs.getBoolean(
         HideChatAvatarSettings.KEY_HIDE_SELF,
@@ -206,7 +205,7 @@ private class HchatExtraHooker(
         messageDetailsAttachCallbacks.clear()
         messageDetailsRetryListeners.clear()
         messageDetailsColorListeners.clear()
-        synchronized(messageDetailsBindTokens) { messageDetailsBindTokens.clear() }
+        MessageDetailsBindTokens.reset()
     }
 
     fun installForwardedRecordTypes(): Boolean = forwardedRecordTypes.install()
@@ -411,7 +410,7 @@ private class HchatExtraHooker(
         // once and mount from its outermost hook after all native mutations finish.
         if (messageDetailsBindStates.get()?.any { it.root === root } == true) return state
         messageDetailsAttachCallbacks.cancel(root)
-        synchronized(messageDetailsBindTokens) { messageDetailsBindTokens[root] = Any() }
+        MessageDetailsBindTokens.token(root)
         messageDetailsRetryListeners.cancel(root)
         removeMessageDetailsFromRoot(root)
         return state
@@ -617,23 +616,14 @@ private class HchatExtraHooker(
     ) {
         if (attempt >= MESSAGE_DETAILS_MAX_RETRY) return
         val nextAttempt = attempt + 1
-        val token = messageDetailsBindToken(root)
+        val token = MessageDetailsBindTokens.token(root)
         val bindArgs = args?.copyOf()
         messageDetailsRetryListeners.schedule(root, root) {
-            if (isCurrentMessageDetailsBind(root, token)) {
+            if (MessageDetailsBindTokens.isCurrent(root, token, messageDetailsConfig.enabled)) {
                 bindBottomMessageDetails(bindObject, bindArgs, nextAttempt, holder, nativeMessage)
             }
         }
     }
-
-    private fun messageDetailsBindToken(root: View): Any = synchronized(messageDetailsBindTokens) {
-        messageDetailsBindTokens.getOrPut(root) { Any() }
-    }
-
-    private fun isCurrentMessageDetailsBind(root: View, token: Any): Boolean =
-        messageDetailsConfig.enabled && synchronized(messageDetailsBindTokens) {
-            messageDetailsBindTokens[root] === token
-        }
 
     private fun isMessageDetailsHolder(holder: Any, root: View): Boolean {
         val timeView = findHolderTextView(holder, "timeTV", holderTimeFieldCache) ?: return false
@@ -694,9 +684,9 @@ private class HchatExtraHooker(
     /** 取消息行里已经挂过的标签，复用同一实例，避免每次 bind 新建 TextView。 */
     private fun observeMessageDetailsAttachment(root: View, label: TextView) {
         val reference = WeakReference(label)
-        val token = messageDetailsBindToken(root)
+        val token = MessageDetailsBindTokens.token(root)
         messageDetailsAttachCallbacks.observe(root) { attached ->
-            if (!isCurrentMessageDetailsBind(attached, token)) return@observe
+            if (!MessageDetailsBindTokens.isCurrent(attached, token, messageDetailsConfig.enabled)) return@observe
             val currentLabel = reference.get() ?: return@observe
             val binding = synchronized(messageDetailsBindings) { messageDetailsBindings[currentLabel] }
                 ?: return@observe
@@ -984,7 +974,7 @@ private class HchatExtraHooker(
     private fun clearExcludedMessageDetails(root: View) {
         messageDetailsAttachCallbacks.cancel(root)
         messageDetailsRetryListeners.cancel(root)
-        synchronized(messageDetailsBindTokens) { messageDetailsBindTokens[root] = Any() }
+        MessageDetailsBindTokens.token(root)
         removeMessageDetailsFromRoot(root)
     }
 
