@@ -67,7 +67,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时编译�
 ### 测试策略
 
 - **新测试放 `app/src/test`**：JUnit 4 + Robolectric，CI 跑 `:app:testDebugUnitTest`；纯逻辑（Policy/Gate/Matcher/Parser）优先抽成可测函数再写单测。
-- **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 7 个，记录在 `architecture-baseline.json` 的 `slicingScripts`；SNS 视频参数兼容已迁到 `app/src/test` 的 `SnsVideoRequestArgumentsTest`，对应切片脚本已删除），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。
+- **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 6 个，记录在 `architecture-baseline.json` 的 `slicingScripts`；SNS 视频参数兼容已迁到 `app/src/test` 的 `SnsVideoRequestArgumentsTest`，对应切片脚本已删除），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。已示范：把 `ConversationGroupDocumentBridge` 从 UI 对话框文件抽成独立生产类后，对应脚本改为编译真实文件，不再切片（切片脚本 7 → 6）。
 - **设备行为**按 [SMOKE_TEST.md](SMOKE_TEST.md) 冒烟，不依赖切片脚本。
 
 ### 冒烟与验证

@@ -1,4 +1,5 @@
 // Compile the file-picker production sources with test doubles, without Gradle or Android.
+// 文档桥接已拆成独立文件，直接编译生产源码；不再从 UI 文件切片。
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -24,27 +25,12 @@ try {
     // 编译器依赖直接取自 Gradle 缓存，避免依赖本机 gradlew 与 JDK 版本。
     const classpath = env.kotlinClasspath().compiler.join(path.delimiter);
     const artifact = path.join(output, 'file.jar');
-    const quick = fs.readFileSync(path.join(root, 'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupQuickDialog.kt'), 'utf8');
-    const start = quick.indexOf('private object ConversationGroupDocumentBridge {');
-    if (start < 0) throw new Error('Missing document bridge');
-    const extracted = path.join(output, 'DocumentBridge.kt');
-    fs.writeFileSync(extracted, `package h.Hchat.hooks.items.conversationgroup
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import h.Hchat.utils.HLog
-import java.io.ByteArrayOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-` + quick.slice(start).replace('private object ConversationGroupDocumentBridge', 'internal object ConversationGroupDocumentBridge').replace('private data class DocumentResult(', 'internal data class DocumentResult('));
+    // 文档桥接已独立成文件，直接编译生产源码，不再从 UI 文件切片提取。
+    const documentBridge = 'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupDocumentBridge.kt';
     const java = process.env.JAVA || 'java';
     run(java, ['-Xmx256m', '-cp', classpath, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
         '-no-stdlib', '-no-reflect', '-classpath', classpath, '-d', artifact,
-        extracted,
+        documentBridge,
         'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupFileRequest.kt',
         'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupSendPicker.kt',
         'app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsIconPicker.kt',
@@ -77,7 +63,7 @@ tasks.register('writeXposedClasspath') {
         const realClasspath = [androidJar, xposed, classpath].join(path.delimiter);
         run(java, ['-Xmx256m', '-cp', classpath, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
             '-no-stdlib', '-no-reflect', '-classpath', realClasspath, '-d', path.join(output, 'real-api.jar'),
-            extracted,
+            documentBridge,
             'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupFileRequest.kt',
             'app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupSendPicker.kt',
             'app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsIconPicker.kt',
@@ -85,7 +71,7 @@ tasks.register('writeXposedClasspath') {
             'scripts/tests/conversation_group_file/IconStore.kt',
             'scripts/tests/conversation_group_file/Log.kt'
         ]);
-        console.log('Real Android/Xposed API compile passed (document bridge extracted from QuickDialog)');
+        console.log('Real Android/Xposed API compile passed (document bridge compiled from production file)');
     }
 } finally {
     fs.rmSync(output, { recursive: true, force: true });

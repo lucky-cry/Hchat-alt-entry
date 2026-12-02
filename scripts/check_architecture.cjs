@@ -67,14 +67,23 @@ for (const entry of fs.readdirSync(scriptsDir)) {
     }
 }
 
-// 源码切片测试：读取 app/src/main/java 的源码再编译/断言，改结构就断，属历史遗留。
+// 源码切片测试：读取生产源码并截取片段来编译/断言，改结构就断，属历史遗留。
 // 新测试请放 app/src/test（Gradle JUnit/Robolectric）；这里只允许减少。
+// 只编译真实文件（不读源码切片）的脚本不算切片测试。
 const slicingScripts = [];
 const TEST_TOOLING = new Set(['check_architecture.cjs', 'gen_module_map.cjs']);
+function readsProductionSource(text) {
+    if (!/readFileSync/.test(text)) return false;
+    if (/readFileSync\([\s\S]{0,160}?app\/src\/main\/java/.test(text)) return true;
+    const vars = [
+        ...[...text.matchAll(/(\w+)\s*=\s*['"`]app\/src\/main\/java/g)].map(match => match[1]),
+        ...[...text.matchAll(/(\w+)\s*=\s*path\.join\([^\n]*app\/src\/main\/java/g)].map(match => match[1])
+    ];
+    return vars.some(name => new RegExp('readFileSync\\([\\s\\S]{0,220}?\\b' + name + '\\b').test(text));
+}
 for (const entry of fs.readdirSync(scriptsDir)) {
     if (!entry.endsWith('.cjs') || TEST_TOOLING.has(entry)) continue;
-    const text = readLines(path.join(scriptsDir, entry));
-    if (/readFileSync/.test(text) && /app\/src\/main\/java/.test(text)) {
+    if (readsProductionSource(readLines(path.join(scriptsDir, entry)))) {
         slicingScripts.push('scripts/' + entry);
     }
 }
