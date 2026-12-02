@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T11:45:50.493Z",
+  "generatedAt": "2026-12-02T11:56:03.360Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -10,11 +10,11 @@
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupMenu.kt": 1224,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupRuntime.kt": 1628,
     "app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupStore.kt": 1387,
-    "app/src/main/java/h/Hchat/hooks/items/customnotify/CustomNotificationRuntime.kt": 1475,
+    "app/src/main/java/h/Hchat/hooks/items/customnotify/CustomNotificationRuntime.kt": 1474,
     "app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutRuntime.kt": 1263,
     "app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorRuntime.kt": 1383,
     "app/src/main/java/h/Hchat/hooks/items/hometextcolor/HomeTextColorFeature.kt": 1682,
-    "app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardHooker.kt": 1593,
+    "app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardHooker.kt": 1492,
     "app/src/main/java/h/Hchat/hooks/items/moments/MomentsKeywordBlockFeature.kt": 1217,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginManager.kt": 1615,
     "app/src/main/java/h/Hchat/hooks/items/script/ScriptPluginRuntime.kt": 1634,
