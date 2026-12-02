@@ -830,7 +830,7 @@ public class DexFinder {
                 if (DexFinderQueue.isVerifiedQueueClassCandidate(candidate, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                     netQueueClass = candidate;
                     h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
-                    logNetworkQueueResolution();
+                    networkQueueLocatorResolved = DexFinderQueue.logResolution(netQueueClass, netQueueCandidateClasses.size(), receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass, VERBOSE);
                     return;
                 }
             }
@@ -841,7 +841,7 @@ public class DexFinder {
                 if (DexFinderQueue.isVerifiedQueueClassCandidate(candidate, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass)) {
                     netQueueClass = candidate;
                     h.Hchat.utils.HLog.d(TAG + " 网络队列候选命中: " + candidate.getName());
-                    logNetworkQueueResolution();
+                    networkQueueLocatorResolved = DexFinderQueue.logResolution(netQueueClass, netQueueCandidateClasses.size(), receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass, VERBOSE);
                     return;
                 }
             }
@@ -905,26 +905,10 @@ public class DexFinder {
                 }
             }
 
-            logNetworkQueueResolution();
+            networkQueueLocatorResolved = DexFinderQueue.logResolution(netQueueClass, netQueueCandidateClasses.size(), receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass, VERBOSE);
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveQueue 失败: " + e.getMessage(), e);
         }
-    }
-
-    private void logNetworkQueueResolution() {
-        networkQueueLocatorResolved = netQueueClass != null
-                && DexFinderQueue.isVerifiedQueueClassCandidate(netQueueClass, receiveLuckyMoneyClass, receiveLuckyMoneyUnionClass, openLuckyMoneyClass, openLuckyMoneyUnionClass);
-        DexFinderLog.detail(VERBOSE, "网络队列类: " +
-                (netQueueClass != null ? netQueueClass.getName() : "null")
-                + " candidates=" + netQueueCandidateClasses.size());
-        h.Hchat.utils.HLog.i(TAG + " 网络队列解析: class="
-                + (netQueueClass != null ? netQueueClass.getName() : "null")
-                + " candidates=" + netQueueCandidateClasses.size()
-                + " resolved=" + networkQueueLocatorResolved
-                + " receive=" + (receiveLuckyMoneyClass != null)
-                + " receiveUnion=" + (receiveLuckyMoneyUnionClass != null)
-                + " open=" + (openLuckyMoneyClass != null)
-                + " openUnion=" + (openLuckyMoneyUnionClass != null));
     }
 
     // ============ 祝福语 ============

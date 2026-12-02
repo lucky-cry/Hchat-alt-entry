@@ -213,4 +213,23 @@ final class DexFinderQueue {
             }
         }
     }
+
+    static boolean logResolution(Class<?> netQueueClass, int candidates, Class<?> receive,
+                                 Class<?> receiveUnion, Class<?> open, Class<?> openUnion,
+                                 boolean verbose) {
+        boolean resolved = netQueueClass != null
+                && isVerifiedQueueClassCandidate(netQueueClass, receive, receiveUnion, open, openUnion);
+        DexFinderLog.detail(verbose, "网络队列类: " +
+                (netQueueClass != null ? netQueueClass.getName() : "null")
+                + " candidates=" + candidates);
+        h.Hchat.utils.HLog.i("[Hchat:DexFinder]" + " 网络队列解析: class="
+                + (netQueueClass != null ? netQueueClass.getName() : "null")
+                + " candidates=" + candidates
+                + " resolved=" + resolved
+                + " receive=" + (receive != null)
+                + " receiveUnion=" + (receiveUnion != null)
+                + " open=" + (open != null)
+                + " openUnion=" + (openUnion != null));
+        return resolved;
+    }
 }
