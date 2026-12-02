@@ -75,4 +75,30 @@ private fun refresh(root: File, notifyChanged: () -> Unit, scheduleReload: (Stri
             dirObservers[dir.name] = observer
         }
 }
+    fun reloadFromFileChange(
+        context: android.content.Context,
+        pluginId: String,
+        reload: (android.content.Context, String) -> Result<Unit>,
+        displayName: (String) -> String?,
+        notifyChanged: () -> Unit
+    ) {
+        Thread({
+            val result = reload(context, pluginId)
+            if (result.isFailure) {
+                val name = displayName(pluginId)
+                h.Hchat.preferences.HchatStorage.preferences(context, ScriptPluginSettings.PREFS_NAME)
+                    .edit()
+                    .putBoolean(ScriptPluginSettings.pluginEnableKey(pluginId), false)
+                    .apply()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        context,
+                        "加载[${name ?: "未知"}]失败，已自动关闭",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            notifyChanged()
+        }, "Hchat-Script-AutoReload-$pluginId").start()
+    }
 }

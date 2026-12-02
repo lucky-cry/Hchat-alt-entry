@@ -1648,25 +1648,15 @@ object ScriptPluginRuntime {
         mainHandler.postDelayed(task, RELOAD_DEBOUNCE_MS)
     }
 
+
     private fun reloadPluginFromFileChange(context: Context, pluginId: String) {
-        Thread({
-            val result = reloadPlugin(context, pluginId)
-            if (result.isFailure) {
-                val plugin = listPlugins(context).firstOrNull { it.id == pluginId }
-                HchatStorage.preferences(context, ScriptPluginSettings.PREFS_NAME)
-                    .edit()
-                    .putBoolean(ScriptPluginSettings.pluginEnableKey(pluginId), false)
-                    .apply()
-                Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(
-                        context,
-                        "加载[${plugin?.displayName ?: "未知"}]失败，已自动关闭",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-            ScriptPluginCatalogEvents.notifyChanged()
-        }, "Hchat-Script-AutoReload-$pluginId").start()
+        ScriptPluginObservers.reloadFromFileChange(
+            context,
+            pluginId,
+            { ctx, id -> reloadPlugin(ctx, id) },
+            { id -> listPlugins(context).firstOrNull { it.id == id }?.displayName },
+            ScriptPluginCatalogEvents::notifyChanged
+        )
     }
 
 
