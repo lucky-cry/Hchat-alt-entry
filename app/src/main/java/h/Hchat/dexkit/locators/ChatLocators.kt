@@ -138,5 +138,8 @@ internal object ChatLocators {
         }
 
     private fun methodData(context: FeatureContext, matcher: MethodMatcher): List<MethodData> =
-        context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        DexLocate.guard(
+            "ChatLocators",
+            context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        )
 }

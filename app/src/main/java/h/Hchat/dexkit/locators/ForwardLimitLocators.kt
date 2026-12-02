@@ -36,6 +36,6 @@ internal object ForwardLimitLocators {
         )
 
     private fun methods(context: FeatureContext, query: FindMethod): List<Method> =
-        context.dexKitBridge().findMethod(query)
+        DexLocate.guard("ForwardLimitLocators", context.dexKitBridge().findMethod(query))
             .mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }
 }

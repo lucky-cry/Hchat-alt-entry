@@ -89,8 +89,11 @@ internal object SnsLocators {
         ).filter(accept).singleOrNull()
 
     private fun methods(context: FeatureContext, matcher: MethodMatcher): List<Method> =
-        context.dexKitBridge().findMethod(
-            FindMethod().apply { matcher(matcher) }
+        DexLocate.guard(
+            "SnsLocators",
+            context.dexKitBridge().findMethod(
+                FindMethod().apply { matcher(matcher) }
+            )
         ).mapNotNull { data ->
             runCatching { data.getMethodInstance(context.hostClassLoader()) }.getOrNull()
         }

@@ -34,5 +34,8 @@ internal object AntiRecallLocators {
         find(context, MethodMatcher().usingStrings(strings.toList()))
 
     private fun find(context: FeatureContext, matcher: MethodMatcher): List<MethodData> =
-        context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        DexLocate.guard(
+            "AntiRecallLocators",
+            context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        )
 }

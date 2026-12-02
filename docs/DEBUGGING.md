@@ -110,6 +110,13 @@
 3. 定位器失败要**降级返回 null 并打日志**，不要抛异常；调用方必须能接受 null。
 4. 定位缓存按微信版本 + 类加载器隔离；改定位逻辑后确认缓存 key 会变，避免旧缓存掩盖修复。
 
+定位器现在统一输出未命中诊断（命中不刷屏）：
+
+    adb exec-out su -c "grep -a 'Hchat:DexKit' /data/adb/lspd/log/<modules日志> | grep locate.miss | tail -n 50"
+
+格式为 `[Hchat:DexKit] locate.miss: domain=AntiRecallLocators caller=AntiRecallLocators.findLegacyRevokeScene`，
+可以直接看出**哪个域、哪个定位方法**在升级后失效；新增定位器请用 `DexLocate.guard("域名", ...)` 包一层。
+
 ## 五、按功能找代码
 
 完整索引见 [MODULE_MAP.md](MODULE_MAP.md)（自动生成，含 featureId → 入口 Feature / 运行类 / 设置 Provider / 设置页 / 域定位器）。

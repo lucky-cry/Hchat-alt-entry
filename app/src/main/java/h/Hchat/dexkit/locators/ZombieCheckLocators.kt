@@ -39,5 +39,8 @@ internal object ZombieCheckLocators {
         )
 
     private fun find(context: FeatureContext, matcher: MethodMatcher): List<MethodData> =
-        context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        DexLocate.guard(
+            "ZombieCheckLocators",
+            context.dexKitBridge().findMethod(FindMethod().apply { matcher(matcher) })
+        )
 }
