@@ -533,4 +533,16 @@ final class DexFinderPredicates {
         return false;
     }
 
+    static boolean isConversationDeleteMethod(Method method) {
+        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != void.class) {
+            return false;
+        }
+        Class<?> owner = method.getDeclaringClass();
+        Class<?>[] params = method.getParameterTypes();
+        return owner != null
+                && owner.getName().startsWith("com.tencent.mm.storage.")
+                && params.length == 1
+                && params[0] == String.class;
+    }
+
 }

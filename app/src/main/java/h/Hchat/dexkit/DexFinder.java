@@ -2911,7 +2911,7 @@ public class DexFinder {
     public void resolveConversationDeleteApi() {
         if (ensureSnapshotLoaded()) return;
         try {
-            if (isConversationDeleteMethod(conversationDeleteMethod)) return;
+            if (DexFinderPredicates.isConversationDeleteMethod(conversationDeleteMethod)) return;
             conversationDeleteMethod = null;
 
             List<Method> candidates = new ArrayList<>();
@@ -2922,7 +2922,7 @@ public class DexFinder {
             for (MethodData methodData : dexKit.findMethod(find)) {
                 try {
                     Method method = methodData.getMethodInstance(classLoader);
-                    if (!isConversationDeleteMethod(method) || candidates.contains(method)) continue;
+                    if (!DexFinderPredicates.isConversationDeleteMethod(method) || candidates.contains(method)) continue;
                     KavaReflector.accessible(method);
                     candidates.add(method);
                 } catch (Throwable ignored) {}
@@ -2937,18 +2937,6 @@ public class DexFinder {
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveConversationDeleteApi 失败: " + e.getMessage(), e);
         }
-    }
-
-    private boolean isConversationDeleteMethod(Method method) {
-        if (method == null || KavaReflector.isStatic(method) || method.getReturnType() != void.class) {
-            return false;
-        }
-        Class<?> owner = method.getDeclaringClass();
-        Class<?>[] params = method.getParameterTypes();
-        return owner != null
-                && owner.getName().startsWith("com.tencent.mm.storage.")
-                && params.length == 1
-                && params[0] == String.class;
     }
 
     public void resolveMessageClearApi() {
