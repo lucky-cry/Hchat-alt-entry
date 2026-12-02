@@ -111,7 +111,6 @@ object ConversationGroupRuntime {
     private val initialized = AtomicBoolean(false)
     private val syncScheduled = AtomicBoolean(false)
     private val syncRequested = AtomicBoolean(false)
-    private val hookedMethods = ConcurrentHashMap.newKeySet<Method>()
     private val recyclerTouchInstalled = Collections.newSetFromMap(WeakHashMap<RecyclerView, Boolean>())
     private val menuBindings = Collections.synchronizedMap(
         WeakHashMap<MenuItem, ConversationMenuTarget>()
@@ -236,7 +235,7 @@ object ConversationGroupRuntime {
         }
         val generation = lifecycleGeneration.get()
         HLog.i("$TAG 安装 query Hook")
-        val queryInstalled = hook(query, object : HookCallback {
+        val queryInstalled = ConversationGroupHooks.hook(query, object : HookCallback {
             override fun after(param: HookParam) {
                 if (isExpandingShareRecentQuery()) return
                 captureConversationStorage(param.thisObject, parentUpdate, context.hostContext(), generation)
@@ -254,7 +253,7 @@ object ConversationGroupRuntime {
             }
         })
         HLog.i("$TAG query Hook 完成=$queryInstalled")
-        val shareRecentAdapterInstalled = hook(
+        val shareRecentAdapterInstalled = ConversationGroupHooks.hook(
             shareRecentAdapterReset,
             object : HookCallback {
                 override fun before(param: HookParam) {
@@ -266,7 +265,7 @@ object ConversationGroupRuntime {
                 }
             }
         )
-        val shareRecentForwardQueryInstalled = hook(
+        val shareRecentForwardQueryInstalled = ConversationGroupHooks.hook(
             shareRecentForwardQuery,
             object : HookCallback {
                 override fun after(param: HookParam) {
@@ -288,9 +287,9 @@ object ConversationGroupRuntime {
                 }
             }
         )
-        val clickInstalled = hook(click, groupClickHook())
+        val clickInstalled = ConversationGroupHooks.hook(click, groupClickHook())
         val recyclerClickInstalled = installRecyclerClickHook(context)
-        val nativeGroupQueryInstalled = hook(nativeGroupQuery, object : HookCallback {
+        val nativeGroupQueryInstalled = ConversationGroupHooks.hook(nativeGroupQuery, object : HookCallback {
             override fun before(param: HookParam) {
                 val parent = nativeGroupQueryParent.get()?.takeIf(::isVirtualTalker) ?: return
                 if (param.args?.getOrNull(2) == NATIVE_GROUP_REFRESH_ANCHOR) {
@@ -311,8 +310,8 @@ object ConversationGroupRuntime {
                 param.result = reorderNativeGroupCursor(context.hostContext(), parent, merged)
             }
         })
-        val nativeGroupClickInstalled = hook(nativeGroupClick, nativeGroupClickHook())
-        val nativeGroupRefreshInstalled = hook(nativeGroupRefresh, object : HookCallback {
+        val nativeGroupClickInstalled = ConversationGroupHooks.hook(nativeGroupClick, nativeGroupClickHook())
+        val nativeGroupRefreshInstalled = ConversationGroupHooks.hook(nativeGroupRefresh, object : HookCallback {
             override fun before(param: HookParam) {
                 nativeGroupQueryParent.remove()
                 nativeGroupAdapterParents[param.thisObject]
@@ -324,27 +323,27 @@ object ConversationGroupRuntime {
                 nativeGroupQueryParent.remove()
             }
         })
-        val nativeGroupMarkReadInstalled = hook(nativeGroupMarkRead, object : HookCallback {
+        val nativeGroupMarkReadInstalled = ConversationGroupHooks.hook(nativeGroupMarkRead, object : HookCallback {
             override fun before(param: HookParam) {
                 if (isVirtualTalker(param.args?.getOrNull(0) as? String)) {
                     param.result = false
                 }
             }
         })
-        val nativeSetPinnedInstalled = hook(
+        val nativeSetPinnedInstalled = ConversationGroupHooks.hook(
             nativeSetPinned,
             nativeGroupPinnedHook(context.hostContext(), pinned = true)
         )
-        val nativeUnsetPinnedInstalled = hook(
+        val nativeUnsetPinnedInstalled = ConversationGroupHooks.hook(
             nativeUnsetPinned,
             nativeGroupPinnedHook(context.hostContext(), pinned = false)
         )
-        val nativeHideConversationInstalled = hook(
+        val nativeHideConversationInstalled = ConversationGroupHooks.hook(
             nativeHideConversation,
             nativeHideConversationHook(nativeHideConversation)
         )
         val nativeGroupStatusInstalled = nativeGroupStatusNotify?.let { method ->
-            hook(method, object : HookCallback {
+            ConversationGroupHooks.hook(method, object : HookCallback {
                 override fun before(param: HookParam) {
                     if (isVirtualTalker(nativeGroupPageParent.get()) &&
                         param.args?.getOrNull(0) == NATIVE_GROUP_PLACEHOLDER
@@ -356,7 +355,7 @@ object ConversationGroupRuntime {
         } ?: true
         val nativePageInstalled = installNativeGroupPageHooks(context)
         nativeGroupMenuMethods?.let { methods ->
-            val clickInstalled = hook(
+            val clickInstalled = ConversationGroupHooks.hook(
                 methods.click,
                 object : HookCallback {
                     override fun before(param: HookParam) {
@@ -364,7 +363,7 @@ object ConversationGroupRuntime {
                     }
                 }
             )
-            val createInstalled = clickInstalled && hook(
+            val createInstalled = clickInstalled && ConversationGroupHooks.hook(
                 methods.create,
                 object : HookCallback {
                     override fun after(param: HookParam) {
@@ -377,7 +376,7 @@ object ConversationGroupRuntime {
             }
         }
         val conversationMenuInstalled = conversationMenu?.let { method ->
-            hook(method, object : HookCallback {
+            ConversationGroupHooks.hook(method, object : HookCallback {
                 override fun after(param: HookParam) {
                     addConversationGroupMenuItem(param)
                 }
@@ -495,7 +494,7 @@ object ConversationGroupRuntime {
         conversationStorage = null
         parentUpdateMethod = null
         nativeGroupRefreshMethod = null
-        hookedMethods.clear()
+        ConversationGroupHooks.clear()
         synchronized(menuBindings) { menuBindings.clear() }
         synchronized(nativeGroupMenuBindings) { nativeGroupMenuBindings.clear() }
         synchronized(nativeGroupAdapterParents) { nativeGroupAdapterParents.clear() }
@@ -651,7 +650,7 @@ object ConversationGroupRuntime {
             "onAttachedToRecyclerView",
             RecyclerView::class.java
         ) ?: return false
-        val attached = hook(method, object : HookCallback {
+        val attached = ConversationGroupHooks.hook(method, object : HookCallback {
             override fun after(param: HookParam) {
                 val recyclerView = param.args?.getOrNull(0) as? RecyclerView ?: return
                 attachRecyclerTouch(recyclerView)
@@ -666,7 +665,7 @@ object ConversationGroupRuntime {
                 RecyclerView.ViewHolder::class.java.isAssignableFrom(candidate.parameterTypes[0])
         }
         val bound = bind?.let { bindMethod ->
-            hook(bindMethod, object : HookCallback {
+            ConversationGroupHooks.hook(bindMethod, object : HookCallback {
                 override fun after(param: HookParam) {
                     val holder = param.args?.getOrNull(0) ?: return
                     val itemView = KavaReflector.readField(holder, "itemView") as? View ?: return
@@ -793,7 +792,7 @@ object ConversationGroupRuntime {
                 candidate.returnType == Void.TYPE &&
                     candidate.declaringClass.name.startsWith("com.tencent.mm.ui.conversation.")
             } ?: return false
-        return hook(method, object : HookCallback {
+        return ConversationGroupHooks.hook(method, object : HookCallback {
             override fun before(param: HookParam) {
                 val item = param.args?.getOrNull(0) as? MenuItem ?: return
                 if (item.itemId != MENU_ITEM_ID) return
@@ -924,7 +923,7 @@ object ConversationGroupRuntime {
             "getStringExtra",
             String::class.java
         ) ?: return false
-        val parentExtraInstalled = hook(getStringExtra, object : HookCallback {
+        val parentExtraInstalled = ConversationGroupHooks.hook(getStringExtra, object : HookCallback {
             override fun before(param: HookParam) {
                 if (param.thisObject?.javaClass?.name != NATIVE_GROUP_FRAGMENT ||
                     param.args?.getOrNull(0) != CONTACT_USER_EXTRA
@@ -939,14 +938,14 @@ object ConversationGroupRuntime {
                 param.result = talker
             }
         })
-        val lifecycleInstalled = hook(lifecycle, object : HookCallback {
+        val lifecycleInstalled = ConversationGroupHooks.hook(lifecycle, object : HookCallback {
             override fun after(param: HookParam) {
                 customizeNativeGroupPage(param.thisObject, context.hostContext())
             }
         })
         val lifecycleContextInstalled = listOf("onPause", "onResume").all { name ->
             val method = KavaReflector.findDeclaredMethod(fragmentClass, name) ?: return@all false
-            hook(method, object : HookCallback {
+            ConversationGroupHooks.hook(method, object : HookCallback {
                 override fun before(param: HookParam) {
                     nativeGroupPageParent.remove()
                     nativeGroupTalker(param.thisObject)?.let(nativeGroupPageParent::set)
@@ -2449,26 +2448,6 @@ object ConversationGroupRuntime {
         if (!forceWrite && updated == prefs.getString(KEY_ORIGINAL_PARENT_REFS, "{}")) return
         check(prefs.edit().putString(KEY_ORIGINAL_PARENT_REFS, updated).commit()) {
             "保存原始 parentRef 失败: account=$account"
-        }
-    }
-
-    private fun itemClickSignature(method: Method): Boolean {
-        val types = method.parameterTypes
-        return !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
-            types.size == 4 && AdapterView::class.java.isAssignableFrom(types[0]) &&
-            View::class.java.isAssignableFrom(types[1]) && types[2] == Integer.TYPE &&
-            types[3] == java.lang.Long.TYPE
-    }
-
-    private fun hook(method: Method, callback: HookCallback): Boolean {
-        if (!hookedMethods.add(method)) return true
-        return runCatching {
-            HookRegistry.get().hook(method, callback)
-            true
-        }.getOrElse {
-            hookedMethods.remove(method)
-            HLog.e("$TAG Hook 安装失败: ${method.toGenericString()} ${it.message}", it)
-            false
         }
     }
 
