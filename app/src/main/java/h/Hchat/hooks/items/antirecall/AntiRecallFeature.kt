@@ -324,7 +324,18 @@ class AntiRecallFeature : BaseFeature() {
                         MessageDetailsHolderLocator::findRootView
                     ) ?: return
                     val root = MessageDetailsViewSupport.messageRowRoot(pair.second)
+                    // item 绑定参数里直接带原生消息；adapter 绑定只带 position/payload，
+                    // 需要从 adapter.getItem(position) 反查，否则 adapter 路径永远拿不到消息。
                     val message = HchatExtraMessageResolver.resolveFromBindArgs(args)
+                        ?: if (isAdapterBind) {
+                            HchatExtraMessageResolver.resolveFromAdapter(
+                                args.getOrNull(0),
+                                HchatExtraMessageResolver.bindPosition(args),
+                                adapterClass
+                            )
+                        } else {
+                            null
+                        }
                     h.Hchat.utils.HLog.d(
                         "$TAG 独立绑定: adapter=" + isAdapterBind + " root=" + root.javaClass.simpleName +
                             " hasMessage=" + (message != null)
