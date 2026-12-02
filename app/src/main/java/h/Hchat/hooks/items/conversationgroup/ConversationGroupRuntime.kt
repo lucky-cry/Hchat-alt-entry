@@ -1460,7 +1460,7 @@ object ConversationGroupRuntime {
                 put("type", 0)
                 put("verifyFlag", 0)
             }
-            val contactResult = upsertRow(database, "rcontact", talker, contactValues)
+            val contactResult = ConversationGroupRowWriter.upsertRow(database, "rcontact", talker, contactValues)
             if (!contactResult.success) {
                 updateAutomaticAvatar(generation, talker, null)
                 return@forEach
@@ -1484,7 +1484,7 @@ object ConversationGroupRuntime {
             if (latestAvatar != null &&
                 (latestAvatar.avatarUrl.isNotBlank() || latestAvatar.avatarBackupUrl.isNotBlank())
             ) {
-                val avatarResult = upsertRow(
+                val avatarResult = ConversationGroupRowWriter.upsertRow(
                     database,
                     "img_flag",
                     talker,
@@ -1563,7 +1563,7 @@ object ConversationGroupRuntime {
                 )
                 put("hasTrunc", 0)
             }
-            val conversationResult = upsertRow(database, "rconversation", talker, conversationValues)
+            val conversationResult = ConversationGroupRowWriter.upsertRow(database, "rconversation", talker, conversationValues)
             if (conversationResult.success) {
                 ready.add(group.id)
                 if (conversationResult.changed) groupChanged = true
@@ -1613,41 +1613,6 @@ object ConversationGroupRuntime {
                         }
                     }
             }
-    }
-
-    private fun upsertRow(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
-        table: String,
-        talker: String,
-        values: ContentValues
-    ): UpsertResult {
-        val columns = values.keySet().toList()
-        val existing = queryRow(database, table, talker, columns)
-        if (existing != null && ConversationGroupRowSupport.rowMatches(existing, values)) {
-            return UpsertResult(success = true, changed = false)
-        }
-        val success = if (existing != null) {
-            database.update(table, values, "username=?", arrayOf(talker)) > 0 ||
-                queryRow(database, table, talker, columns)?.let { ConversationGroupRowSupport.rowMatches(it, values) } == true
-        } else {
-            database.insert(table, "username", values) >= 0L ||
-                queryRow(database, table, talker, columns)?.let { ConversationGroupRowSupport.rowMatches(it, values) } == true
-        }
-        if (!success) HLog.e("$TAG 写入虚拟分组入口失败: table=$table talker=$talker")
-        return UpsertResult(success = success, changed = success)
-    }
-
-    private fun queryRow(
-        database: h.Hchat.hooks.api.runtime.WeChatDatabaseApi,
-        table: String,
-        talker: String,
-        columns: List<String>
-    ): Map<String, Any>? {
-        if (columns.isEmpty()) return null
-        return database.query(
-            "SELECT ${columns.joinToString(",")} FROM $table WHERE username=? LIMIT 1",
-            arrayOf(talker)
-        ).firstOrNull()
     }
 
     private fun resolveConversationStorageFromService(context: FeatureContext) {
@@ -1734,11 +1699,6 @@ object ConversationGroupRuntime {
         UNBOTTOM,
         EXTENSION
     }
-
-    private data class UpsertResult(
-        val success: Boolean,
-        val changed: Boolean
-    )
 
     private data class VirtualRowsResult(
         val readyGroupIds: Set<String>,
