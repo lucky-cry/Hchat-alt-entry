@@ -578,7 +578,7 @@ private class HchatExtraHooker(
         val viewTag = holderRoot.tag?.takeIf { isMessageDetailsHolder(it, root) }
             ?: capturedHolder?.takeIf { isMessageDetailsHolder(it, root) }
             ?: holder
-        val label = findHolderTextView(viewTag, "timeTV", holderTimeFieldCache)
+        val label = MessageDetailsHolderLocator.findHolderTextView(viewTag, "timeTV", holderTimeFieldCache)
         val inserted = insertMessageDetailsLabel(root, label, viewTag, details, nativeMessage = nativeMessage)
         if (!inserted) {
             if (attempt >= MESSAGE_DETAILS_MAX_RETRY) {
@@ -593,9 +593,9 @@ private class HchatExtraHooker(
     private fun logMessageDetailsFailure(reason: String, holder: Any, root: View) {
         val key = "$reason|${holder.javaClass.name}"
         if (!messageDetailsFailureKeys.add(key)) return
-        val hasTime = findHolderTextView(holder, "timeTV", holderTimeFieldCache) != null
+        val hasTime = MessageDetailsHolderLocator.findHolderTextView(holder, "timeTV", holderTimeFieldCache) != null
         val hasAvatar = HchatExtraAvatarLocator.findHolderAvatarView(holder) != null || HchatExtraAvatarLocator.findChattingAvatarView(root) != null
-        val hasClickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache) != null
+        val hasClickArea = MessageDetailsHolderLocator.findHolderView(holder, "clickArea", holderClickAreaFieldCache) != null
         logger(
             "消息详情绑定失败 reason=$reason holder=${holder.javaClass.name} " +
                 "root=${root.javaClass.name} " +
@@ -624,7 +624,7 @@ private class HchatExtraHooker(
     }
 
     private fun isMessageDetailsHolder(holder: Any, root: View): Boolean {
-        val timeView = findHolderTextView(holder, "timeTV", holderTimeFieldCache) ?: return false
+        val timeView = MessageDetailsHolderLocator.findHolderTextView(holder, "timeTV", holderTimeFieldCache) ?: return false
         return MessageDetailsViewSupport.isViewWithinRoot(timeView, root)
     }
 
@@ -903,28 +903,6 @@ private class HchatExtraHooker(
         labels.forEach { removeMessageDetailsLabel(it) }
     }
 
-    private fun findHolderTextView(holder: Any, fieldName: String, cache: ConcurrentHashMap<Class<*>, Field>): TextView? {
-        cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? TextView }
-        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
-            it.name == fieldName && TextView::class.java.isAssignableFrom(it.type)
-        } ?: return null
-        cache[holder.javaClass] = field
-        return KavaReflector.readField(field, holder) as? TextView
-    }
-
-    private fun findHolderView(
-        holder: Any,
-        fieldName: String,
-        cache: ConcurrentHashMap<Class<*>, Field>
-    ): View? {
-        cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? View }
-        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
-            it.name == fieldName && View::class.java.isAssignableFrom(it.type)
-        } ?: return null
-        cache[holder.javaClass] = field
-        return KavaReflector.readField(field, holder) as? View
-    }
-
     private fun clearExcludedMessageDetails(root: View) {
         messageDetailsAttachCallbacks.cancel(root)
         messageDetailsRetryListeners.cancel(root)
@@ -979,7 +957,7 @@ private class HchatExtraHooker(
         }
         val view = KavaReflector.invoke(method, holder) as? View ?: return null
         if (view.visibility == View.GONE || !MessageDetailsViewSupport.isViewWithinRoot(view, parent)) return null
-        val clickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache)
+        val clickArea = MessageDetailsHolderLocator.findHolderView(holder, "clickArea", holderClickAreaFieldCache)
         if (view === clickArea && !hasMessageSizedBounds(view, parent)) return null
         return view
     }
@@ -1001,7 +979,7 @@ private class HchatExtraHooker(
 
     private fun messageContentView(holder: Any, parent: ViewGroup, excluded: View? = null): View? {
         val rootView = MessageDetailsHolderLocator.findRootView(holder)
-        val clickArea = findHolderView(holder, "clickArea", holderClickAreaFieldCache)
+        val clickArea = MessageDetailsHolderLocator.findHolderView(holder, "clickArea", holderClickAreaFieldCache)
         val fields = holderContentFieldCache.getOrPut(holder.javaClass) {
             HchatExtraReflection.fieldsRecursive(holder.javaClass)
                 .filter { View::class.java.isAssignableFrom(it.type) }

@@ -1,6 +1,7 @@
 package h.Hchat.hooks.items.hchatextra
 
 import android.view.View
+import android.widget.TextView
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentHashMap
@@ -51,4 +52,27 @@ internal object MessageDetailsHolderLocator {
         }
         return null
     }
+
+    fun findHolderTextView(holder: Any, fieldName: String, cache: ConcurrentHashMap<Class<*>, Field>): TextView? {
+        cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? TextView }
+        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
+            it.name == fieldName && TextView::class.java.isAssignableFrom(it.type)
+        } ?: return null
+        cache[holder.javaClass] = field
+        return KavaReflector.readField(field, holder) as? TextView
+    }
+
+    fun findHolderView(
+        holder: Any,
+        fieldName: String,
+        cache: ConcurrentHashMap<Class<*>, Field>
+    ): View? {
+        cache[holder.javaClass]?.let { return KavaReflector.readField(it, holder) as? View }
+        val field = HchatExtraReflection.fieldsRecursive(holder.javaClass).firstOrNull {
+            it.name == fieldName && View::class.java.isAssignableFrom(it.type)
+        } ?: return null
+        cache[holder.javaClass] = field
+        return KavaReflector.readField(field, holder) as? View
+    }
+
 }
