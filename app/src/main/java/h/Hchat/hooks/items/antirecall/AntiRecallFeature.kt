@@ -74,7 +74,19 @@ class AntiRecallFeature : BaseFeature() {
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
             if (event.isEnter() || event.isExit()) {
                 chatPageGeneration++
+                val generation = chatPageGeneration
+                h.Hchat.utils.HLog.i(
+                    "$TAG 聊天页事件: enter=" + event.isEnter() +
+                        " talker=" + event.talker + " generation=" + generation
+                )
                 uiHandler.post { clearAllRowStylesForChatSwitch() }
+                if (event.isEnter()) {
+                    // 进入聊天页时先清旧行，再补重放：首屏绑定可能早于 enter 事件，
+                    // 或 enter 清理晚于延迟标记，必须在清完后重新套用已撤回标记。
+                    // 两次重放覆盖"先绑定后 enter""后绑定"两种时序。
+                    uiHandler.postDelayed({ reapplyRecalledMarks("enter-450") }, 450L)
+                    uiHandler.postDelayed({ reapplyRecalledMarks("enter-1200") }, 1200L)
+                }
             }
         }
         installMessageCache()
@@ -236,15 +248,7 @@ class AntiRecallFeature : BaseFeature() {
             .edit()
             .putStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, recalledKeys)
             .apply()
-        uiHandler.post {
-            val rows = synchronized(boundMessageRows) { boundMessageRows.entries.toList() }
-            rows.forEach { (row, message) ->
-                val key = messageRecallKey(message)
-                if (key != null && recalledKeys.contains(key)) {
-                    styleRow(row, message)
-                }
-            }
-        }
+        uiHandler.post { reapplyRecalledMarks("recall") }
         h.Hchat.utils.HLog.i("$TAG 已标记撤回消息: talker=$talker keys=$keys")
     }
 
@@ -252,6 +256,24 @@ class AntiRecallFeature : BaseFeature() {
         if (recalledKeys.size <= MAX_CACHED_MESSAGES) return
         recalledKeys.take((recalledKeys.size - MAX_CACHED_MESSAGES).coerceAtLeast(0))
             .forEach { recalledKeys.remove(it) }
+    }
+
+    /** 对当前已绑定的行重新套用"已撤回"标记；聊天页进入/收到撤回事件后都走这里。 */
+    private fun reapplyRecalledMarks(source: String = "recall") {
+        val rows = synchronized(boundMessageRows) { boundMessageRows.entries.toList() }
+        var styled = 0
+        rows.forEach { (row, message) ->
+            val key = messageRecallKey(message) ?: return@forEach
+            if (!recalledKeys.contains(key)) return@forEach
+            val messageTalker = key.substringBefore(':')
+            val currentTalker = runCatching {
+                h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
+            }.getOrDefault("")
+            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) return@forEach
+            styleRow(row, message)
+            styled++
+        }
+        h.Hchat.utils.HLog.i("$TAG 重放撤回标记: source=" + source + " bound=" + rows.size + " styled=" + styled)
     }
 
     private fun onMessageBound(root: View, message: Any?) {
@@ -275,8 +297,19 @@ class AntiRecallFeature : BaseFeature() {
         // 聊天页刚打开时 Adapter 会先复用旧 Holder，微信随后才绑定真正消息。
         // 这里延后一拍再上标记，避免旧消息的“已撤回”在新行上一闪而过。
         uiHandler.postDelayed({
-            if (chatPageGeneration != generation) return@postDelayed
-            if (boundMessageRows[root] !== message || bindVersions[root] != version) return@postDelayed
+            // 不再要求 generation 未变化：聊天页 enter 事件可能晚于首屏绑定，
+            // 旧实现会因此丢弃标记（退出再进聊天页看不到"已撤回"）。
+            // 行身份 + 版本 + talker 校验已经足以避免旧页延迟任务污染新行。
+            // 只在"出现了更新的一次绑定"时放弃；enter 清理会把映射清空，
+            // 此时 root 上仍是最新绑定，必须继续套用标记。
+            val currentMessage = boundMessageRows[root]
+            val currentVersion = bindVersions[root]
+            if ((currentMessage != null && currentMessage !== message) ||
+                (currentVersion != null && currentVersion != version)
+            ) {
+                h.Hchat.utils.HLog.d("$TAG 绑定后标记跳过: key=$key reason=stale-row generation=$generation")
+                return@postDelayed
+            }
             if (!recalledKeys.contains(key)) {
                 clearRowStyle(root)
                 return@postDelayed
@@ -285,7 +318,10 @@ class AntiRecallFeature : BaseFeature() {
             val currentTalker = runCatching {
                 h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
             }.getOrDefault("")
-            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) return@postDelayed
+            if (currentTalker.isNotEmpty() && currentTalker != messageTalker) {
+                h.Hchat.utils.HLog.d("$TAG 绑定后标记跳过: key=$key reason=talker-mismatch current=$currentTalker")
+                return@postDelayed
+            }
             h.Hchat.utils.HLog.d("$TAG 绑定后标记撤回: key=$key attached=${root.isAttachedToWindow}")
             styleRow(root, message)
         }, 250L)
