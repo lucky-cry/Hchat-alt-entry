@@ -195,7 +195,7 @@ object ScriptPluginRuntime {
     @JvmStatic
     fun installAppBrandProcess(context: Context, classLoader: ClassLoader, processName: String?) {
         val hostAppContext = context.applicationContext ?: context
-        if (!isPluginRuntimeEnabled(hostAppContext)) return
+        if (!ScriptPluginRuntimeSupport.isPluginRuntimeEnabled(hostAppContext)) return
         // 没有“已启用且声明 appbrand”的插件时，小程序进程不分配脚本桥、不启动加载线程。
         if (!hasEnabledAppBrandPlugin(hostAppContext)) return
         if (!initialLoadStarted.compareAndSet(false, true)) return
@@ -238,7 +238,7 @@ object ScriptPluginRuntime {
         Thread({
             try {
                 if (!awaitScriptApiReady(hostAppContext)) {
-                    if (isPluginRuntimeEnabled(hostAppContext)) {
+                    if (ScriptPluginRuntimeSupport.isPluginRuntimeEnabled(hostAppContext)) {
                         h.Hchat.utils.HLog.e("$TAG 等待联系人数据库就绪超时，跳过本次自动加载")
                     }
                     return@Thread
@@ -263,27 +263,12 @@ object ScriptPluginRuntime {
         val deadline = SystemClock.elapsedRealtime() + INITIAL_LOAD_READY_TIMEOUT_MS
         var pollDelay = INITIAL_LOAD_POLL_MIN_MS
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (!isPluginRuntimeEnabled(context)) return false
-            if (isScriptApiReady()) return true
+            if (!ScriptPluginRuntimeSupport.isPluginRuntimeEnabled(context)) return false
+            if (ScriptPluginRuntimeSupport.isScriptApiReady()) return true
             SystemClock.sleep(pollDelay)
             pollDelay = (pollDelay * 2L).coerceAtMost(INITIAL_LOAD_POLL_MAX_MS)
         }
         return false
-    }
-
-    private fun isScriptApiReady(): Boolean {
-        val rows = WeChatApis.database()?.query(
-            "SELECT name FROM sqlite_master " +
-                "WHERE type='table' AND name IN ('rcontact','chatroom')",
-            null
-        ).orEmpty()
-        val tables = rows.mapNotNull { it["name"]?.toString() }.toSet()
-        return tables.contains("rcontact") && tables.contains("chatroom")
-    }
-
-    private fun isPluginRuntimeEnabled(context: Context): Boolean {
-        return HchatStorage.preferences(context, ScriptPluginSettings.PREFS_NAME)
-            .getBoolean(ScriptPluginSettings.KEY_ENABLE, ScriptPluginSettings.DEFAULT_ENABLE)
     }
 
     /** 至少存在一个已启用且声明 appbrand 的插件时，小程序进程才需要脚本运行时。 */
@@ -299,7 +284,7 @@ object ScriptPluginRuntime {
         this.appContext = appContext
         ensureDirs(appContext)
         startPluginObservers(appContext)
-        if (enabled && !isScriptApiReady()) {
+        if (enabled && !ScriptPluginRuntimeSupport.isScriptApiReady()) {
             return Result.failure(IllegalStateException("微信联系人数据库尚未就绪，请稍后重试"))
         }
         val prefs = HchatStorage.preferences(appContext, ScriptPluginSettings.PREFS_NAME)
@@ -342,8 +327,8 @@ object ScriptPluginRuntime {
         }
         if (enabled &&
             prefs.getBoolean(ScriptPluginSettings.KEY_ENABLE, ScriptPluginSettings.DEFAULT_ENABLE) &&
-            plugin?.let { supportsProcess(it, PROCESS_MAIN) } == true &&
-            !isScriptApiReady()
+            plugin?.let { ScriptPluginRuntimeSupport.supportsProcess(it, PROCESS_MAIN) } == true &&
+            !ScriptPluginRuntimeSupport.isScriptApiReady()
         ) {
             return Result.failure(IllegalStateException("微信联系人数据库尚未就绪，请稍后重试"))
         }
@@ -353,7 +338,7 @@ object ScriptPluginRuntime {
                 Result.failure(IllegalArgumentException("插件 process 配置无效"))
             } else if (!prefs.getBoolean(ScriptPluginSettings.KEY_ENABLE, ScriptPluginSettings.DEFAULT_ENABLE)) {
                 Result.success(Unit)
-            } else if (!supportsProcess(targetPlugin, PROCESS_MAIN)) {
+            } else if (!ScriptPluginRuntimeSupport.supportsProcess(targetPlugin, PROCESS_MAIN)) {
                 Result.success(Unit)
             } else {
                 loadPlugin(appContext, currentBridge(appContext), targetPlugin, forceReload = true)
@@ -389,7 +374,7 @@ object ScriptPluginRuntime {
         if (plugin.processScope.isEmpty()) {
             return Result.failure(IllegalArgumentException("插件 process 配置无效"))
         }
-        if (!supportsProcess(plugin, runtimeProcess)) return Result.success(Unit)
+        if (!ScriptPluginRuntimeSupport.supportsProcess(plugin, runtimeProcess)) return Result.success(Unit)
         return loadPlugin(
             appContext,
             currentBridge(appContext),
@@ -622,7 +607,7 @@ object ScriptPluginRuntime {
     }
 
     fun canOpenSettings(plugin: ScriptPlugin): Boolean {
-        if (!supportsProcess(plugin, PROCESS_MAIN)) return false
+        if (!ScriptPluginRuntimeSupport.supportsProcess(plugin, PROCESS_MAIN)) return false
         if (hasOpenSettings(plugin.id)) return true
         return runCatching {
             ScriptPluginCallbackDetector.detect(plugin.mainFile.readText(Charsets.UTF_8)).hasOpenSettings
@@ -1012,7 +997,7 @@ object ScriptPluginRuntime {
             }
             var firstFailure: Throwable? = null
             for (plugin in listPlugins(context)) {
-                if (!supportsProcess(plugin, PROCESS_MAIN)) continue
+                if (!ScriptPluginRuntimeSupport.supportsProcess(plugin, PROCESS_MAIN)) continue
                 if (!prefs.getBoolean(
                         ScriptPluginSettings.pluginEnableKey(plugin.id),
                         ScriptPluginSettings.DEFAULT_PLUGIN_ENABLE
@@ -1046,7 +1031,7 @@ object ScriptPluginRuntime {
                 return@runCatching
             }
             for (plugin in listPlugins(context)) {
-                if (!supportsProcess(plugin, PROCESS_APPBRAND)) continue
+                if (!ScriptPluginRuntimeSupport.supportsProcess(plugin, PROCESS_APPBRAND)) continue
                 if (!prefs.getBoolean(
                         ScriptPluginSettings.pluginEnableKey(plugin.id),
                         ScriptPluginSettings.DEFAULT_PLUGIN_ENABLE
@@ -1080,7 +1065,7 @@ object ScriptPluginRuntime {
         forceReload: Boolean,
         requireScriptApiReady: Boolean = true
     ): Result<Unit> {
-        if (requireScriptApiReady && !isScriptApiReady()) {
+        if (requireScriptApiReady && !ScriptPluginRuntimeSupport.isScriptApiReady()) {
             return Result.failure(IllegalStateException("微信联系人数据库尚未就绪，请稍后重试"))
         }
         if (forceReload) unloadPlugin(plugin.id)
@@ -1614,10 +1599,6 @@ object ScriptPluginRuntime {
             """.trimIndent()
             )
         }
-    }
-
-    private fun supportsProcess(plugin: ScriptPlugin, process: String): Boolean {
-        return process in plugin.processScope
     }
 
     private fun updateProtobufPacketListener() {
