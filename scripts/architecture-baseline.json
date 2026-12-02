@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T10:13:38.987Z",
+  "generatedAt": "2026-12-02T10:14:05.882Z",
   "files": {
     "app/src/main/java/h/Hchat/dexkit/DexFinder.java": 5286,
     "app/src/main/java/h/Hchat/hooks/api/contact/WeChatContactApi.java": 1643,
@@ -41,7 +41,6 @@
     "app/src/main/java/h/Hchat/ui/miuix/NotificationSpeechZombieMiuixPages.kt": 1565,
     "app/src/main/java/h/Hchat/ui/miuix/PickerMiuixPages.kt": 1658,
     "app/src/main/java/h/Hchat/ui/miuix/ProfileMiuixPages.kt": 1840,
-    "app/src/main/java/h/Hchat/ui/miuix/RedPacketMiuixPages.kt": 2172,
     "app/src/main/java/h/Hchat/ui/miuix/ScheduledTaskMiuixPages.kt": 1755,
     "app/src/main/java/h/Hchat/ui/miuix/ScriptPluginAgentUi.kt": 6378,
     "app/src/main/java/h/Hchat/ui/miuix/SettingsSearchMiuix.kt": 1585,
