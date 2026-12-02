@@ -507,7 +507,7 @@ public class DexFinder {
         resolvePacketCompatClasses();
         resolveProtobufPacketApi();
         resolveEcsGiftApi();
-        logMissingCritical();
+        DexFinderLog.logMissingCritical(this);
         resolvedAll = true;
         saveCache();
         DexFinderLog.detail(VERBOSE, "解析完成并缓存: " + DexRuntimeKey.shortKey(runtimeCacheKey));
@@ -5309,35 +5309,6 @@ public class DexFinder {
     private void addNetQueueCandidate(Class<?> cl) {
         if (cl != null && !netQueueCandidateClasses.contains(cl)) {
             netQueueCandidateClasses.add(cl);
-        }
-    }
-
-    private void logMissingCritical() {
-        if (addMsgClasses == null || addMsgClasses.isEmpty()) {
-            h.Hchat.utils.HLog.e(TAG + " AddMsg类未找到");
-        }
-        if (receiveLuckyMoneyClass == null) {
-            h.Hchat.utils.HLog.e(TAG + " 收红包类未找到");
-        }
-        if (openLuckyMoneyClass == null) {
-            h.Hchat.utils.HLog.e(TAG + " 拆红包类未找到");
-        }
-        if (netQueueClass == null) {
-            h.Hchat.utils.HLog.e(TAG + " 网络队列类未找到");
-        }
-        if (sendTextMsgClass == null) {
-            h.Hchat.utils.HLog.e(TAG + " 文本发送类未找到");
-        }
-        if (sqliteDbWrapperClass == null) {
-            h.Hchat.utils.HLog.e(TAG + " 数据库wrapper未找到");
-        }
-            if (chatPageStartMethod == null
-                    || chatPageFragmentEnterMethod == null
-                    || chatPageFragmentExitMethod == null) {
-                h.Hchat.utils.HLog.e(TAG + " 聊天页API方法未找到: start="
-                        + DexFinderLog.methodName(chatPageStartMethod)
-                        + " fragmentEnter=" + DexFinderLog.methodName(chatPageFragmentEnterMethod)
-                        + " fragmentExit=" + DexFinderLog.methodName(chatPageFragmentExitMethod));
         }
     }
 

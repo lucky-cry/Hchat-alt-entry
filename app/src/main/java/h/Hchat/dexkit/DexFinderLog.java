@@ -21,4 +21,33 @@ final class DexFinderLog {
             h.Hchat.utils.HLog.e("[Hchat:DexFinder] " + message);
         }
     }
+    static void logMissingCritical(DexFinder finder) {
+        if (finder.addMsgClasses == null || finder.addMsgClasses.isEmpty()) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " AddMsg类未找到");
+        }
+        if (finder.receiveLuckyMoneyClass == null) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 收红包类未找到");
+        }
+        if (finder.openLuckyMoneyClass == null) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 拆红包类未找到");
+        }
+        if (finder.netQueueClass == null) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 网络队列类未找到");
+        }
+        if (finder.sendTextMsgClass == null) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 文本发送类未找到");
+        }
+        if (finder.sqliteDbWrapperClass == null) {
+            h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 数据库wrapper未找到");
+        }
+            if (finder.chatPageStartMethod == null
+                    || finder.chatPageFragmentEnterMethod == null
+                    || finder.chatPageFragmentExitMethod == null) {
+                h.Hchat.utils.HLog.e("[Hchat:DexFinder]" + " 聊天页API方法未找到: start="
+                        + DexFinderLog.methodName(finder.chatPageStartMethod)
+                        + " fragmentEnter=" + DexFinderLog.methodName(finder.chatPageFragmentEnterMethod)
+                        + " fragmentExit=" + DexFinderLog.methodName(finder.chatPageFragmentExitMethod));
+        }
+    }
+
 }
