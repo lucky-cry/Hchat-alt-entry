@@ -132,7 +132,6 @@ object ConversationGroupRuntime {
     }
     private val lifecycleLock = Any()
     private val installGeneration = AtomicLong()
-    private val parentRestoreFailures = LinkedHashMap<String, Long>(128, 0.75f, true)
     private val main = Handler(Looper.getMainLooper())
     private val lifecycleGeneration = AtomicLong()
     @Volatile private var runtimeActive = false
@@ -487,7 +486,7 @@ object ConversationGroupRuntime {
         syncRequested.set(false)
         effectiveConversationSnapshot = null
         automaticAvatarSources.clear()
-        synchronized(parentRestoreFailures) { parentRestoreFailures.clear() }
+        ConversationGroupParentFailureTracker.clear()
         conversationStorage = null
         parentUpdateMethod = null
         nativeGroupRefreshMethod = null
@@ -1223,7 +1222,7 @@ object ConversationGroupRuntime {
     ): Set<String> {
         check(account == ConversationGroupStore.accountKey()) { "账号已切换，停止分组写入" }
         plan.unresolved.forEach { talker ->
-            if (rememberParentRestoreFailure("$account|$talker")) {
+            if (ConversationGroupParentFailureTracker.remember("$account|$talker")) {
                 HLog.e("$TAG 缺少可信原始父级，保留当前会话归属: talker=$talker")
             }
         }
@@ -1239,25 +1238,6 @@ object ConversationGroupRuntime {
         val remaining = plan.originalParents - successful.intersect(plan.restoring)
         saveOriginalParentRefs(prefs, account, remaining)
         return successful
-    }
-
-    private fun rememberParentRestoreFailure(key: String): Boolean {
-        val now = System.currentTimeMillis()
-        synchronized(parentRestoreFailures) {
-            val previous = parentRestoreFailures[key]
-            if (previous != null && now - previous < PARENT_FAILURE_HISTORY_TTL_MS) return false
-            parentRestoreFailures.remove(key)
-            parentRestoreFailures[key] = now
-            while (parentRestoreFailures.size > PARENT_FAILURE_HISTORY_MAX) {
-                parentRestoreFailures.entries.iterator().let { iterator ->
-                    if (iterator.hasNext()) {
-                        iterator.next()
-                        iterator.remove()
-                    }
-                }
-            }
-            return true
-        }
     }
 
     private fun syncDatabase(context: Context, generation: Long) {
