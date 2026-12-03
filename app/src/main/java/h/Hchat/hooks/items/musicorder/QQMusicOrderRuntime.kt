@@ -168,26 +168,33 @@ internal class QQMusicOrderRuntime(
         val token = System.currentTimeMillis().toString() + "_" + System.nanoTime()
         val downloaded = File(cacheDir, "qq_music_" + token + audioSuffix(track.playUrl))
         val silk = File(cacheDir, "qq_music_" + token + ".silk")
+        val pcm = File(cacheDir, "qq_music_" + token + ".pcm")
+        val trimmedPcm = File(cacheDir, "qq_music_" + token + "_trim.pcm")
         val part = File(downloaded.absolutePath + ".part")
         return try {
             if (!downloadAudio(track.playUrl, part, downloaded)) {
                 return false
             }
             val duration = audioBridge.getDuration(downloaded.absolutePath)
-            // 微信语音上限 60 秒；超长直接放弃语音（继续走失败提示），避免把超长音频交给微信原生层。
-            if (duration <= 0L || duration > MAX_VOICE_DURATION_MS) {
-                logError(
-                    "QQ点歌语音跳过: duration=" + duration + "ms 超过上限 " + MAX_VOICE_DURATION_MS + "ms",
-                    null
-                )
+            if (duration <= 0L) {
+                logError("QQ点歌语音跳过: 无法读取音频时长", null)
                 return false
             }
-            // 微信语音只接受 silk；直接把 mp3 交给发送接口会让微信原生解码崩溃。
-            val converted = audioBridge.autoToSilk(
-                downloaded.absolutePath,
-                silk.absolutePath,
-                AudioTransformBridge.DEFAULT_HZ
-            )
+            // 微信语音上限 60 秒；超过时截取前 60 秒再转 silk（整首直接交给微信原生层会闪退）。
+            val converted = if (duration <= MAX_VOICE_DURATION_MS) {
+                // 微信语音只接受 silk；直接把 mp3 交给发送接口会让微信原生解码崩溃。
+                audioBridge.autoToSilk(
+                    downloaded.absolutePath,
+                    silk.absolutePath,
+                    AudioTransformBridge.DEFAULT_HZ
+                )
+            } else {
+                logError(
+                    "QQ点歌语音截取: duration=" + duration + "ms 超过上限 " + MAX_VOICE_DURATION_MS + "ms",
+                    null
+                )
+                trimToSilk(downloaded, pcm, trimmedPcm, silk)
+            }
             if (converted != 0) {
                 logError(
                     "QQ点歌语音转换失败: code=" + converted + " " + audioBridge.getErrorMessage(converted),
@@ -201,7 +208,37 @@ internal class QQMusicOrderRuntime(
             deleteFile(part)
             deleteFile(downloaded)
             deleteFile(silk)
+            deleteFile(pcm)
+            deleteFile(trimmedPcm)
         }
+    }
+
+    /** 解码为单声道 PCM，截取前 60 秒后编码成微信语音用的 silk。返回 0 表示成功。 */
+    private fun trimToSilk(source: File, pcm: File, trimmedPcm: File, silk: File): Int {
+        val decode = audioBridge.autoToMonoPcmWithInfo(source.absolutePath, pcm.absolutePath)
+        if (decode.code != 0) return decode.code
+        val bytesPerSecond = decode.sampleRate.toLong() * 2L
+        val limitBytes = bytesPerSecond * (MAX_VOICE_DURATION_MS / 1000L)
+        if (limitBytes <= 0L) return -1
+        var remaining = limitBytes
+        java.io.FileInputStream(pcm).use { input ->
+            java.io.FileOutputStream(trimmedPcm).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (remaining > 0L) {
+                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
+        }
+        return audioBridge.pcmToSilk(
+            trimmedPcm.absolutePath,
+            silk.absolutePath,
+            AudioTransformBridge.DEFAULT_HZ,
+            decode.sampleRate,
+            1
+        )
     }
 
     private fun resolveSinger(talker: String, sender: String, customSinger: String?, sourceSinger: String): String {
