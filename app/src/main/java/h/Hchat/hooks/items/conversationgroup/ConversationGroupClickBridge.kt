@@ -705,7 +705,18 @@ internal object ConversationGroupClickBridge {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(32, 32, 32))
             }, LinearLayout.LayoutParams(0, dp(52), 1f))
-            header.addView(View(activity), LinearLayout.LayoutParams(dp(44), dp(1)))
+            header.addView(TextView(activity).apply {
+                text = "⋯"
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(32, 32, 32))
+                setOnClickListener {
+                    HLog.d("$TAG 打开分组菜单: group=" + group.id)
+                    ConversationGroupMenu.show(activity, group.id) {
+                        refreshGroupOverlay(activity, talker)
+                    }
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(52)))
             content.addView(header, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(64)
