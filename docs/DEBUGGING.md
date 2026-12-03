@@ -195,6 +195,23 @@
 格式为 `[Hchat:DexKit] locate.miss: domain=AntiRecallLocators caller=AntiRecallLocators.findLegacyRevokeScene`，
 可以直接看出**哪个域、哪个定位方法**在升级后失效；`app/src/main/java/h/Hchat/dexkit/locators/` 下的定位器已全部接入；新增定位器请用 `DexLocate.guard("域名", ...)` 包一层，否则未命中不会有日志。
 
+### 4.6 聊天分组页（自绘浮层，不是微信原生分组页）
+
+关键事实：**聊天分组页是模块自己在 decorView 上画的浮层**，不是微信原生分组页，所以微信原生 ContextMenu / 原生分组长按 Hook 对它无效。
+
+实现链路：
+
+1. 首页分组行由 home projection 生成，talker 为虚拟 `wxid_hchat_group_...`；
+2. 点击后 `ConversationGroupClickBridge` 拦截 `ChattingUIFragment` / `ConvBoxServiceConversationUI`；
+3. 在 `decorView` 上盖自绘 `FrameLayout`（标题栏 + `ScrollView` + `LinearLayout` 行列表），行数据来自 `rconversation` 查询；
+4. 行点击 = 打开聊天；**行快捷菜单也必须自己实现**（长按 → 模块"分组快捷设置"对话框），不能指望微信菜单。
+
+排查：
+
+- 页面出现但操作无效：搜 `分组页已显示: N 行`；行点击 `点击分组行: id=...`；行长按 `长按分组行: id=... group=...`；
+- 行菜单动作结果：`长按菜单: action=REMOVE/PIN/UNPIN/BOTTOM/UNBOTTOM ok=...`；
+- 不要再用 `原生分组页 onActivityCreated` / `分组长按菜单异步安装` 来判断这个页面（那些是给真正的微信原生分组页准备的，本页不会触发）。
+
 ### 4.5 视图标记类问题（时有时无 / 贴错行）
 
 症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
