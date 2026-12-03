@@ -335,7 +335,7 @@ class MessageBlockSettings(context: Context?) {
                         targetType = targetType,
                         targetId = targetId,
                         label = obj.optString("label").ifBlank { old?.label ?: targetId },
-                        enabled = obj.optBoolean("enabled", old?.enabled ?: true),
+                        enabled = obj.optBoolean("enabled", old?.enabled ?: false),
                         action = action,
                         templateIds = (old?.templateIds.orEmpty() + templateIds).filter { it.isNotBlank() }.toSet(),
                         customRules = obj.optBoolean("customRules", old?.customRules ?: false),
@@ -447,7 +447,7 @@ class MessageBlockSettings(context: Context?) {
                     targetType = cleanType,
                     targetId = cleanTarget,
                     label = old?.label ?: cleanTarget,
-                    enabled = old?.enabled ?: true,
+                    enabled = old?.enabled ?: false,
                     action = action,
                     templateIds = old?.templateIds.orEmpty() + template.id
                 )
