@@ -134,35 +134,25 @@ class AutoTransferFeature : BaseFeature() {
         val payer = info.payerUsername.ifBlank { message.sender }
         val talker = message.talker
         val group = message.group || talker.endsWith("@chatroom")
-        if (rule.isInQuietTime()) return "当前处于禁收时段"
-        when (rule.listMode) {
-            1 -> {
-                val allowed = idInList(payer, rule.whitelist) || (group && idInList(talker, rule.whitelist))
-                if (!allowed) return "非白名单"
-            }
-            2 -> {
-                val blocked = idInList(payer, rule.blacklist) || (group && idInList(talker, rule.blacklist))
-                if (blocked) return "黑名单"
-            }
-        }
-
-        if (rule.amountEnabled) {
-            val limit = rule.amountValue.toDoubleOrNull() ?: 0.0
-            val matched = when (rule.amountCondition) {
-                0 -> info.amount > limit
-                2 -> kotlin.math.abs(info.amount - limit) < 0.01
-                else -> info.amount < limit
-            }
-            val action = rule.amountAction
-            if (action == 0 && matched) return "金额规则"
-            if (action == 1 && !matched) return "金额规则"
-        }
-
-        val keywordMode = rule.keywordMode
-        val hasKeyword = TransferMessageParser.containsKeywords(info.rawXml, rule.keywords)
-        if (keywordMode == 1 && !hasKeyword) return "缺少关键词"
-        if (keywordMode == 2 && hasKeyword) return "关键词规则"
-        return null
+        return TransferRejectPolicy.reason(
+            TransferRejectPolicy.Input(
+                quiet = rule.isInQuietTime(),
+                listMode = rule.listMode,
+                payer = payer,
+                talker = talker,
+                group = group,
+                whitelist = rule.whitelist,
+                blacklist = rule.blacklist,
+                amountEnabled = rule.amountEnabled,
+                amountCondition = rule.amountCondition,
+                amountLimitRaw = rule.amountValue,
+                amountAction = rule.amountAction,
+                amount = info.amount,
+                keywordMode = rule.keywordMode,
+                keywords = rule.keywords,
+                content = info.rawXml
+            )
+        )
     }
 
     private fun receiveTransfer(
