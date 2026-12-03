@@ -555,6 +555,22 @@ class AntiRecallFeature : BaseFeature() {
             return
         }
         val content = findMessageContent(row) ?: row
+        // 行根必须是"单条消息"的行：若绑定解析拿到的是列表容器，overlay 徽标会按
+        // 容器坐标绘制，滚动时跑到别的消息旁（误标观感）。容器高度通常远大于一屏。
+        val screenHeight = row.resources.displayMetrics.heightPixels
+        if (row.height > 0 && row.height > screenHeight * 0.6f) {
+            h.Hchat.utils.HLog.d(
+                "$TAG 跳过打标: 行根过大 row=" + row.javaClass.simpleName + " h=" + row.height
+            )
+            return
+        }
+        if (!isDescendantOf(content, row)) {
+            h.Hchat.utils.HLog.d(
+                "$TAG 跳过打标: 内容不在行内 content=" + content.javaClass.simpleName +
+                    " row=" + row.javaClass.simpleName
+            )
+            return
+        }
         val old = styledRows[row]
         if (old != null && old.content === content) return
         // 同一消息可能被两个绑定 Hook（完整 + 兜底）派发到不同根 View；
@@ -563,7 +579,12 @@ class AntiRecallFeature : BaseFeature() {
             if (previous !== row) clearRowStyle(previous)
         }
         clearRowStyle(row)
-        h.Hchat.utils.HLog.d("$TAG 打标: key=" + key + " content=" + messageContentSnippet(message))
+        h.Hchat.utils.HLog.d(
+            "$TAG 打标: key=" + key + " content=" + messageContentSnippet(message) +
+                " row=" + row.javaClass.simpleName + " h=" + row.height +
+                " selfSent=" + (((KavaReflector.readField(message, "field_isSend")
+                    ?: KavaReflector.readField(message, "isSend")) as? Number)?.toInt() == 1)
+        )
         content.alpha = RECALL_ALPHA
         val selfSent = (KavaReflector.readField(message, "field_isSend")
             ?: KavaReflector.readField(message, "isSend")) as? Number
@@ -650,6 +671,11 @@ class AntiRecallFeature : BaseFeature() {
                 clearRowStyle(row)
                 return@OnPreDrawListener true
             }
+            // 内容已经被滚出该行的可视范围（或行被复用到别处）时清理，避免徽标悬在别的消息旁。
+            if (!contentVisibleInRow(row, content)) {
+                clearRowStyle(row)
+                return@OnPreDrawListener true
+            }
             if (badge.parent == null) {
                 val readded = runCatching {
                     (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
@@ -706,6 +732,29 @@ class AntiRecallFeature : BaseFeature() {
             return ""
         }
         return walk(view)
+    }
+
+    private fun isDescendantOf(view: View, ancestor: View): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (current === ancestor) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    /** 内容视图与行在屏幕上是否还有交集；滚动复用/容器错位时用来丢弃徽标。 */
+    private fun contentVisibleInRow(row: View, content: View): Boolean {
+        if (!row.isAttachedToWindow || !content.isAttachedToWindow) return false
+        val rowLocation = IntArray(2)
+        val contentLocation = IntArray(2)
+        row.getLocationOnScreen(rowLocation)
+        content.getLocationOnScreen(contentLocation)
+        val rowTop = rowLocation[1]
+        val rowBottom = rowTop + row.height
+        val contentTop = contentLocation[1]
+        val contentBottom = contentTop + content.height
+        return contentBottom > rowTop && contentTop < rowBottom
     }
 
     private fun dp(value: Float): Int =
