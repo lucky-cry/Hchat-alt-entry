@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.message.WeChatMessageChangeApi
+import h.Hchat.media.AudioTransformBridge
 import h.Hchat.hooks.items.script.ScriptSendButtonHook
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,6 +20,9 @@ internal class QQMusicOrderRuntime(
     private val hostContext = context.applicationContext ?: context
     private val settings = QQMusicOrderSettings(context)
     private val client = QQMusicClient()
+    private val audioBridge by lazy {
+        AudioTransformBridge { message -> logError("QQ点歌音频处理: " + message, null) }
+    }
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "HchatQQMusicOrder").apply { isDaemon = true }
     }
@@ -161,14 +165,42 @@ internal class QQMusicOrderRuntime(
         if ((!cacheDir.isDirectory && !cacheDir.mkdirs()) || !cacheDir.canWrite()) {
             return false
         }
-        val target = File(cacheDir, "qq_music_${System.currentTimeMillis()}_${System.nanoTime()}${audioSuffix(track.playUrl)}")
-        val part = File(target.absolutePath + ".part")
+        val token = System.currentTimeMillis().toString() + "_" + System.nanoTime()
+        val downloaded = File(cacheDir, "qq_music_" + token + audioSuffix(track.playUrl))
+        val silk = File(cacheDir, "qq_music_" + token + ".silk")
+        val part = File(downloaded.absolutePath + ".part")
         return try {
-            downloadAudio(track.playUrl, part, target) &&
-                voiceApi.send(talker, target.absolutePath)
+            if (!downloadAudio(track.playUrl, part, downloaded)) {
+                return false
+            }
+            val duration = audioBridge.getDuration(downloaded.absolutePath)
+            // 微信语音上限 60 秒；超长直接放弃语音（继续走失败提示），避免把超长音频交给微信原生层。
+            if (duration <= 0L || duration > MAX_VOICE_DURATION_MS) {
+                logError(
+                    "QQ点歌语音跳过: duration=" + duration + "ms 超过上限 " + MAX_VOICE_DURATION_MS + "ms",
+                    null
+                )
+                return false
+            }
+            // 微信语音只接受 silk；直接把 mp3 交给发送接口会让微信原生解码崩溃。
+            val converted = audioBridge.autoToSilk(
+                downloaded.absolutePath,
+                silk.absolutePath,
+                AudioTransformBridge.DEFAULT_HZ
+            )
+            if (converted != 0) {
+                logError(
+                    "QQ点歌语音转换失败: code=" + converted + " " + audioBridge.getErrorMessage(converted),
+                    null
+                )
+                return false
+            }
+            val silkDuration = audioBridge.getDurationLimited(silk.absolutePath).toInt()
+            voiceApi.send(talker, silk.absolutePath, silkDuration)
         } finally {
             deleteFile(part)
-            deleteFile(target)
+            deleteFile(downloaded)
+            deleteFile(silk)
         }
     }
 
@@ -329,6 +361,7 @@ internal class QQMusicOrderRuntime(
         private const val MESSAGE_MAX_AGE_MS = 30_000L
         private const val MAX_THUMB_BYTES = 128 * 1024
         private const val VOICE_CACHE_DIR = "Hchat_qq_music_order_voice"
+    private const val MAX_VOICE_DURATION_MS = 60_000L
         private const val AUDIO_CONNECT_TIMEOUT_MS = 15_000
         private const val AUDIO_READ_TIMEOUT_MS = 30_000
         private const val MAX_AUDIO_BYTES = 128L * 1024L * 1024L
