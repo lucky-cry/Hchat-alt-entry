@@ -348,10 +348,12 @@ class AntiRecallFeature : BaseFeature() {
                     isAdapterBind: Boolean,
                     adapterClass: Class<*>?
                 ) {
-                    // 只用 item 绑定（adapter=false）：它参数里直接带原生消息、行根与消息一一对应。
-                    // adapter 绑定只有 position/payload，解析出的"行根"可能是列表容器，
-                    // 会把 A 消息的撤回 key 贴到 B 行上（误标），这里直接忽略。
-                    if (isAdapterBind) return
+                    // adapter 绑定只用来"清理"：它没有原生消息参数，反查出的行根可能是列表容器，
+                    // 用来打标会贴错行；但行被回收复用后往往只有它派发，历史徽标需要在这里清掉。
+                    if (isAdapterBind) {
+                        clearStaleStyleOnAdapterBind(param, adapterClass)
+                        return
+                    }
                     val args = param.args ?: return
                     val pair = HchatExtraMessageResolver.bindHolderAndRoot(
                         args,
@@ -480,6 +482,24 @@ class AntiRecallFeature : BaseFeature() {
             message != null && (message.isSend == 1 ||
                 message.sendTalker() == WeChatApis.account()?.selfWxId().orEmpty())
         }.getOrDefault(false)
+    }
+
+    /** adapter 路径只做清理：行被复用到未撤回消息时，移除旧的半透明和徽标。 */
+    private fun clearStaleStyleOnAdapterBind(param: HookParam, adapterClass: Class<*>?) {
+        if (styledRows.isEmpty()) return
+        val args = param.args ?: return
+        val message = HchatExtraMessageResolver.resolveFromAdapter(
+            args.getOrNull(0),
+            HchatExtraMessageResolver.bindPosition(args),
+            adapterClass
+        ) ?: return
+        val key = messageRecallKey(message) ?: return
+        if (recalledKeys.contains(key)) return
+        val root = args.getOrNull(0)
+            ?.let { MessageDetailsHolderLocator.findRootView(it) }
+            ?.let { MessageDetailsViewSupport.messageRowRoot(it) }
+            ?: return
+        clearRowStyle(root)
     }
 
     private fun onMessageBound(root: View, message: Any?) {
