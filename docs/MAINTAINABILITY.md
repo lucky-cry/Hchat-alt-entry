@@ -25,7 +25,7 @@
 
 ### 最近一次整体验收（2026-12-03，回归基线）
 
-一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。
+一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 74 个（71 kt + 3 java）、`@Test` 370 个。
 
 ```
 node scripts/check_architecture.cjs
@@ -55,6 +55,9 @@ node scripts/run_conversation_tabs_lifecycle_tests.cjs
 
 node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
+
+node scripts/verify_all.cjs
+  全部回归通过（7 项）
 ```
 
 CI 对应 run 47069132995（test.220）为 success；正式版未发布、未打 tag。
