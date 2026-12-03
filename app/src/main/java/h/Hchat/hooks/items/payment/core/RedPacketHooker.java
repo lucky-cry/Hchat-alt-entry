@@ -457,6 +457,7 @@ public class RedPacketHooker {
                 scheduleOnMain("redpacket_receive:" + fn, delay,
                         () -> {
                             if (!settings.isEnabled()) {
+                                logx("延迟收款取消: 功能已关闭 sendid=" + getNativeUrlParam(fn, "sendid"));
                                 state.finishDetectedPacket(fn);
                                 return;
                             }
@@ -479,7 +480,10 @@ public class RedPacketHooker {
                     return;
                 }
                 Intent intent = RedPacketUiAutomator.createReceiveIntent(xml, ft, fn, fs);
-                if (!startLuckyMoneyActivity(intent)) state.finishDetectedPacket(fn);
+                if (!startLuckyMoneyActivity(intent)) {
+                    logx("UI 模式启动失败: 未找到可用收款 Activity sendid=" + getNativeUrlParam(fn, "sendid"));
+                    state.finishDetectedPacket(fn);
+                }
             });
         }
     }

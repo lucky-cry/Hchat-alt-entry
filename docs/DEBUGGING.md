@@ -122,6 +122,10 @@
 | 自定义通知 | `intercept: talker=... msgSvrId=... mode=...` | 原生通知被接管 |
 | 自定义通知 | `skip: reason=disabled/no-rule/rule-disabled/dnd-or-mute/wechat-dnd/rule-suppress/at-all-block` | 未接管的判定原因 |
 | 自定义通知 | `published: talker=... id=... unread=... merge=...` | 自定义通知已发出 |
+| 红包 | `hookAll 开始/完成`、`红包: ... mode=... delay=... rule=...` | Hook 安装与检测到的红包（模式/延迟/命中规则） |
+| 红包 | `忽略: <原因>`、`跳过: nu=empty/dup` | 红包被过滤或去重的原因 |
+| 红包 | `延迟收款取消: 功能已关闭`、`UI 模式启动失败: 未找到可用收款 Activity` | 延迟/UI 模式失败原因 |
+| 红包 | `收红包响应失败: errorCode=...`、`拆红包完成: amount=...` | 静默收款响应与开包结果 |
 | 红包 | `请求/跳过/计划/发送`（RedPacketAutoReply 已内置） | 是否回复、为什么跳过、计划几步 |
 
 ### 防撤回（WeKit 方案）
