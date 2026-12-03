@@ -158,6 +158,67 @@ object ConversationGroupRuntime {
     fun installNativePageOnly(context: FeatureContext): Boolean =
         synchronized(lifecycleLock) { installNativeGroupPageHooks(context) }
 
+    private val optionalMenuHooksStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * 后台安装两个"可选"菜单 Hook，失败只记日志、不影响分组核心：
+     * 1) 微信原生分组页长按菜单：移出 / 移至 / 置顶聊天 / 置底聊天；
+     * 2) 微信首页会话长按菜单：聊天分组（打开分组选择弹窗）。
+     */
+    private fun scheduleOptionalMenuHooks(context: FeatureContext) {
+        if (!optionalMenuHooksStarted.compareAndSet(false, true)) return
+        Thread({
+            val groupMenu = runCatching {
+                ConversationGroupLocators.locateNativeGroupMenuMethods(context)
+            }.onFailure {
+                HLog.e("$TAG 异步定位分组长按菜单失败: ${it.message}", it)
+            }.getOrNull()
+            if (groupMenu != null) {
+                val clickInstalled = ConversationGroupHooks.hook(
+                    groupMenu.click,
+                    object : HookCallback {
+                        override fun before(param: HookParam) {
+                            handleNativeGroupChildMenuClick(param)
+                        }
+                    }
+                )
+                val createInstalled = clickInstalled && ConversationGroupHooks.hook(
+                    groupMenu.create,
+                    object : HookCallback {
+                        override fun after(param: HookParam) {
+                            appendNativeGroupChildMenu(param)
+                        }
+                    }
+                )
+                HLog.i("$TAG 分组长按菜单异步安装: click=$clickInstalled create=$createInstalled")
+            } else {
+                HLog.e("$TAG 分组长按菜单异步定位失败（移出/移至/置顶/置底不可用）")
+            }
+
+            val conversationMenu = runCatching {
+                ConversationMenuLocator.menuCreateMethod(context) { message, error ->
+                    HLog.e("$TAG 定位会话长按菜单失败: $message", error)
+                }
+            }.getOrNull()
+            if (conversationMenu != null) {
+                val installed = ConversationGroupHooks.hook(
+                    conversationMenu,
+                    object : HookCallback {
+                        override fun after(param: HookParam) {
+                            addConversationGroupMenuItem(param)
+                        }
+                    }
+                )
+                HLog.i("$TAG 会话长按菜单(聊天分组)异步安装=$installed")
+            } else {
+                HLog.e("$TAG 会话长按菜单(聊天分组)定位失败")
+            }
+        }, "Hchat-GroupMenuHooks").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     private fun installAbort(step: String): Boolean {
         HLog.e("$TAG install 中止: $step")
         return false
@@ -216,6 +277,9 @@ object ConversationGroupRuntime {
         // 放到后台安装，安装完成后 refresh() 才能真正通知原生首页适配器。
         val homeProjectionInstalled = true
         initializeRuntimeLight(context)
+        // 分组长按菜单（移出/移至/置顶/置底）与会话长按"聊天分组"这两项定位在 8.0.80
+        // 上较慢，放到后台安装：核心分组功能先可用，定位完成后快捷菜单自动出现。
+        scheduleOptionalMenuHooks(context)
         Thread({
             val installed = runCatching {
                 ConversationGroupHomeProjection.install(context) {
