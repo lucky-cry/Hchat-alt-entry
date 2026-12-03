@@ -59,7 +59,7 @@ object AutoMessageForwardSettings {
 
     private fun preferences(context: Context) = HchatStorage.preferences(context, PREFS_NAME)
 
-    private fun parseRules(value: String): List<AutoMessageForwardRule> {
+    internal fun parseRules(value: String): List<AutoMessageForwardRule> {
         if (value.isBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(value)
@@ -105,7 +105,7 @@ object AutoMessageForwardSettings {
         }.getOrDefault(emptyList())
     }
 
-    private fun encodeRules(rules: List<AutoMessageForwardRule>): String {
+    internal fun encodeRules(rules: List<AutoMessageForwardRule>): String {
         return JSONArray().apply {
             rules.forEach { rule ->
                 put(JSONObject().apply {
