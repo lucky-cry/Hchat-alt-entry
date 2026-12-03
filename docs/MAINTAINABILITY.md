@@ -145,7 +145,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 - 自动回复：规则匹配（`AutoReplyRuleMatcherTest`）、编解码（`AutoReplySettingsCodecTest`）、限流（`AutoReplyReplyLimiterTest`）；
 - 会话分组：快照汇总（`ConversationGroupSnapshotSupportTest`）、首页可见性（`ConversationGroupHomeVisibilityTest`）、父级规划（`ConversationGroupParentPolicyTest`）；
 - 朋友圈记录解析（`MomentsPostRecordTest`）、朋友圈过滤判定（`MomentsFilterRulesTest`）；
-- 消息详情：系统消息过滤与绑定令牌（`MessageDetailsSupportTest`）；朋友圈上传尾巴预设（`MomentsUploadTailPresetsTest`）；
+- 消息详情：系统消息过滤与绑定令牌（`MessageDetailsSupportTest`）、标签格式化/@列表/相对时间（`HchatExtraMessageLabelFormatterTest`）；朋友圈上传尾巴预设（`MomentsUploadTailPresetsTest`）；
 - 关键词通知规则编解码（`KeywordNotificationSettingsCodecTest`）、会话优先级排序（`ConversationPriorityOrderTest`）、输入框提示模板（`InputHintSettingsTest`）、定时任务计划时间/归一化（`ScheduledTaskSettingsTest`）；
 - 定位器：发文本（`SendTextLocatorSupportTest`）、SNS 视频唯一性（`SnsVideoLocatorSupportTest`）、SNS 参数兼容（`SnsVideoRequestArgumentsTest`）、语音校验器（`DexFinderPredicatesVoiceTest`）。
 
