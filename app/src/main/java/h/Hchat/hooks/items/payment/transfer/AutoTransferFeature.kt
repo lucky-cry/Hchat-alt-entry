@@ -11,6 +11,7 @@ import h.Hchat.hooks.api.payment.TransferQueryParams
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
+import h.Hchat.utils.HLog
 import java.util.concurrent.ConcurrentHashMap
 
 class AutoTransferFeature : BaseFeature() {
@@ -52,6 +53,7 @@ class AutoTransferFeature : BaseFeature() {
                 } else {
                     trackSubscription(observer.subscribe { message -> handleMessage(context, message) })
                     observerInstalled = true
+                    HLog.i("$TAG 安装完成: observer=true")
                     return@schedule true
                 }
             } catch (e: Throwable) {
@@ -79,6 +81,10 @@ class AutoTransferFeature : BaseFeature() {
         if (!info.pending) {
             return
         }
+        HLog.i(
+            "$TAG 检测到待收款转账: talker=" + message.talker + " amount=" + info.amount +
+                " payer=" + info.payerUsername.ifBlank { message.sender }
+        )
 
         val selfWxId = WeChatApis.contact().account()?.selfWxId().orEmpty()
         if (info.receiverUsername.isNotBlank() && selfWxId.isNotBlank() && info.receiverUsername != selfWxId) {
@@ -92,7 +98,14 @@ class AutoTransferFeature : BaseFeature() {
             message.talker,
             info.payerUsername.ifBlank { message.sender }
         )
-        if (!rule.enabled || !markTransferOnce(info)) return
+        if (!rule.enabled) {
+            HLog.d("$TAG 跳过收款: 规则未启用 talker=" + message.talker)
+            return
+        }
+        if (!markTransferOnce(info)) {
+            HLog.d("$TAG 跳过收款: 已处理过 tx=" + info.transactionId)
+            return
+        }
         val rejectReason = rejectReason(rule, info, message)
         val delay = rule.nextDelayMillis()
         val action = Runnable {
@@ -102,7 +115,11 @@ class AutoTransferFeature : BaseFeature() {
                 refundTransfer(message, info, rejectReason)
             }
         }
+        if (rejectReason != null) {
+            HLog.i("$TAG 不自动收款: reason=" + rejectReason + " amount=" + info.amount)
+        }
         if (delay > 0L) {
+            HLog.d("$TAG 延迟收款: delay=" + delay + "ms talker=" + message.talker)
             mainHandler.postDelayed(action, delay)
         } else {
             action.run()
@@ -205,6 +222,7 @@ class AutoTransferFeature : BaseFeature() {
             )
         }
         if (!attempt.success) return
+        HLog.i("$TAG 自动收款成功: amount=" + info.amount + " tx=" + info.transactionId)
         feedback?.onReceived(transferKey(info), message, info, rule)
     }
 
@@ -214,6 +232,9 @@ class AutoTransferFeature : BaseFeature() {
         reason: String
     ) {
         val attempt = operateTransfer(message, info, "refuse", null)
+        if (attempt.success) {
+            HLog.i("$TAG 已自动退回: reason=" + reason + " amount=" + info.amount)
+        }
         if (!attempt.success) {
             logError(
                 buildString {
@@ -288,6 +309,7 @@ class AutoTransferFeature : BaseFeature() {
     }
 
     companion object {
+        private const val TAG = "[Hchat:AutoTransfer]"
         const val ID = "auto_transfer"
         private const val HANDLED_TRANSFER_TTL_MS = 60 * 60 * 1000L
     }
