@@ -122,14 +122,21 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         val raw = args.getOrNull(0) as? String ?: return
         if (raw.isBlank()) return
         activeSource = raw
-        val duration = resolveDuration(raw)
-        if (duration <= 0) {
-            HLog.d(TAG + " 忽略播放（无法确定语音时长）: file=" + raw)
-            return
-        }
-        HLog.d(TAG + " 开始倒计时: file=" + raw + " duration=" + duration)
-        showOverlay(duration)
-        startTicker(duration)
+        // 时长解析可能要读 DB / 解码文件头，放到后台线程，避免卡聊天页。
+        val token = raw
+        Thread({
+            val duration = resolveDuration(raw)
+            main.post {
+                if (destroyed || activeSource != token) return@post
+                if (duration <= 0) {
+                    HLog.d(TAG + " 忽略播放（无法确定语音时长）: file=" + raw)
+                    return@post
+                }
+                HLog.d(TAG + " 开始倒计时: file=" + raw + " duration=" + duration)
+                showOverlay(duration)
+                startTicker(duration)
+            }
+        }, "Hchat-VoiceCountdown").apply { isDaemon = true }.start()
     }
 
     private fun onPlayStop(reason: String) {
@@ -140,24 +147,50 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
     }
 
     private fun onPlayResume() {
-        if (activeSource == null) return
-        val duration = resolveDuration(activeSource.orEmpty())
-        if (duration <= 0) return
-        HLog.d(TAG + " 恢复倒计时: file=" + activeSource + " duration=" + duration)
-        showOverlay(duration)
-        startTicker(duration)
+        val source = activeSource ?: return
+        Thread({
+            val duration = resolveDuration(source)
+            main.post {
+                if (destroyed || activeSource != source || duration <= 0) return@post
+                HLog.d(TAG + " 恢复倒计时: file=" + source + " duration=" + duration)
+                showOverlay(duration)
+                startTicker(duration)
+            }
+        }, "Hchat-VoiceCountdown").apply { isDaemon = true }.start()
     }
 
     private fun resolveDuration(fileName: String): Int {
         val candidates = buildList {
             add(fileName)
             runCatching { File(fileName).name }.getOrNull()?.takeIf { it != fileName }?.let(::add)
+            runCatching { File(fileName).name.substringBeforeLast('.') }
+                .getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
         }
-        return candidates.firstNotNullOfOrNull { name ->
+        val fromStore = candidates.firstNotNullOfOrNull { name ->
             runCatching { WeChatApis.media()?.voices()?.storedDurationMillis(name) }
                 .getOrNull()
-                ?.takeIf { it in 500..VoiceCountdownModel.MAX_VOICE_DURATION_MS }
-        }?.takeIf { it > 0 } ?: 0
+                ?.takeIf { it in MIN_DURATION_MS..VoiceCountdownModel.MAX_VOICE_DURATION_MS }
+        }
+        if (fromStore != null) {
+            HLog.d(TAG + " 时长来源=voiceStore duration=" + fromStore)
+            return fromStore
+        }
+        // 微信语音库查不到时，用系统解码器读文件时长（amr/mp3 等；silk 通常不支持）。
+        val file = File(fileName)
+        if (!file.isFile) return 0
+        return runCatching {
+            val player = android.media.MediaPlayer()
+            try {
+                player.setDataSource(file.absolutePath)
+                player.prepare()
+                player.duration
+            } finally {
+                runCatching { player.release() }
+            }
+        }.getOrNull()
+            ?.takeIf { it in MIN_DURATION_MS..VoiceCountdownModel.MAX_VOICE_DURATION_MS }
+            ?.also { HLog.d(TAG + " 时长来源=fileDecoder duration=" + it) }
+            ?: 0
     }
 
     private fun startTicker(durationMs: Int) {
@@ -256,6 +289,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
     companion object {
         private const val TAG = "[Hchat:VoiceCountdown]"
         private const val TICK_MS = 200L
+        private const val MIN_DURATION_MS = 500
         private val liveRuntimes =
             Collections.synchronizedMap(WeakHashMap<VoiceCountdownRuntime, Boolean>())
 
