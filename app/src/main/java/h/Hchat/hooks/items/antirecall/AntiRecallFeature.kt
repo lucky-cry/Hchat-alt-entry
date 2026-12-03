@@ -548,6 +548,18 @@ class AntiRecallFeature : BaseFeature() {
             (row.overlay as? android.view.ViewGroupOverlay)?.remove(style.badge)
         }
         runCatching { row.viewTreeObserver.removeOnPreDrawListener(style.preDraw) }
+        // 行已经脱离窗口时 overlay 可能拿不到徽标；等它被复用重新附着时再摘一次，
+        // 否则孤儿徽标会跟着行跑进其它会话。
+        if (!row.isAttachedToWindow) {
+            val retry = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    runCatching { (view.overlay as? android.view.ViewGroupOverlay)?.remove(style.badge) }
+                    view.removeOnAttachStateChangeListener(this)
+                }
+                override fun onViewDetachedFromWindow(view: View) = Unit
+            }
+            row.addOnAttachStateChangeListener(retry)
+        }
         style.content.alpha = 1f
         styledMessageRows.entries.toList().forEach { entry ->
             if (entry.value === row) styledMessageRows.remove(entry.key, row)
@@ -608,7 +620,17 @@ class AntiRecallFeature : BaseFeature() {
         (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
         val textSnapshot = firstTextViewText(content)
         val styleRef = arrayOfNulls<StyledRow>(1)
+        val preDrawRef = arrayOfNulls<ViewTreeObserver.OnPreDrawListener>(1)
         val preDraw = ViewTreeObserver.OnPreDrawListener {
+            val liveStyle = styledRows[row]
+            if (liveStyle !== styleRef[0]) {
+                // styledRows 里已经没有这个样式（被清理/覆盖）：防止徽标变成孤儿继续跟随行复用。
+                runCatching { (row.overlay as? android.view.ViewGroupOverlay)?.remove(badge) }
+                runCatching {
+                    preDrawRef[0]?.let { row.viewTreeObserver.removeOnPreDrawListener(it) }
+                }
+                return@OnPreDrawListener true
+            }
             // 微信滚动/复用时可能重建行的 overlay，把徽标吞掉；每帧自检并补挂，
             // 顺带确保半透明没有被其它功能重置。这是"标记时有时无"的最后一道保险。
             if (!content.isAttachedToWindow || row.parent == null) {
@@ -647,6 +669,7 @@ class AntiRecallFeature : BaseFeature() {
             positionRecallBadge(row, content, badge, selfSent)
             true
         }
+        preDrawRef[0] = preDraw
         row.viewTreeObserver.addOnPreDrawListener(preDraw)
         val styled = StyledRow(content, badge, preDraw, textSnapshot)
         styleRef[0] = styled
