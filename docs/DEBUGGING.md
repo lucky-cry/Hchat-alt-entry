@@ -162,6 +162,9 @@
 
 ### 4.3 崩溃 / 异常
 
+0. **先区分 Java 还是 Native**：设置「日志与异常」→ **导出崩溃记录**（或直接导出日志，已含全部崩溃记录）。报告里 `signal=SIGABRT/SIGSEGV` + `pc=libc.so` 属于 Native；`java.lang.*` 堆栈才是 Java。
+   - 测试版默认开启崩溃捕获；正式版默认关闭，可在设置里手动开启。
+   - 下次启动日志会出现 `检测到上次异常: ...` 摘要。
 1. 从 LSPosed 日志找 `HLog.e` 与堆栈，定位到具体功能包。
 2. 单个功能崩溃不应拖垮整条安装链：检查该功能是否在 install 阶段抛出（契约要求只记日志）。
 3. 临时禁用该功能复现：设置页关闭后重启微信，确认崩溃消失，缩小范围。
@@ -239,6 +242,14 @@
 5. **adapter 绑定不能用来打标**：position/payload 解析出的行根可能是列表容器，会把 A 的 key 贴到 B 行。
 
 关键日志：`总线绑定`、`打标: key=... text=... source=`、`切换会话清理标记`、`重放撤回标记: bound/styled`。
+
+### 点歌语音导致微信 Native 闪退（2026-12）
+
+- 现象：点歌"发送语音"时微信闪退，卡片正常；Hchat 日志到菜单点击即中断，无 Java 堆栈。
+- 捕获到的 Native 报告：`SIGABRT`、`thread=RenderThread`、寄存器内 ASCII 为 "corrupted frame pointer (likely due to memory corruption)"。
+- 根因：旧实现把下载的 **mp3 直接交给微信语音发送接口**，微信语音链路只接受 silk，原生媒体管线被非法格式触发 abort。
+- 修复：`QQMusicOrderRuntime.sendTrackAsVoice` 先读时长（>60 秒跳过），再用 `AudioTransformBridge.autoToSilk` 后台转 silk，最后带 duration 发送；转换失败只记日志并回退提示。
+- 回归要点：超长歌曲不应闪退；日志出现 `QQ点歌语音跳过/转换失败` 属预期。
 
 ## 七、修复完成的标准
 

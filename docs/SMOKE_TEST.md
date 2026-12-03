@@ -83,6 +83,13 @@
 - 预期：视频正常上传/发送，无崩溃
 - 日志：失败看 `locate.miss: domain=SnsLocators`；参数兼容由 Gradle 单测 SnsVideoRequestArgumentsTest 覆盖
 
+### 1.9 崩溃记录导出
+
+- 开关：日志与异常 → 崩溃捕获（测试版默认开启）
+- 触发：故意制造一次崩溃，或检查已有崩溃记录
+- 预期：设置页「导出崩溃记录 / 导出并分享崩溃记录」能拿到含 Java/Native/子进程的报告；“导出 Hchat 日志”也包含崩溃记录
+- 日志：启动日志出现 `检测到上次异常:`；导出文件头部含版本/设备信息
+
 ## 第 2 步：定位自检（微信升级后必做）
 
     adb exec-out su -c "grep -a 'Hchat:DexKit' /data/adb/lspd/log/<modules日志> | grep locate.miss | tail -n 50"
