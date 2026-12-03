@@ -508,11 +508,8 @@ private class MomentsKeywordBlockRuntime(
         snapshot: FilterSnapshot = filterSnapshot
     ): Boolean {
         if (filterByAuthor && shouldHideAuthor(info, snapshot)) return true
-        if (snapshot.keywords.isNotEmpty()) {
-            val text = momentsTimelineText(info)
-            if (text.isNotBlank() && snapshot.keywords.any { text.contains(it, ignoreCase = true) }) {
-                return true
-            }
+        if (MomentsFilterRules.keywordMatches(momentsTimelineText(info), snapshot.keywords)) {
+            return true
         }
         return false
     }
@@ -524,13 +521,12 @@ private class MomentsKeywordBlockRuntime(
             ?.let { return it.hidden }
         val author = momentsUserName(info)
         if (author.isBlank()) return false
-        val hiddenByList = when (snapshot.contactMode) {
-            MomentsContactFilterSettings.MODE_INCLUDE_ONLY -> author !in snapshot.contactTargets
-            else -> author in snapshot.contactTargets
-        }
-        val self = selfWxId()
-        if (self.isBlank()) return hiddenByList
-        val hidden = hiddenByList && author != self
+        val hidden = MomentsFilterRules.hidesAuthor(
+            author,
+            selfWxId(),
+            snapshot.contactTargets,
+            snapshot.contactMode
+        )
         authorDecisionCache[info] = AuthorFilterDecision(snapshot.generation, hidden)
         return hidden
     }
