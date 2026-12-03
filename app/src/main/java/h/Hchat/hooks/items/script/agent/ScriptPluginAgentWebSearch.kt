@@ -744,7 +744,7 @@ object ScriptPluginAgentWebSearch {
             .toString()
     }
 
-    private fun extractUrl(query: String): String? {
+    internal fun extractUrl(query: String): String? {
         return Regex("(?i)https?://[^\\s<>\"']+")
             .find(query)
             ?.value
@@ -752,13 +752,13 @@ object ScriptPluginAgentWebSearch {
             ?.takeIf { it.toHttpUrlOrNullSafe() != null }
     }
 
-    private fun extractGithubUrl(query: String): String? {
+    internal fun extractGithubUrl(query: String): String? {
         val match = Regex("(?i)(?:www\\.)?github\\.com/[^\\s<>\"']+").find(query) ?: return null
         val value = match.value.trimEnd('.', ',', ';', ':', '，', '。', '；', '：', ')', '）', ']', '】')
         return "https://$value".takeIf { it.toHttpUrlOrNullSafe() != null }
     }
 
-    private fun githubRepositoryFromQuery(query: String): GitHubRepository? {
+    internal fun githubRepositoryFromQuery(query: String): GitHubRepository? {
         val match = Regex("(?i)(?:github\\.com/)([^/\\s?#]+)/([^/\\s?#]+)").find(query)
             ?: Regex("^\\s*([A-Za-z0-9_.-]{1,64})/([A-Za-z0-9_.-]{1,100})\\s*$").matchEntire(query)
             ?: if (query.contains("github", ignoreCase = true)) {
@@ -773,7 +773,7 @@ object ScriptPluginAgentWebSearch {
         return GitHubRepository(owner, name)
     }
 
-    private fun unwrapSearchUrl(raw: String): String? {
+    internal fun unwrapSearchUrl(raw: String): String? {
         val absolute = if (raw.startsWith("//")) "https:$raw" else raw
         val parsed = absolute.toHttpUrlOrNullSafe() ?: return null
         if (parsed.host.endsWith("duckduckgo.com", ignoreCase = true)) {
@@ -806,7 +806,7 @@ object ScriptPluginAgentWebSearch {
             type.contains("javascript") || type.contains("markdown") || type.contains("github.raw")
     }
 
-    private fun validatePublicHost(url: HttpUrl): String? {
+    internal fun validatePublicHost(url: HttpUrl): String? {
         val host = url.host.lowercase(Locale.US)
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
             return "拒绝访问本地网络地址"
@@ -814,18 +814,18 @@ object ScriptPluginAgentWebSearch {
         return null
     }
 
-    private fun isIpLiteral(hostname: String): Boolean {
+    internal fun isIpLiteral(hostname: String): Boolean {
         val host = hostname.trim().removePrefix("[").removeSuffix("]")
         return host.contains(':') || IPV4_LITERAL.matches(host)
     }
 
-    private fun parseIpv4Address(value: String): InetAddress? {
+    internal fun parseIpv4Address(value: String): InetAddress? {
         val octets = value.split('.').map { it.toIntOrNull() ?: return null }
         if (octets.size != 4 || octets.any { it !in 0..255 }) return null
         return InetAddress.getByAddress(ByteArray(4) { index -> octets[index].toByte() })
     }
 
-    private fun isPrivateAddress(address: InetAddress): Boolean {
+    internal fun isPrivateAddress(address: InetAddress): Boolean {
         if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
             address.isSiteLocalAddress || address.isMulticastAddress
         ) return true
@@ -849,7 +849,7 @@ object ScriptPluginAgentWebSearch {
      * 部分 Android 网络环境会把公开域名解析到这个 ULA 网段，再由系统网络层转发到公网。
      * 它不是目标主机的真实内网地址，误拦截会让所有未加入白名单的公开网站都报 UnknownHostException。
      */
-    private fun isSyntheticPublicProxyAddress(address: InetAddress): Boolean {
+    internal fun isSyntheticPublicProxyAddress(address: InetAddress): Boolean {
         val normalized = address.hostAddress.orEmpty()
             .substringBefore('%')
             .lowercase(Locale.US)
@@ -863,7 +863,7 @@ object ScriptPluginAgentWebSearch {
         .getOrNull()
         ?.takeIf { it.scheme == "http" || it.scheme == "https" }
 
-    private data class GitHubRepository(val owner: String, val name: String)
+    internal data class GitHubRepository(val owner: String, val name: String)
 
     private data class FetchResult(
         val status: Int = 0,
