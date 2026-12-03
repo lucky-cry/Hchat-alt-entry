@@ -25,6 +25,8 @@
 
 ### 最近一次整体验收（2026-12-03，回归基线）
 
+一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。
+
 ```
 node scripts/check_architecture.cjs
   源码文件: 893，总行数: 267966（仅统计，不作门禁）
