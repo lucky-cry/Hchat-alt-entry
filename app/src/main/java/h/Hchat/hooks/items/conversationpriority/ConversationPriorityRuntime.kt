@@ -113,15 +113,10 @@ internal class ConversationPriorityRuntime(
         val otherUsername = stringField(otherConversation, "field_username") ?: return
         val currentPinned = (longField(currentConversation, "field_flag") ?: 0L) and PINNED_FLAG != 0L
         val otherPinned = (longField(otherConversation, "field_flag") ?: 0L) and PINNED_FLAG != 0L
-        if (currentPinned != otherPinned) {
-            param.result = if (currentPinned) -1 else 1
-            return
-        }
         val currentPriority = priorities[currentUsername] ?: 0
         val otherPriority = priorities[otherUsername] ?: 0
-        if (currentPriority != otherPriority) {
-            param.result = otherPriority.compareTo(currentPriority)
-        }
+        ConversationPriorityOrder.compare(currentPinned, otherPinned, currentPriority, otherPriority)
+            ?.let { param.result = it }
     }
 
     private fun installMenu(): Boolean = runCatching {
