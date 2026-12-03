@@ -58,6 +58,8 @@ class AntiRecallFeature : BaseFeature() {
     @Volatile private var chatPageGeneration = 0L
     private var chatPageSubscription: h.Hchat.hooks.api.ui.WeChatChatPageApi.Subscription? = null
     private var clearMarkersListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    /** 上一次进入的会话；用于区分"真的切换会话"与暂停/弹窗产生的伪 enter。 */
+    private var lastChatTalker: String = ""
     /** 启动时从 prefs 载入的 key；用来判断某条标记来自历史记录还是本次会话。 */
     private val persistedRecallKeys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var antiRecallPrefs: SharedPreferences? = null
@@ -106,8 +108,17 @@ class AntiRecallFeature : BaseFeature() {
                 // 清空后重放时行往往还没绑定（bound=0），徽标就"时有时无"。
                 // 行复用由 onMessageBound 里的显式清理负责，这里只做重放。
                 if (event.isEnter()) {
-                    // 进入聊天页时先清旧行，再补重放：首屏绑定可能早于 enter 事件，
-                    // 或 enter 清理晚于延迟标记，必须在清完后重新套用已撤回标记。
+                    // 切换到"不同会话"时清掉上一会话残留的行标记：微信会复用行 View，
+                    // 不清的话上一会话的徽标会出现在新会话的消息旁。
+                    // 同一会话的伪 exit/enter（暂停/弹窗）不清，避免闪标识。
+                    if (event.talker.isNotEmpty() && event.talker != lastChatTalker) {
+                        lastChatTalker = event.talker
+                        val rows = synchronized(styledRows) { styledRows.keys.toList() }
+                        rows.forEach { clearRowStyle(it) }
+                        h.Hchat.utils.HLog.d(
+                            "$TAG 切换会话清理标记: talker=" + event.talker + " cleared=" + rows.size
+                        )
+                    }
                     // 两次重放覆盖"先绑定后 enter""后绑定"两种时序。
                     uiHandler.postDelayed({ reapplyRecalledMarks("enter-450") }, 450L)
                     uiHandler.postDelayed({ reapplyRecalledMarks("enter-1200") }, 1200L)
@@ -596,6 +607,7 @@ class AntiRecallFeature : BaseFeature() {
         badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
         (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
         val textSnapshot = firstTextViewText(content)
+        val styleRef = arrayOfNulls<StyledRow>(1)
         val preDraw = ViewTreeObserver.OnPreDrawListener {
             // 微信滚动/复用时可能重建行的 overlay，把徽标吞掉；每帧自检并补挂，
             // 顺带确保半透明没有被其它功能重置。这是"标记时有时无"的最后一道保险。
@@ -605,9 +617,16 @@ class AntiRecallFeature : BaseFeature() {
             }
             // 行被回收复用到另一条消息时，overlay 徽标会跟着行走、看起来"贴错消息"。
             // 内容文本变了说明这行已经不是打标时那条消息，立即清理。
-            if (textSnapshot.isNotEmpty() && firstTextViewText(content) != textSnapshot) {
-                clearRowStyle(row)
-                return@OnPreDrawListener true
+            val style = styleRef[0]
+            val currentText = firstTextViewText(content)
+            if (style != null && currentText.isNotEmpty()) {
+                if (style.textSnapshot.isEmpty()) {
+                    // 绑定瞬间 TextView 还没被塞文本，第一帧再记。
+                    style.textSnapshot = currentText
+                } else if (currentText != style.textSnapshot) {
+                    clearRowStyle(row)
+                    return@OnPreDrawListener true
+                }
             }
             // 内容已经被滚出该行的可视范围（或行被复用到别处）时清理，避免徽标悬在别的消息旁。
             if (!contentVisibleInRow(row, content)) {
@@ -629,7 +648,9 @@ class AntiRecallFeature : BaseFeature() {
             true
         }
         row.viewTreeObserver.addOnPreDrawListener(preDraw)
-        styledRows[row] = StyledRow(content, badge, preDraw, textSnapshot)
+        val styled = StyledRow(content, badge, preDraw, textSnapshot)
+        styleRef[0] = styled
+        styledRows[row] = styled
     }
 
     private fun positionRecallBadge(row: View, content: View, badge: TextView, selfSent: Boolean) {
@@ -1454,8 +1475,8 @@ class AntiRecallFeature : BaseFeature() {
         val content: View,
         val badge: TextView,
         val preDraw: ViewTreeObserver.OnPreDrawListener,
-        /** 打标那一刻的内容文本快照，用于发现行被微信回收复用。 */
-        val textSnapshot: String
+        /** 内容文本快照：绑定当时可能还没填文本，首次 preDraw 时补记，之后用于发现行复用。 */
+        var textSnapshot: String
     )
 
     private data class RevokeEntry(
