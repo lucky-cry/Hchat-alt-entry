@@ -459,7 +459,8 @@ object ScriptPluginAgentLocalReverseTools {
     }
 
     private fun normalize(name: String): String {
-        return name.trim().removePrefix(PREFIX).removePrefix("local.")
+        // 与工作区工具保持一致：先剥离 local. 别名，再剥离领域前缀。
+        return name.trim().removePrefix("local.").removePrefix(PREFIX)
     }
 
     private fun tool(
