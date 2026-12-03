@@ -75,6 +75,12 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 
 每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。
 
+### 拆分合并原则
+
+不为行数拆分；只有"单一使用者、没有独立职责"的微型文件才内联回属主（例：`LinkParseGallerySupport` 已并入 `WorkLinkMatcher.isVerifiedGalleryPlatform`，对应单测同步改名）。`*SettingsProvider` 是框架约定（每功能一个设置入口），不属于行数拆分，保留独立文件。
+
+审计候选：`*Support.kt` 中少于 80 行且仅被一个文件引用的，优先评估内联。
+
 ### 死代码审计
 
 `node scripts/audit_dead_code.cjs`：启发式列出"同文件只出现一次的 private 声明"，只提示不自动修改；删除前确认没有被反射/序列化使用。当前审计结果为 0，新增死代码后会重新出现提示。

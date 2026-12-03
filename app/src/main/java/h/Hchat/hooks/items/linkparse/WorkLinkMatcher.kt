@@ -8,6 +8,10 @@ internal object WorkLinkMatcher {
     enum class Platform { DOUYIN, XIAOHONGSHU }
     data class Match(val platform: Platform, val url: String, val requiresRedirect: Boolean)
 
+    /** 只对这些平台开放"发到相册"：真实微信图片发送已在它们身上验收通过。 */
+    fun isVerifiedGalleryPlatform(platform: Platform): Boolean =
+        platform == Platform.XIAOHONGSHU || platform == Platform.DOUYIN
+
     private val urls = Regex("https?://[^\\s\\u0000-\\u001f<>\\\"'（）【】《》，。；：！？、]+", RegexOption.IGNORE_CASE)
     private val escapedScheme = Regex("(?i)(https?)\\\\://")
     private val trailingPunctuation = ".,;:!?，。；：！？、)]}）】》"

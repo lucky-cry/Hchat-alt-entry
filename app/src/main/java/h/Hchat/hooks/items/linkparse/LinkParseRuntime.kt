@@ -338,7 +338,7 @@ internal class LinkParseRuntime(private val context: FeatureContext) {
         sources: List<WorkImageSource>,
         dir: File
     ) {
-        if (!LinkParseGallerySupport.isVerified(match.platform)) {
+        if (!WorkLinkMatcher.isVerifiedGalleryPlatform(match.platform)) {
             info("[Hchat:LinkParse] 图集发送未验收 platform=${match.platform}")
             return
         }
