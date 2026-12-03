@@ -15,7 +15,7 @@
 | 规模门禁 | 已删除（只保留计数输出，不做限制） |
 | 按行数做的破坏性拆分 | 已合并：CustomNotificationSupport / MessageForwardSupport / VoiceForwardSupport / ScriptPluginAgentWorkspaceSupport / LinkParseGallerySupport / HchatExtraHookSupport / ScriptPluginProtobufSupport 等 |
 | DexKit 直调 | 门禁守死，当前 0（locators 之外不允许） |
-| 源码切片测试 | 5 → 4（发文本定位迁移为 Gradle 单测） |
+| 源码切片测试 | 5 → 3（发文本定位、语音兼容迁移为 Gradle 单测） |
 | 新增 Gradle 单测 | 反撤回键、消息屏蔽规则/配置、自动转发配置、点歌匹配、音频错误码、PCM 截取、分组父级规划、分组列表查找、分组行菜单、关键词替换、发文本定位等 |
 | 功能生命周期 | 后台异步 Hook 必须自检功能开关；进入场景时清理视图标记；Hook 归属表见 FEATURE_FRAMEWORK |
 | 日志与诊断 | 防撤回/朋友圈防撤回/消息自动转发/自动收款/点歌等关键路径日志；崩溃捕获测试版默认开启 + 崩溃记录单独导出；日志关键字见 DEBUGGING |
@@ -29,7 +29,7 @@
 node scripts/check_architecture.cjs
   源码文件: 892，总行数: 267803（仅统计，不作门禁）
   DexKit 直调: 0
-  源码切片测试: 4
+  源码切片测试: 3
   功能注册: 94，可解析 featureId: 93，未继承 BaseFeature: 2
   架构门禁通过
 
@@ -117,21 +117,20 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 ### 测试策略
 
 - **新测试放 `app/src/test`**：JUnit 4 + Robolectric，本地用 `./gradlew :app:testDebugUnitTest` 跑（CI 不再默认执行）；纯逻辑（Policy/Gate/Matcher/Parser）优先抽成可测函数再写单测。
-- **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 5 个，记录在 `architecture-baseline.json` 的 `slicingScripts`；SNS 视频参数兼容已迁到 `app/src/test` 的 `SnsVideoRequestArgumentsTest`，对应切片脚本已删除），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。已示范：① 把 `ConversationGroupDocumentBridge` 从 UI 对话框文件抽成独立生产类后，对应脚本改为编译真实文件（7 → 6）；② 把 `MessageBlockRules` 从 Feature 中抽成独立对象后，回归迁移为 Robolectric 单测 `MessageBlockRulesTest`，删除切片脚本与测试桩（6 → 5）。
+- **源码切片测试只减不增**：`scripts/run_*.cjs` 里"读取 `app/src/main/java` 源码再编译断言"的脚本属历史遗留（当前 3 个，记录在 `architecture-baseline.json` 的 `slicingScripts`；SNS 视频参数兼容已迁到 `app/src/test` 的 `SnsVideoRequestArgumentsTest`，对应切片脚本已删除），新增会被门禁拒绝；改动相关逻辑时优先迁移到 Gradle 单测。已示范：① 把 `ConversationGroupDocumentBridge` 从 UI 对话框文件抽成独立生产类后，对应脚本改为编译真实文件（7 → 6）；② 把 `MessageBlockRules` 从 Feature 中抽成独立对象后，回归迁移为 Robolectric 单测 `MessageBlockRulesTest`，删除切片脚本与测试桩（6 → 5）。
 - **设备行为**按 [SMOKE_TEST.md](SMOKE_TEST.md) 冒烟，不依赖切片脚本。
 
 ### 冒烟与验证
 
 每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。
 
-### 源码切片测试（当前 4 个，只减不增）
+### 源码切片测试（当前 3 个，只减不增）
 
 | 脚本 | 实际覆盖 | 迁到 Gradle 的前置条件 |
 |---|---|---|
 | run_conversation_group_parent_runtime_tests.cjs | 分组父级写入/恢复实现在 Android 桩下的行为 | 把父级写入抽成可注入存储的类（与 ParentPolicy 一样纯化） |
 | run_conversation_tabs_lifecycle_tests.cjs | 标签栏生命周期/位置计算（桩 View） | 生命周期状态机与 View 布局解耦后可单测 |
 | run_sns_video_locator_runtime_tests.cjs | DexFinder 视频号上传定位与缓存恢复 | 同上，先抽定位器纯逻辑 |
-| run_voice_compat_tests.cjs | 语音文件路径/格式兼容分支 | 抽出路径解析纯函数 |
 
 迁移顺序建议：从"行为已纯化"的模块开始删除脚本，其余保持现状、只在新增覆盖时优先写 Gradle 单测。
 

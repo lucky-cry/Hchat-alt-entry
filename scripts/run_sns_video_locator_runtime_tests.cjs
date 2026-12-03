@@ -20,9 +20,9 @@ function section(startText, endText) {
   if (start < 0 || end < 0) throw new Error(`missing cache section ${startText}`);
   return source.slice(start, end);
 }
-const imageLoad = 'snsAddImageMethod = loadMethod("snsAddImageMethod");';
-const restore = section(imageLoad, 'snsCommitMethod = loadMethod("snsCommitMethod");').slice(imageLoad.length);
-const save = section('putMethod(editor, "snsAddVideoMethod", snsAddVideoMethod);', 'putMethod(editor, "snsCommitMethod", snsCommitMethod);');
+const imageLoad = 'snsAddImageMethod = cacheSerializer.loadMethod("snsAddImageMethod");';
+const restore = section(imageLoad, 'snsCommitMethod = cacheSerializer.loadMethod("snsCommitMethod");').slice(imageLoad.length);
+const save = section('cacheSerializer.putMethod(editor, "snsAddVideoMethod", snsAddVideoMethod);', 'cacheSerializer.putMethod(editor, "snsCommitMethod", snsCommitMethod);');
 const harness = `package h.Hchat.dexkit;
 import java.lang.reflect.Method;
 import java.util.*;
@@ -34,6 +34,19 @@ class DexFinderHarness {
  Class<?> snsUploadPackHelperClass, snsUploadManagerClass; ClassLoader classLoader;
  Method snsAddVideoMethod, snsSetContentMethod, snsSetSdkIdMethod, snsSetSdkAppNameMethod, snsAddImageMethod, snsCommitMethod, snsUploadManagerGetterMethod, snsShareAppMsgMethod, snsUploadCheckMethod;
  SharedPreferences cachePrefs = new SharedPreferences(); FakeDex dexKit = new FakeDex();
+ static final int VERBOSE = 0;
+ CacheSerializer cacheSerializer = new CacheSerializer();
+ static class DexFinderMatchers { static String methodUsingStrings(String anchor) { return anchor; } }
+ static class DexFinderLog { static void detail(int verbose, String message) {} static String methodName(Method m) { return ""; } }
+ class CacheSerializer {
+   Method loadMethod(String key) { if (failLoad) { cacheDescriptorInvalid = true; return null; } return cachePrefs.method; }
+   void putMethod(SharedPreferences.Editor editor, String key, Method m) { editor.putMethod(key,m); }
+ }
+ static class DexFinderCandidates {
+   static void collectSendTextClassCandidates(FakeDex dex, ClassLoader loader, List<Class<?>> out, int limit, String[][] anchors) {}
+   static void collectSendTextMethodOwnerCandidates(FakeDex dex, ClassLoader loader, List<Class<?>> out, int limit, String[][] anchors) {}
+ }
+ static class DexFinderPredicates { static boolean isChatPageStartMethod(Method m) { return true; } }
  String mkMethodUsingStrings(String s) { return s; }
  void logDetail(String s) {}
  boolean ensureSnapshotLoaded() { return resolvedAll; }
@@ -86,7 +99,8 @@ try {
   const logStub = path.join(tmp, 'HLog.java');
   fs.writeFileSync(logStub, 'package h.Hchat.utils; public class HLog { public static void e(String s, Throwable t) {} }');
   const utility = path.join(root, 'app/src/main/java/h/Hchat/hooks/api/sns/SnsVideoRequestArguments.java');
+  const support = path.join(root, 'app/src/main/java/h/Hchat/dexkit/SnsVideoLocatorSupport.java');
   const fixture = path.join(root, 'scripts/tests/sns_video_locator/LocatorRegression.java');
-  cp.execFileSync('javac', ['-d', tmp, harnessFile, logStub, utility, fixture], {stdio:'inherit'});
+  cp.execFileSync('javac', ['-d', tmp, harnessFile, logStub, utility, support, fixture], {stdio:'inherit'});
   cp.execFileSync('java', ['-cp', tmp, 'h.Hchat.dexkit.LocatorRegression'], {stdio:'inherit'});
 } finally { fs.rmSync(tmp, {recursive:true, force:true}); }

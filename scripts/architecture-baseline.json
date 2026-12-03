@@ -25,7 +25,6 @@
   "slicingScripts": [
     "scripts/run_conversation_group_parent_runtime_tests.cjs",
     "scripts/run_conversation_tabs_lifecycle_tests.cjs",
-    "scripts/run_sns_video_locator_runtime_tests.cjs",
-    "scripts/run_voice_compat_tests.cjs"
+    "scripts/run_sns_video_locator_runtime_tests.cjs"
   ]
 }
