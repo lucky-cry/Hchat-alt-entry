@@ -86,9 +86,19 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
     @JvmStatic
     fun prepare(application: Application) {
         hostApplication = application
-        captureEnabled = runCatching { CrashReportSettings.isEnabled(application) }
-            .onFailure { HLog.e("$TAG 读取异常捕获设置失败: ${it.message}", it) }
-            .getOrDefault(false)
+        captureEnabled = runCatching {
+            val configured = CrashReportSettings.isConfigured(application)
+            val enabled = CrashReportSettings.isEnabled(application)
+            // 与日志开关保持一致：测试版默认开启崩溃捕获（便于排查闪退），正式版默认关闭；
+            // 用户在 日志与异常 里手动开关过就以用户设置为准。
+            val testDefault = !configured && HLog.defaultEnabled()
+            if (testDefault) {
+                HLog.i("$TAG 测试版默认开启崩溃捕获（可在 日志与异常 中关闭）")
+            }
+            enabled || testDefault
+        }.onFailure {
+            HLog.e("$TAG 读取异常捕获设置失败: ${it.message}", it)
+        }.getOrDefault(false)
         if (!prepared.compareAndSet(false, true)) {
             if (captureEnabled) ensureJavaHandler()
             return

@@ -13,4 +13,10 @@ object CrashReportSettings {
         return HchatStorage.preferences(context, PREFS_NAME)
             .getBoolean(KEY_ENABLE, DEFAULT_ENABLE)
     }
+
+    /** 用户是否显式设置过（用于测试版"默认开启、可手动关闭"的判定）。 */
+    @JvmStatic
+    fun isConfigured(context: Context): Boolean {
+        return HchatStorage.preferences(context, PREFS_NAME).contains(KEY_ENABLE)
+    }
 }
