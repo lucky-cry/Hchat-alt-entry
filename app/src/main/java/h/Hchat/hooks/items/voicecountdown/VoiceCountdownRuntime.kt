@@ -252,8 +252,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
 
     private fun showOverlay(durationMs: Int) {
         main.post {
-            val activity = runCatching { WeChatApis.currentActivity()?.currentActivity() as? Activity }
-                .getOrNull()
+            val activity = findCurrentActivity()
             if (activity == null || activity.isFinishing || activity.isDestroyed) {
                 HLog.d(TAG + " 当前没有可用 Activity，跳过浮层")
                 return@post
@@ -297,6 +296,31 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             overlayRoot = null
             (view.parent as? ViewGroup)?.removeView(view)
         }
+    }
+
+    private fun findCurrentActivity(): Activity? {
+        runCatching { WeChatApis.currentActivity()?.currentActivity() as? Activity }
+            .getOrNull()
+            ?.takeIf { !it.isFinishing && !it.isDestroyed }
+            ?.let { return it }
+        // WeChatApis 的当前 Activity 在部分入口未初始化，直接读 ActivityThread 的 mActivities。
+        return runCatching {
+            val threadClass = Class.forName("android.app.ActivityThread")
+            val thread = threadClass.getMethod("currentActivityThread").invoke(null)
+            val field = threadClass.getDeclaredField("mActivities").apply { isAccessible = true }
+            val map = field.get(thread) as? Map<*, *> ?: return@runCatching null
+            map.values.asSequence().mapNotNull { record ->
+                record ?: return@mapNotNull null
+                val recordClass = record.javaClass
+                val pausedField = runCatching {
+                    recordClass.getDeclaredField("paused").apply { isAccessible = true }
+                }.getOrNull()
+                val paused = (pausedField?.get(record) as? Boolean) ?: false
+                val activityField = recordClass.getDeclaredField("activity").apply { isAccessible = true }
+                val activity = activityField.get(record) as? Activity ?: return@mapNotNull null
+                if (paused || activity.isFinishing || activity.isDestroyed) null else activity
+            }.firstOrNull()
+        }.getOrNull()
     }
 
     private fun dp(activity: Activity, value: Int): Int =
