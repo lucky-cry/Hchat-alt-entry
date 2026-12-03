@@ -296,8 +296,10 @@ internal fun FloatingBottomBarMiuixPage(
     var enabled by remember {
         mutableStateOf(
             sp.getBoolean(FloatingBottomBarSettings.KEY_ENABLE, FloatingBottomBarSettings.DEFAULT_ENABLE) &&
-                sp.getString(FloatingBottomBarSettings.KEY_STYLE, null) ==
-                FloatingBottomBarSettings.LEGACY_STYLE_FLOATING
+                sp.getString(
+                    FloatingBottomBarSettings.KEY_STYLE,
+                    FloatingBottomBarSettings.LEGACY_STYLE_FLOATING
+                ) == FloatingBottomBarSettings.LEGACY_STYLE_FLOATING
         )
     }
     var glassEnabled by remember {

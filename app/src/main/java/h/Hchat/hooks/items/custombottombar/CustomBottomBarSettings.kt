@@ -19,8 +19,8 @@ object FloatingBottomBarSettings {
     const val MIN_VIBRATION_STRENGTH = 1
     const val MAX_VIBRATION_STRENGTH = 100
 
-    const val DEFAULT_ENABLE = false
-    const val DEFAULT_GLASS = false
+    const val DEFAULT_ENABLE = true
+    const val DEFAULT_GLASS = true
     const val DEFAULT_BLUR_RADIUS = 8
     const val DEFAULT_HIDE_LABELS = false
     const val DEFAULT_SHOW_BADGES = false

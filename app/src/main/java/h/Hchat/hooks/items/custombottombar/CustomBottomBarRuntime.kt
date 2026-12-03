@@ -778,8 +778,10 @@ private fun isCustomEnabled(): Boolean = customPrefs.getBoolean(
 private fun isFloatingEnabled(): Boolean = floatingPrefs.getBoolean(
     FloatingBottomBarSettings.KEY_ENABLE,
     FloatingBottomBarSettings.DEFAULT_ENABLE
-) && floatingPrefs.getString(FloatingBottomBarSettings.KEY_STYLE, null) ==
+) && floatingPrefs.getString(
+    FloatingBottomBarSettings.KEY_STYLE,
     FloatingBottomBarSettings.LEGACY_STYLE_FLOATING
+) == FloatingBottomBarSettings.LEGACY_STYLE_FLOATING
 
 private fun readFloatingConfig(): CustomBottomBarConfig {
     return CustomBottomBarConfig(

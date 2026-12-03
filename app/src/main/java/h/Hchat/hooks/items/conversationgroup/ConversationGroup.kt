@@ -28,7 +28,7 @@ data class ConversationGroup(
     val pinned: Boolean = false,
     val avatarPath: String = "",
     val unreadCountMode: ConversationGroupUnreadMode = ConversationGroupUnreadMode.ALL,
-    val previewLatestMessage: Boolean = false,
+    val previewLatestMessage: Boolean = true,
     val roundAvatar: Boolean = false,
     val showEmpty: Boolean = false,
     val automaticGroupingEnabled: Boolean = false,
