@@ -141,7 +141,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 ### Gradle 单测覆盖（近期新增）
 
 - 标签过滤与 SQL 重写（`ConversationTabFilterTest`）、标签配置归一化；
-- 转账消息解析（`TransferMessageParserTest`）、红包解析（`RedPacketParserTest`）；
+- 转账消息解析（`TransferMessageParserTest`）、自动收款拒绝规则（`TransferRejectPolicyTest`）、红包解析（`RedPacketParserTest`）、红包过滤规则（`RedPacketFilterTest`）；
 - 自动回复：规则匹配（`AutoReplyRuleMatcherTest`）、编解码（`AutoReplySettingsCodecTest`）、限流（`AutoReplyReplyLimiterTest`）；
 - 会话分组：快照汇总（`ConversationGroupSnapshotSupportTest`）、首页可见性（`ConversationGroupHomeVisibilityTest`）、父级规划（`ConversationGroupParentPolicyTest`）；
 - 朋友圈记录解析（`MomentsPostRecordTest`）；
