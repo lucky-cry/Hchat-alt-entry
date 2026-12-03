@@ -503,6 +503,7 @@ internal object ConversationGroupHomeProjection {
                         if (it.isEmpty()) refreshOnNextCapture = installation
                     }
                 }
+                HLog.d("$TAG 首页投影刷新: refreshers=" + current.size)
                 current.forEach { (owner, refresh) ->
                     if (!isActive(installation)) return@forEach
                     runCatching {

@@ -305,6 +305,9 @@ object ConversationGroupRuntime {
                 if (captured) syncAsync(context.hostContext())
                 if (!ConversationGroupStore.isEnabled(context.hostContext())) return
                 val cursor = param.result as? Cursor ?: return
+                if (!ConversationGroupShareRecentSupport.isShareRecentQuery()) {
+                    HLog.d("$TAG 首页查询 Hook: count=" + cursor.count)
+                }
                 if (ConversationGroupShareRecentSupport.isShareRecentQuery()) {
                     val groupedIds = shareGroupedConversationIds(context.hostContext())
                     val expanded = ConversationGroupShareRecentSupport.expandShareRecentQuery(query, param, 2, groupedIds)
@@ -1537,8 +1540,9 @@ object ConversationGroupRuntime {
                 put("msgType", if (group.previewLatestMessage) latest?.messageType ?: 0 else 1)
                 put(
                     "flag",
-                    if (group.pinned) Long.MAX_VALUE - group.order.coerceAtLeast(0)
-                    else latest?.conversationTime ?: 0L
+                    // 非置顶分组 flag 必须为 0：写入会话时间会被原生当成"超大 flag"，
+                    // 导致所有分组被顶到普通会话前面且不再按时间重排。
+                    if (group.pinned) Long.MAX_VALUE - group.order.coerceAtLeast(0) else 0L
                 )
                 put(
                     "digest",

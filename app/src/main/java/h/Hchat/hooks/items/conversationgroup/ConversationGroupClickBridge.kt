@@ -320,6 +320,10 @@ internal object ConversationGroupClickBridge {
                     // 否则分组行会保持旧顺序，直到用户滑动触发原生重查询。
                     ConversationGroupHomeProjection.refresh()
                     HLog.d("$TAG Launcher onResume 刷新首页分组顺序")
+                    // 原生首页列表在内存里更新内容但不会重排；返回首页后主动刷新适配器，
+                    // 复刻滑动触发的重新分页，否则分组顺序会停留在旧位置。
+                    val decor = activity.window?.decorView
+                    decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
                         activeGroupTalkers[activity]?.let { talker ->
@@ -373,6 +377,22 @@ internal object ConversationGroupClickBridge {
             }.isSuccess || installed
         }
         return installed
+    }
+
+    /** 返回首页后刷新原生会话列表适配器，触发重新分页/排序。 */
+    private fun refreshHomeListAdapter(activity: Activity) {
+        val recycler = installedViews
+            .filter { it.isAttachedToWindow && it.context === activity }
+            .maxByOrNull { it.childCount }
+        val adapter = recycler?.adapter
+        HLog.d(
+            "$TAG 首页适配器刷新: recycler=" + (recycler?.javaClass?.name ?: "null") +
+                " adapter=" + (adapter?.javaClass?.name ?: "null") +
+                " children=" + (recycler?.childCount ?: 0)
+        )
+        if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
+            HLog.d("$TAG 首页适配器刷新完成")
+        }
     }
 
     private fun ensureBackCallback(activity: Activity) {
