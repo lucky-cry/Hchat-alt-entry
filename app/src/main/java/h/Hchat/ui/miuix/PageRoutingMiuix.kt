@@ -246,6 +246,7 @@ import h.Hchat.hooks.items.conversationgroup.ConversationGroupPickerSupport
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupRuntime
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
+import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsStore
 import h.Hchat.hooks.items.custombottombar.CustomBottomBarFeature
@@ -739,6 +740,7 @@ internal fun FeatureSettingsPage(
         ConversationGroupFeature.ID -> ConversationGroupMiuixPage(context, provider, onBack)
         ConversationTabsFeature.ID -> ConversationTabsMiuixPage(context, onBack)
         ConversationPriorityFeature.ID -> ConversationPriorityMiuixPage(context, provider, onBack)
+        ChatToolbarFeature.ID -> ChatToolbarMiuixPage(context, provider, onBack)
         CustomNotificationFeature.ID -> CustomNotificationMiuixPage(context, provider, onBack)
         KeywordNotificationFeature.ID -> KeywordNotificationMiuixPage(context, provider, onBack)
         TextSpeechFeature.ID -> TextSpeechMiuixPage(context, provider, onBack)
