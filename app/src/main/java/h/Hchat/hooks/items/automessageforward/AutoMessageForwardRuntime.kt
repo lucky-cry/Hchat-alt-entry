@@ -88,19 +88,23 @@ internal class AutoMessageForwardRuntime(
         val sourceSender = observed.sender.ifBlank { observed.getSendTalker() }.trim()
         val acceptedAt = System.currentTimeMillis()
         val targetRules = linkedMapOf<String, MutableMap<String, Long>>()
+        val skipReasons = linkedSetOf<String>()
+        var matchedRule = false
         AutoMessageForwardSettings.rules(appContext).forEach { rule ->
-            if (!ruleMatches(
-                    rule,
-                    observed.talker,
-                    observed.kind,
-                    observed.message.type,
-                    searchable,
-                    observed.outgoing,
-                    sourceSender
-                )
-            ) {
+            val skipReason = ruleSkipReason(
+                rule,
+                observed.talker,
+                observed.kind,
+                observed.message.type,
+                searchable,
+                observed.outgoing,
+                sourceSender
+            )
+            if (skipReason != null) {
+                skipReasons.add(skipReason)
                 return@forEach
             }
+            matchedRule = true
             rule.targetIds.forEach { target ->
                 if (target.isNotBlank() && target != observed.talker) {
                     val delayMillis = if (rule.delayEnabled) {
@@ -117,7 +121,12 @@ internal class AutoMessageForwardRuntime(
             targetRules[target]?.values?.minOrNull() ?: Long.MAX_VALUE
         }
         if (targets.isEmpty()) {
-            HLog.d("$tag 跳过: talker=" + observed.talker + " type=" + observed.message.type + " 无匹配规则")
+            val reasonText = if (matchedRule) "noTarget" else
+                skipReasons.joinToString("|").ifBlank { "noRules" }
+            HLog.d(
+                "$tag 跳过: talker=" + observed.talker + " type=" + observed.message.type +
+                    " 无匹配规则 reasons=" + reasonText
+            )
             return
         }
 
@@ -278,15 +287,28 @@ internal class AutoMessageForwardRuntime(
         searchable: String,
         outgoing: Boolean,
         sourceSender: String
-    ): Boolean {
-        if (!rule.enabled || talker !in rule.sourceIds) return false
-        if (outgoing && !rule.forwardOwnMessages) return false
+    ): Boolean = ruleSkipReason(rule, talker, kind, messageType, searchable, outgoing, sourceSender) == null
+
+    /** 返回 null 表示命中；否则返回可 grep 的跳过原因（用于排查"为什么没转发"）。 */
+    private fun ruleSkipReason(
+        rule: AutoMessageForwardRule,
+        talker: String,
+        kind: String,
+        messageType: Int,
+        searchable: String,
+        outgoing: Boolean,
+        sourceSender: String
+    ): String? {
+        if (!rule.enabled) return "ruleDisabled"
+        if (talker !in rule.sourceIds) return "sourceMismatch"
+        if (outgoing && !rule.forwardOwnMessages) return "ownMessage"
         if (rule.sourceMemberIds.isNotEmpty()) {
-            if (!WeChatMessage.isGroupTalker(talker) || sourceSender.isBlank()) return false
-            if ("$talker/$sourceSender" !in rule.sourceMemberIds) return false
+            if (!WeChatMessage.isGroupTalker(talker) || sourceSender.isBlank()) return "memberFilter"
+            if ("$talker/$sourceSender" !in rule.sourceMemberIds) return "memberMismatch"
         }
-        if (!kindMatches(rule.messageKinds, kind, messageType)) return false
-        return matchesKeywords(rule, searchable)
+        if (!kindMatches(rule.messageKinds, kind, messageType)) return "kindMismatch"
+        if (!matchesKeywords(rule, searchable)) return "keywordMismatch"
+        return null
     }
 
     private fun kindMatches(

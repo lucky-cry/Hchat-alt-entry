@@ -90,7 +90,7 @@
 | 朋友圈防撤回 | `重写朋友圈查询: ...` | 个人页/时间线 SQL 被改写以恢复已删内容 |
 | 朋友圈防撤回 | `强制旧版朋友圈主页: 已拦截 enableFlutterSNSPage` | 旧版主页开关被强制 |
 | 消息自动转发 | `命中转发: talker=... type=... targets=... key=...` | 收到消息并匹配到规则 |
-| 消息自动转发 | `跳过: talker=... type=... 无匹配规则` | 消息未命中任何规则 |
+| 消息自动转发 | `跳过: talker=... type=... 无匹配规则 reasons=...` | 未命中规则及具体原因（ruleDisabled/sourceMismatch/ownMessage/memberFilter/memberMismatch/kindMismatch/keywordMismatch/noTarget） |
 | 消息自动转发 | `发送结果: target=... type=... ok=...` | 每个目标发送的成功/失败 |
 | 消息自动转发 | `源消息已撤回，取消待转发: ...` | 源消息撤回导致转发取消 |
 | 聊天分组 | `分组长按菜单异步安装: click=... create=...` | 分组页长按菜单（移出/移至/置顶/置底）安装结果 |
