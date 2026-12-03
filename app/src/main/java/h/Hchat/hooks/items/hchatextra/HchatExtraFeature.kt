@@ -666,4 +666,3 @@ private class HchatExtraHooker(
         private const val MESSAGE_DETAILS_PADDING_OVERLAP_DP = 4f
     }
 }
-
