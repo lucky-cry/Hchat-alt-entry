@@ -94,21 +94,35 @@ internal object ConversationGroupReorderSupport {
         virtualTalkerOf: (String) -> String
     ): Cursor {
         if (cursor.count <= 1 || siblings.size <= 1) return cursor
-        val ranks = siblings
-            .sortedWith(compareByDescending<ConversationGroup> { it.pinned }.thenBy { it.order })
-            .mapIndexed { index, group -> virtualTalkerOf(group.id) to index }
-            .toMap()
         val usernameIndex = cursor.getColumnIndex("username")
         if (usernameIndex < 0) return cursor
+        val timeIndex = cursor.getColumnIndex("conversationTime")
         val columns = cursor.columnNames
         val rows = arrayListOf<Array<Any?>>()
         val groupPositions = arrayListOf<Int>()
+        val siblingTalkers = siblings.map { virtualTalkerOf(it.id) }.toSet()
         while (cursor.moveToNext()) {
             val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
             val talker = row[usernameIndex]?.toString().orEmpty()
-            if (talker in ranks) groupPositions += rows.size
+            if (talker in siblingTalkers) groupPositions += rows.size
             rows += row
         }
+        // 根分组按“置顶优先，其次最新会话时间倒序”排序；置顶组之间保持用户配置顺序。
+        val timeByTalker = rows.associate { row ->
+            (row[usernameIndex]?.toString().orEmpty()) to
+                ((row.getOrNull(timeIndex) as? Number)?.toLong() ?: 0L)
+        }
+        val ranks = siblings
+            .sortedWith(Comparator { left, right ->
+                if (left.pinned != right.pinned) return@Comparator if (left.pinned) -1 else 1
+                if (left.pinned) return@Comparator left.order.compareTo(right.order)
+                val leftTime = timeByTalker[virtualTalkerOf(left.id)] ?: 0L
+                val rightTime = timeByTalker[virtualTalkerOf(right.id)] ?: 0L
+                if (leftTime != rightTime) return@Comparator rightTime.compareTo(leftTime)
+                left.order.compareTo(right.order)
+            })
+            .mapIndexed { index, group -> virtualTalkerOf(group.id) to index }
+            .toMap()
         if (groupPositions.size <= 1) {
             cursor.moveToPosition(-1)
             return cursor
