@@ -280,6 +280,7 @@
 | --- | --- | --- |
 | 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` | 末尾 `架构门禁通过` |
 | 模块索引最新 | `node scripts/gen_module_map.cjs --check` | `模块索引已是最新` |
+| 日志关键字与文档一致 | `node scripts/check_doc_logs.cjs` | `文档日志关键字检查通过` |
 | Gradle 单测（新测试都放这里） | `gradle :app:testDebugUnitTest` | `BUILD SUCCESSFUL` |
 | 会话分组父级运行时切片 | `node scripts/run_conversation_group_parent_runtime_tests.cjs` | `92 assertions passed` |
 | 标签生命周期切片 | `node scripts/run_conversation_tabs_lifecycle_tests.cjs` | `23 scenarios, 156 checks, 0 failures` |

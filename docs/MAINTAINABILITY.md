@@ -39,6 +39,9 @@ node scripts/gen_module_map.cjs --check
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
 
+node scripts/check_doc_logs.cjs
+  文档日志关键字检查通过
+
 gradle :app:testDebugUnitTest
   BUILD SUCCESSFUL
 ```
