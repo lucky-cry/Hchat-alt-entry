@@ -4247,12 +4247,13 @@ public class DexFinder {
                 anchorsComplete = false;
             }
         }
-        if (!anchorsComplete || candidates.size() != 1) {
-            DexFinderLog.detail(VERBOSE, "朋友圈视频helper定位拒绝: anchorsComplete=" + anchorsComplete
-                    + " uniqueAnchoredCandidates=" + candidates.size());
+        Method selected = SnsVideoLocatorSupport.selectSingleCandidate(anchorsComplete, candidates);
+        if (selected == null) {
+            DexFinderLog.detail(VERBOSE, "朋友圈视频helper定位拒绝: " + SnsVideoLocatorSupport.rejectionReason(
+                    anchorsComplete, candidates.size()));
             return null;
         }
-        Method found = KavaReflector.accessible(candidates.iterator().next());
+        Method found = KavaReflector.accessible(selected);
         snsVideoLocatorResolved = isSnsAddVideoMethod(helperClass, found);
         return snsVideoLocatorResolved ? found : null;
     }

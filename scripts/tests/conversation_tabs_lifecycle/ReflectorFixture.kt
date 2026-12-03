@@ -21,6 +21,9 @@ object KavaReflector {
 }
 object HLog {
     val errors = arrayListOf<String>()
+    fun d(message: String) = Unit
+    fun i(message: String) = Unit
+    fun w(message: String) = Unit
     fun e(message: String) { errors.add(message) }
     fun e(message: String, error: Throwable) { errors.add(message + ": " + error.message) }
 }

@@ -109,7 +109,7 @@ fun main() {
         expect(root.listParams().topMargin == 20, "No spacing is added before measurement")
         strip.measuredHeight = 48
         expect(!owner.frame() && strip.visibility == View.INVISIBLE, "Reserve the measured height before allowing a draw")
-        expect(root.listParams().topMargin == 68, "Native margin receives exactly the measured strip height")
+        expect(root.listParams().topMargin == 68, "Native margin receives native base plus the measured strip height")
         expect(owner.frame(), "Draw resumes after the native list lays out")
         owner.expectBelowTitle("first visible frame")
         expect(strip.y == 80f, "Account for status/title height and fixed-parent window origin")

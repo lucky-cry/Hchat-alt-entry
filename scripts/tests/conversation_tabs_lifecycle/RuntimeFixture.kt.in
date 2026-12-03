@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.FrameLayout
 import de.robv.android.xposed.XC_MethodHook
+import h.Hchat.hooks.core.HookCallback
+import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupHomeProjection
@@ -43,6 +45,8 @@ internal object ConversationTabsRuntime {
     var renders = 0
         private set
     private var fixtureEnabled = true
+    @Volatile
+    private var suppressGeometryUntil = 0L
 
     // PRODUCTION_HOST
     // PRODUCTION_METHODS

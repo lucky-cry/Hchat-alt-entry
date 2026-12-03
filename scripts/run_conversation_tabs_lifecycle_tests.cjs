@@ -7,12 +7,20 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const cache = process.env.KOTLIN_CACHE || path.join(os.homedir(), '.gradle/caches/modules-2/files-2.1');
 function jar(group, name, version) {
-    const dir = path.join(cache, group, name, version);
-    for (const hash of fs.readdirSync(dir)) {
-        const file = path.join(dir, hash, `${name}-${version}.jar`);
-        if (fs.existsSync(file)) return file;
+    const groupDir = path.join(cache, group, name);
+    const preferred = fs.existsSync(path.join(groupDir, version)) ? [version] : [];
+    const versions = fs.existsSync(groupDir)
+        ? [...preferred, ...fs.readdirSync(groupDir).filter((value) =>
+            fs.statSync(path.join(groupDir, value)).isDirectory() && value !== version)]
+        : preferred;
+    for (const candidate of versions) {
+        const dir = path.join(groupDir, candidate);
+        for (const hash of fs.readdirSync(dir)) {
+            const file = path.join(dir, hash, `${name}-${candidate}.jar`);
+            if (fs.existsSync(file)) return file;
+        }
     }
-    throw new Error(`Missing dependency: ${dir}`);
+    throw new Error(`Missing dependency: ${groupDir} (${version})`);
 }
 const stdlib = jar('org.jetbrains.kotlin', 'kotlin-stdlib', '2.4.0');
 const compiler = [

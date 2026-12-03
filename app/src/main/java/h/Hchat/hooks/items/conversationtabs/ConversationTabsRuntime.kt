@@ -347,10 +347,18 @@ internal object ConversationTabsRuntime {
             return true
         }
         val current = listParams.topMargin
-        // 首页列表的 topMargin 直接等于标签栏高度；不要累加原生页可能留下的
-        // 旧 topMargin，否则空分类/切换分类后会把列表推出一大块空白。
-        val desired = stripHeight
         val suppressGeometry = System.currentTimeMillis() < suppressGeometryUntil
+        // 记录原生列表自身的 topMargin 作为 base，每次只在其上叠加标签栏高度；
+        // 不把上一次叠加后的值当 base，避免空分类/切换分类时把列表越推越下。
+        // 原生主动改了 margin（current != applied）时，把这个新值当作新的 base。
+        var base = host.baseTopMargin
+        if (!suppressGeometry &&
+            (base == null || (host.appliedTopMargin != null && current != host.appliedTopMargin))
+        ) {
+            base = current
+            host.baseTopMargin = base
+        }
+        val desired = (base ?: current) + stripHeight
         if (desired != current && suppressGeometry) {
             HLog.d("$TAG 几何调整被抑制: current=" + current + " desired=" + desired)
         } else if (desired != current) {
