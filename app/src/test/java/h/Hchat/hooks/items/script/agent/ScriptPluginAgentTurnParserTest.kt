@@ -123,4 +123,59 @@ class ScriptPluginAgentTurnParserTest {
         assertFalse(ScriptPluginAgentTurnParser.isKnownLocalToolName("hchat.workspace.not_a_tool"))
         assertFalse(ScriptPluginAgentTurnParser.isKnownLocalToolName(""))
     }
+
+    @Test
+    fun extractPartialJsonValueHandlesObjectsAndStrings() {
+        assertEquals(
+            "{\"path\":\".\"}",
+            ScriptPluginAgentTurnParser.extractPartialJsonValue("""{"arguments":{"path":"."}}""", "arguments")
+        )
+        assertEquals(
+            "plain",
+            ScriptPluginAgentTurnParser.extractPartialJsonValue("""{"arguments":"plain"}""", "arguments")
+        )
+        assertNull(ScriptPluginAgentTurnParser.extractPartialJsonValue("""{"other":1}""", "arguments"))
+        assertNull(ScriptPluginAgentTurnParser.extractPartialJsonValue("""{"arguments":123}""", "arguments"))
+        // 未闭合对象返回已收到的部分
+        val partial = ScriptPluginAgentTurnParser.extractPartialJsonValue("""{"arguments":{"a":1""", "arguments")
+        assertTrue(partial != null && partial.startsWith("{") && partial.contains("\"a\":1"))
+    }
+
+    @Test
+    fun recoversLocalToolTurnFromDirectFields() {
+        val turn = ScriptPluginAgentTurnParser.recoverLocalToolTurn(
+            """{"status":"local_tool","localToolName":"hchat.workspace.list_files",
+               "localToolArguments":"{\"path\":\".\"}","reply":"好的","progress":"p"}"""
+        )
+        val recovered = requireNotNull(turn)
+        assertEquals("local_tool", recovered.status)
+        assertEquals("hchat.workspace.list_files", recovered.localToolName)
+        assertEquals("{\"path\":\".\"}", recovered.localToolArguments)
+        assertEquals("好的", recovered.reply)
+        assertEquals("p", recovered.progress)
+    }
+
+    @Test
+    fun recoversLocalToolTurnFromNestedPayload() {
+        val turn = ScriptPluginAgentTurnParser.recoverLocalToolTurn(
+            """{"local_tool":{"name":"hchat.workspace.read_file","arguments":"{\"path\":\"a\"}"}}"""
+        )
+        val recovered = requireNotNull(turn)
+        assertEquals("local_tool", recovered.status)
+        assertEquals("hchat.workspace.read_file", recovered.localToolName)
+        assertEquals("{\"path\":\"a\"}", recovered.localToolArguments)
+        assertEquals("完成用户当前插件任务", recovered.taskGoal)
+    }
+
+    @Test
+    fun recoveryRejectsUnknownToolOrDisallowedStatus() {
+        assertNull(
+            ScriptPluginAgentTurnParser.recoverLocalToolTurn("""{"localToolName":"unknown.tool"}""")
+        )
+        assertNull(
+            ScriptPluginAgentTurnParser.recoverLocalToolTurn(
+                """{"status":"ready","localToolName":"hchat.workspace.list_files"}"""
+            )
+        )
+    }
 }
