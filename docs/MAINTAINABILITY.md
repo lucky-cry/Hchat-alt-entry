@@ -75,6 +75,18 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 
 每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。
 
+### 源码切片测试（当前 5 个，只减不增）
+
+| 脚本 | 实际覆盖 | 迁到 Gradle 的前置条件 |
+|---|---|---|
+| run_conversation_group_parent_runtime_tests.cjs | 分组父级写入/恢复实现在 Android 桩下的行为 | 把父级写入抽成可注入存储的类（与 ParentPolicy 一样纯化） |
+| run_conversation_tabs_lifecycle_tests.cjs | 标签栏生命周期/位置计算（桩 View） | 生命周期状态机与 View 布局解耦后可单测 |
+| run_send_text_request_compat_tests.cjs | DexFinder 发文本构造器选择 + 定位缓存版本状态 | 抽出 SendTextConstructorSelector / 缓存状态类 |
+| run_sns_video_locator_runtime_tests.cjs | DexFinder 视频号上传定位与缓存恢复 | 同上，先抽定位器纯逻辑 |
+| run_voice_compat_tests.cjs | 语音文件路径/格式兼容分支 | 抽出路径解析纯函数 |
+
+迁移顺序建议：从"行为已纯化（ConversationGroupParentPolicy、ConversationParents 已有 Gradle 单测）"的模块开始删除脚本，其余保持现状、只在新增覆盖时优先写 Gradle 单测。
+
 ### 拆分合并原则
 
 不为行数拆分；只有"单一使用者、没有独立职责"的微型文件才内联回属主（例：`LinkParseGallerySupport` 已并入 `WorkLinkMatcher.isVerifiedGalleryPlatform`，对应单测同步改名）。`*SettingsProvider` 是框架约定（每功能一个设置入口），不属于行数拆分，保留独立文件。
