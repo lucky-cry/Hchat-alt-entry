@@ -20,6 +20,7 @@
 | `call_ringtone_block` | 屏蔽通话铃声 | `CallRingtoneBlockFeature` | `CallMediaLimitFeature` | `CallMediaLimitSettingsProvider` |  |  |
 | `cancel_module` | 取消模块 | `CancelModuleFeature` |  | `CancelModuleFeature` |  |  |
 | `chat_time_style` | 会话时间样式 | `ChatTimeStyleFeature` |  | `ChatTimeStyleSettingsProvider` | `ChatTimeStyleMiuixPage` |  |
+| `chat_toolbar` | 聊天工具栏 | `ChatToolbarFeature` | `ChatToolbarRuntime` | `ChatToolbarSettingsProvider` | `ChatToolbarMiuixPage` |  |
 | `conversation_group` | 聊天分组 | `ConversationGroupFeature` | `ConversationGroupClickBridge`<br>`ConversationGroupDocumentBridge`<br>`ConversationGroupHomeProjection`<br>`ConversationGroupRuntime` | `ConversationGroupSettingsProvider` | `ConversationGroupMiuixPages` | `ConversationGroupLocators`<br>`ConversationGroupStorageLocator` |
 | `conversation_priority` | 会话优先级排序 | `ConversationPriorityFeature` | `ConversationPriorityRuntime` | `ConversationPrioritySettingsProvider` | `ConversationPriorityMiuixPage` |  |
 | `conversation_tabs` | 标签分组 | `ConversationTabsFeature` | `ConversationTabsRuntime` | `ConversationTabsSettingsProvider` | `ConversationTabsMiuixPage` |  |
@@ -100,4 +101,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `94` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `95` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
