@@ -64,6 +64,8 @@ class AntiRecallFeature : BaseFeature() {
     @Volatile private var chatPageGeneration = 0L
     private var chatPageSubscription: h.Hchat.hooks.api.ui.WeChatChatPageApi.Subscription? = null
     private var clearMarkersListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    /** 启动时从 prefs 载入的 key；用来判断某条标记来自历史记录还是本次会话。 */
+    private val persistedRecallKeys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var antiRecallPrefs: SharedPreferences? = null
 
     override fun featureId(): String = ID
@@ -82,6 +84,8 @@ class AntiRecallFeature : BaseFeature() {
         recalledKeys.addAll(
             prefs.getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet()) ?: emptySet()
         )
+        persistedRecallKeys.clear()
+        persistedRecallKeys.addAll(recalledKeys)
         h.Hchat.utils.HLog.i("$TAG 载入撤回记录: count=" + recalledKeys.size)
         clearMarkersListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             if (key != AntiRecallSettings.KEY_CLEAR_MARKERS) return@OnSharedPreferenceChangeListener
@@ -581,6 +585,8 @@ class AntiRecallFeature : BaseFeature() {
         clearRowStyle(row)
         h.Hchat.utils.HLog.d(
             "$TAG 打标: key=" + key + " content=" + messageContentSnippet(message) +
+                " text=" + firstTextViewText(content) +
+                " source=" + if (persistedRecallKeys.contains(key)) "persisted" else "session" +
                 " row=" + row.javaClass.simpleName + " h=" + row.height +
                 " selfSent=" + (((KavaReflector.readField(message, "field_isSend")
                     ?: KavaReflector.readField(message, "isSend")) as? Number)?.toInt() == 1)
