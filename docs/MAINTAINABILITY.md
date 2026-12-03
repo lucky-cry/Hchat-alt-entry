@@ -25,7 +25,7 @@
 
 ### 最近一次整体验收（2026-12-03，回归基线）
 
-一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 74 个（71 kt + 3 java）、`@Test` 370 个。
+一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 82 个（79 kt + 3 java）、`@Test` 419 个（第 60 轮基线）。
 
 ```
 node scripts/check_architecture.cjs
