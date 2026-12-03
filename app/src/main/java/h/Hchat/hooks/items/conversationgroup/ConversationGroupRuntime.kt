@@ -16,6 +16,7 @@ import android.view.ContextMenu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Adapter
 import android.widget.AdapterView
 import android.widget.TextView
@@ -910,6 +911,36 @@ object ConversationGroupRuntime {
         return parentExtraInstalled && lifecycleInstalled && lifecycleContextInstalled
     }
 
+    /** 8.0.80 分组页列表字段名不稳定：字段扫描 + 视图树兜底，返回所有可能的 AdapterView。 */
+    private fun findNativeGroupListViews(fragment: Any?): List<AdapterView<*>> {
+        if (fragment == null) return emptyList()
+        val found = LinkedHashMap<AdapterView<*>, String>()
+        KavaReflector.readField(fragment, "appbrandMessageLV")?.let { value ->
+            (value as? AdapterView<*>)?.let { found[it] = "field:appbrandMessageLV" }
+        }
+        runCatching {
+            KavaReflector.declaredFields(fragment.javaClass).forEach { field ->
+                val value = KavaReflector.readField(field, fragment) ?: return@forEach
+                (value as? AdapterView<*>)?.let { found.putIfAbsent(it, "field:" + field.name) }
+            }
+        }
+        val root = runCatching { KavaReflector.invokeMethod(fragment, "getView") as? View }.getOrNull()
+        root?.let { view ->
+            val queue = ArrayDeque<View>().apply { add(view) }
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                (current as? AdapterView<*>)?.let { found.putIfAbsent(it, "view:" + current.javaClass.simpleName) }
+                if (current is ViewGroup) {
+                    for (index in 0 until current.childCount) current.getChildAt(index)?.let(queue::add)
+                }
+            }
+        }
+        found.forEach { (list, source) ->
+            HLog.d("$TAG 分组页列表: " + source + " class=" + list.javaClass.simpleName)
+        }
+        return found.keys.toList()
+    }
+
     private fun customizeNativeGroupPage(fragment: Any?, context: Context) {
         val target = fragment ?: return
         val talker = NativeGroupTitleSupport.nativeGroupTalker(target)
@@ -921,8 +952,12 @@ object ConversationGroupRuntime {
         if (adapter != null) nativeGroupAdapterParents[adapter] = talker
         (KavaReflector.readField(target, "emptyTipTv") as? TextView)
             ?.text = "当前分组没有会话"
-        (KavaReflector.readField(target, "appbrandMessageLV") as? AdapterView<*>)
-            ?.let { bindNativeGroupLongClick(it, target, context, group.id) }
+        val listViews = findNativeGroupListViews(target)
+        HLog.d("$TAG 分组页列表候选: count=" + listViews.size + " classes=" + listViews.map { it.javaClass.simpleName })
+        if (listViews.isEmpty()) {
+            HLog.e("$TAG 未找到分组页会话列表，长按菜单不可用")
+        }
+        listViews.forEach { bindNativeGroupLongClick(it, target, context, group.id) }
         val refreshed = adapter != null &&
             KavaReflector.invokeSuccessfully(nativeGroupRefreshMethod, adapter)
         if (adapter != null && !refreshed) {
