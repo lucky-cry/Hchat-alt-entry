@@ -384,21 +384,7 @@ class AntiRecallFeature : BaseFeature() {
         }
     }
 
-    private fun resolveBindRoot(args: Array<Any?>): View? {
-        val holder = args.getOrNull(0) ?: return null
-        if (holder is View) return holder
-        val field = KavaReflector.findFieldRecursive(holder.javaClass, "itemView")
-            ?: KavaReflector.declaredFields(holder.javaClass).firstOrNull { it.type == View::class.java }
-            ?: return null
-        return KavaReflector.readField(field, holder) as? View
-    }
 
-    private fun resolveBindMessage(args: Array<Any?>): Any? {
-        val position = args.getOrNull(1) as? Int
-        val payload = args.getOrNull(2) ?: return null
-        if (position != null && payload is List<*>) return payload.getOrNull(position)
-        return payload
-    }
 
     // ── 撤回系统消息拦截（WeKit 方案：保留原消息，不改写消息库） ─────────────────
 
@@ -1424,10 +1410,6 @@ class AntiRecallFeature : BaseFeature() {
             .getBoolean(AntiRecallSettings.KEY_SHOW_NOTICE, AntiRecallSettings.DEFAULT_SHOW_NOTICE)
     }
 
-    private fun short(value: String, max: Int = 120): String {
-        val raw = value.replace('\n', ' ')
-        return if (raw.length <= max) raw else raw.take(max) + "..."
-    }
 
     companion object {
         const val ID = "anti_recall"
