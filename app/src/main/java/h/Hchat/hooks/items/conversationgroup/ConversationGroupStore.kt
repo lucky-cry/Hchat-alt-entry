@@ -278,10 +278,12 @@ object ConversationGroupStore {
             if (account.isBlank() || normalizedTalker.isBlank() ||
                 normalizedTalker.startsWith(VIRTUAL_TALKER_PREFIX)
             ) {
+                HLog.w("$TAG 移入/移出失败: reason=账号或会话为空/虚拟会话 talker=" + normalizedTalker)
                 return@synchronized false
             }
             val current = loadLocked(context, account, persistRepairs = true)
             if (targetId != null && current.none { it.id == targetId }) {
+                HLog.w("$TAG 移入/移出失败: reason=目标分组不存在 group=" + targetId)
                 return@synchronized false
             }
             val currentOwner = conversationOwner(current, normalizedTalker)
@@ -289,6 +291,7 @@ object ConversationGroupStore {
                 normalizedTalker in it.conversationOrderIds
             }
             if (currentOwner == targetId && (targetId != null || !hasStoredOrder)) {
+                HLog.d("$TAG 移入/移出跳过: talker=" + normalizedTalker + " 已在目标分组 group=" + targetId)
                 return@synchronized true
             }
 
@@ -319,7 +322,12 @@ object ConversationGroupStore {
                     )
                 }
             }
-            saveLocked(context, account, normalize(updated))
+            val ok = saveLocked(context, account, normalize(updated))
+            HLog.d(
+                "$TAG 移入/移出: talker=" + normalizedTalker + " group=" + (targetId ?: "none") +
+                    " from=" + (currentOwner ?: "none") + " ok=" + ok
+            )
+            ok
         }
 
     @JvmStatic
@@ -701,15 +709,23 @@ object ConversationGroupStore {
     @JvmStatic
     fun deleteGroups(context: Context, ids: Collection<String>): Boolean = synchronized(lock) {
         val account = accountKey()
-        if (account.isBlank()) return@synchronized false
+        if (account.isBlank()) {
+            HLog.e("$TAG 删除分组失败: 账号为空")
+            return@synchronized false
+        }
         val current = loadLocked(context, account, persistRepairs = true)
         val requested = ids.asSequence().map(String::trim).filter(String::isNotEmpty).toSet()
         val existingIds = current.mapTo(hashSetOf()) { it.id }
         val deletedIds = requested.filterTo(linkedSetOf()) { it in existingIds }
-        if (deletedIds.isEmpty()) return@synchronized false
+        if (deletedIds.isEmpty()) {
+            HLog.w("$TAG 删除分组失败: 目标分组不存在 ids=" + requested)
+            return@synchronized false
+        }
 
         val updated = removeGroups(current, deletedIds)
-        saveLocked(context, account, normalize(updated))
+        val ok = saveLocked(context, account, normalize(updated))
+        HLog.d("$TAG 删除分组: ids=" + deletedIds + " ok=" + ok)
+        ok
     }
 
     @JvmStatic
