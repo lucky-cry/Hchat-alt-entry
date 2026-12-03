@@ -246,6 +246,7 @@ import h.Hchat.hooks.items.conversationgroup.ConversationGroupPickerSupport
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupRuntime
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
+import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsStore
@@ -616,7 +617,8 @@ internal fun practicalFeatureGroups(
                 TextVoiceFeature.ID,
                 FakeVoiceDurationFeature.ID,
                 VoicePreviewFeature.ID,
-                VoiceForwardFeature.ID
+                VoiceForwardFeature.ID,
+                VoiceCountdownFeature.ID
             )
         ),
         FeatureGroupEntry(

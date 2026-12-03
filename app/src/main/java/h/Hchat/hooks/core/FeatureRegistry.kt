@@ -12,6 +12,7 @@ import h.Hchat.hooks.items.callmedialimit.CallMediaLimitFeature
 import h.Hchat.hooks.items.callmedialimit.CallRingtoneBlockFeature
 import h.Hchat.hooks.items.chattime.ChatTimeStyleFeature
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
+import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsFeature
@@ -134,6 +135,7 @@ object FeatureRegistry {
             .register(ConversationGroupFeature())
             .register(ConversationTabsFeature())
             .register(ConversationPriorityFeature())
+            .register(VoiceCountdownFeature())
             .register(ChatToolbarFeature())
             .register(MessageAffixFeature())
             .register(TypingReportBlockFeature())

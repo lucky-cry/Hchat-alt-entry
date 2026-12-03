@@ -94,6 +94,7 @@
 | `swipe_quote` | 滑动手势 | `SwipeQuoteFeature` | `SwipeQuoteAdapter` | `SwipeQuoteSettingsProvider` | `SwipeQuoteMiuixPage` |  |
 | `text_speech` | 文字转语音播报 | `TextSpeechFeature` | `TextSpeechRuntime` | `TextSpeechSettingsProvider` |  |  |
 | `text_voice` | 文本转语音 | `TextVoiceFeature` | `TextVoiceRuntime` | `TextVoiceSettingsProvider` |  |  |
+| `voice_countdown` | 语音播放倒计时 | `VoiceCountdownFeature` | `VoiceCountdownRuntime` | `VoiceCountdownSettingsProvider` | `VoiceCountdownMiuixPage` |  |
 | `voice_forward` | 语音转发保存 | `VoiceForwardFeature` | `VoiceForwardHooker` | `VoiceForwardSettingsProvider` | `VoiceForwardDialogSupport`<br>`VoiceForwardMiuixDialog` | `VoiceForwardLocators` |
 | `voice_preview` | 语音消息预览 | `VoicePreviewFeature` |  | `VoicePreviewSettingsProvider` | `VoicePreviewMiuixPage` |  |
 | `wechat_keep_alive` | 微信强保活 | `WeChatKeepAliveFeature` | `WeChatKeepAliveRuntime` | `WeChatKeepAliveSettingsProvider` |  |  |
@@ -101,4 +102,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `95` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `96` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

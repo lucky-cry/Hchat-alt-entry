@@ -1,0 +1,11 @@
+package h.Hchat.hooks.items.voicecountdown
+
+import h.Hchat.ui.FeatureSettingsProvider
+import h.Hchat.ui.SimpleFeatureSettingsProvider
+
+class VoiceCountdownSettingsProvider : SimpleFeatureSettingsProvider(
+    VoiceCountdownFeature.ID,
+    "语音播放倒计时",
+    "播放语音消息时在聊天页显示剩余秒数",
+    FeatureSettingsProvider.CATEGORY_PRACTICAL
+)
