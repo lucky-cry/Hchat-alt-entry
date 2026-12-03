@@ -636,10 +636,17 @@ class AntiRecallFeature : BaseFeature() {
         )
         badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
         (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
+        val textSnapshot = firstTextViewText(content)
         val preDraw = ViewTreeObserver.OnPreDrawListener {
             // 微信滚动/复用时可能重建行的 overlay，把徽标吞掉；每帧自检并补挂，
             // 顺带确保半透明没有被其它功能重置。这是"标记时有时无"的最后一道保险。
             if (!content.isAttachedToWindow || row.parent == null) {
+                clearRowStyle(row)
+                return@OnPreDrawListener true
+            }
+            // 行被回收复用到另一条消息时，overlay 徽标会跟着行走、看起来"贴错消息"。
+            // 内容文本变了说明这行已经不是打标时那条消息，立即清理。
+            if (textSnapshot.isNotEmpty() && firstTextViewText(content) != textSnapshot) {
                 clearRowStyle(row)
                 return@OnPreDrawListener true
             }
@@ -658,7 +665,7 @@ class AntiRecallFeature : BaseFeature() {
             true
         }
         row.viewTreeObserver.addOnPreDrawListener(preDraw)
-        styledRows[row] = StyledRow(content, badge, preDraw)
+        styledRows[row] = StyledRow(content, badge, preDraw, textSnapshot)
     }
 
     private fun positionRecallBadge(row: View, content: View, badge: TextView, selfSent: Boolean) {
@@ -681,6 +688,24 @@ class AntiRecallFeature : BaseFeature() {
             .coerceIn(0, (row.height - badge.measuredHeight).coerceAtLeast(0)).toFloat()
         badge.translationX = x
         badge.translationY = y
+    }
+
+    /** 取内容区第一个非空 TextView 文本；没有文本的消息（图片/语音）返回空串，跳过校验。 */
+    private fun firstTextViewText(view: View): String {
+        fun walk(current: View): String {
+            if (current is TextView) {
+                val text = current.text?.toString().orEmpty()
+                if (text.isNotEmpty()) return text
+            }
+            if (current is android.view.ViewGroup) {
+                for (index in 0 until current.childCount) {
+                    val found = walk(current.getChildAt(index) ?: continue)
+                    if (found.isNotEmpty()) return found
+                }
+            }
+            return ""
+        }
+        return walk(view)
     }
 
     private fun dp(value: Float): Int =
@@ -1441,7 +1466,9 @@ class AntiRecallFeature : BaseFeature() {
     private data class StyledRow(
         val content: View,
         val badge: TextView,
-        val preDraw: ViewTreeObserver.OnPreDrawListener
+        val preDraw: ViewTreeObserver.OnPreDrawListener,
+        /** 打标那一刻的内容文本快照，用于发现行被微信回收复用。 */
+        val textSnapshot: String
     )
 
     private data class RevokeEntry(
