@@ -79,6 +79,7 @@ class AntiRecallFeature : BaseFeature() {
                 .getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet())
                 ?: emptySet()
         )
+        h.Hchat.utils.HLog.i("$TAG 载入撤回记录: count=" + recalledKeys.size)
         messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
         installIndependentBindHook(context)
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
@@ -546,6 +547,7 @@ class AntiRecallFeature : BaseFeature() {
             if (previous !== row) clearRowStyle(previous)
         }
         clearRowStyle(row)
+        h.Hchat.utils.HLog.d("$TAG 打标: key=" + key + " content=" + messageContentSnippet(message))
         content.alpha = RECALL_ALPHA
         val selfSent = (KavaReflector.readField(message, "field_isSend")
             ?: KavaReflector.readField(message, "isSend")) as? Number
@@ -564,6 +566,16 @@ class AntiRecallFeature : BaseFeature() {
         styledMessageRows.entries.toList().forEach { entry ->
             if (entry.value === row) styledMessageRows.remove(entry.key, row)
         }
+    }
+
+    /** 仅用于诊断日志：尽量读出原生消息的正文前 24 字，便于和界面内容核对。 */
+    private fun messageContentSnippet(message: Any?): String {
+        if (message == null) return "-"
+        val raw = (KavaReflector.readField(message, "field_content")
+            ?: KavaReflector.readField(message, "content")
+            ?: KavaReflector.readField(message, "field_digest")
+            ?: KavaReflector.readField(message, "digest")) as? String ?: return "-"
+        return raw.replace("\n", " ").take(24)
     }
 
     private fun findMessageContent(row: View): View? {
