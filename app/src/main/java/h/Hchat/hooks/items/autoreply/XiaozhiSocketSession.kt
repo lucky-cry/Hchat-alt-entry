@@ -34,10 +34,7 @@ internal class XiaozhiSocketRequest(
 }
 
 internal class XiaozhiSocketSession(
-    private val sessionKey: String,
     val signature: String,
-    private val config: AutoReplyXiaozhiConfig,
-    private val mcpEnabledForRequest: Boolean,
     private val client: OkHttpClient,
     private val scheduler: ScheduledExecutorService,
     private val idleTimeoutMs: Long,

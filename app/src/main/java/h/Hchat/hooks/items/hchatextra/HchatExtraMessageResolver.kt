@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap
 /** 从 adapter/holder/绑定参数里解析微信原生消息。 */
 internal object HchatExtraMessageResolver {
     private val itemListFieldCache = ConcurrentHashMap<Class<*>, Field>()
-    private val messageNestedFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
 
     fun bindPosition(args: Array<Any?>?): Int? {
         args ?: return null

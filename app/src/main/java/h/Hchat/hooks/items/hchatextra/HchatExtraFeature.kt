@@ -664,23 +664,6 @@ private class HchatExtraHooker(
 
         /** 预留行高时允许少量视觉交叠，避免消息间距被时间标签撑得过大。 */
         private const val MESSAGE_DETAILS_PADDING_OVERLAP_DP = 4f
-        private val MESSAGE_DETAILS_COLOR_KEYS = setOf(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_LIGHT_BG,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_LIGHT_TEXT,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_DARK_BG,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_DARK_TEXT
-        )
-        private val MESSAGE_DETAILS_LAYOUT_KEYS = setOf(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_TEXT_SIZE,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_LEFT,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_TOP,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_RIGHT,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_MARGIN_BOTTOM
-        )
-        private val MESSAGE_DETAILS_REBIND_KEYS = MESSAGE_DETAILS_LAYOUT_KEYS + setOf(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT,
-            HchatExtraSettings.KEY_MESSAGE_DETAILS_TIME_FORMAT
-        )
     }
 }
+

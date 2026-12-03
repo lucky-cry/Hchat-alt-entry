@@ -361,10 +361,7 @@ private fun xiaozhiSocketSession(
             .addHeader("Protocol-Version", "1")
             .build()
         val next = XiaozhiSocketSession(
-            sessionKey,
             signature,
-            config,
-            mcpEnabledForRequest,
             httpClient,
             scheduler,
             XIAOZHI_SOCKET_IDLE_MS,

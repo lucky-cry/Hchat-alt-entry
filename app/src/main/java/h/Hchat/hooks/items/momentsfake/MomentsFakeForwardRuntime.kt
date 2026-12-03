@@ -72,9 +72,6 @@ internal class MomentsFakeForwardRuntime(
     @Volatile private var ready = false
     @Volatile private var deleteGuardInstalled = false
     @Volatile private var sourceTypeGuardInstalled = false
-    @Volatile private var queryDiagnosticInstalled = false
-    @Volatile private var userQueryDiagnosticInstalled = false
-    @Volatile private var timelineQueryDiagnosticInstalled = false
     @Volatile private var timelineLocalReloadMethod: Method? = null
     @Volatile private var improveTimelineRefreshMethod: Method? = null
     @Volatile private var improveTimelineActive = false
@@ -83,8 +80,6 @@ internal class MomentsFakeForwardRuntime(
     @Volatile private var recentlyClearedIds: Set<String> = emptySet()
     @Volatile private var timelineAdapterTrackerInstalled = false
     @Volatile private var timelineAdapterRef = WeakReference<Any>(null)
-    @Volatile private var queryPredicateMethod: Method? = null
-    private val loggedQueryDiagnostics = ConcurrentHashMap.newKeySet<String>()
     private val reloadDiagnosticSequence = AtomicLong(0L)
 
     fun warmup(): Boolean {
@@ -893,184 +888,11 @@ internal class MomentsFakeForwardRuntime(
 
     @Synchronized
 
-    private fun isUserQueryMethod(method: Method): Boolean {
-        return !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
-            Cursor::class.java.isAssignableFrom(method.returnType) &&
-            method.parameterTypes.contentEquals(
-                arrayOf(
-                    java.lang.Boolean.TYPE,
-                    String::class.java,
-                    Integer.TYPE,
-                    java.lang.Boolean.TYPE,
-                    String::class.java,
-                    Integer.TYPE,
-                    Integer.TYPE
-                )
-            )
-    }
-
-    private fun isUserQueryPredicateMethod(method: Method): Boolean {
-        return !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
-            method.returnType == String::class.java &&
-            method.parameterTypes.contentEquals(arrayOf(String::class.java))
-    }
-
-    private fun isTimelineQueryCallback(method: Method): Boolean {
-        return !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
-            method.returnType == java.lang.Boolean.TYPE && method.parameterTypes.size == 1 &&
-            method.parameterTypes[0].name == "com.tencent.mm.sdk.event.IEvent"
-    }
-
-    private fun logUserQueryDiagnostic(param: HookParam) {
-        if (!debugLoggingEnabled()) return
-        val limit = (param.args.getOrNull(2) as? Number)?.toInt() ?: return
-        if (limit == VERIFY_QUERY_LIMIT) return
-        val boundary = (param.args.getOrNull(4) as? String).orEmpty()
-        val ids = prefs.getStringSet(
-            MomentsFakeInteractionSettings.KEY_FAKE_FORWARD_IDS,
-            emptySet()
-        ).orEmpty()
-        if (ids.isEmpty()) return
-        val userName = (param.args.getOrNull(1) as? String).orEmpty()
-        val self = WeChatApis.users()?.selfWxId().orEmpty()
-        val page = when {
-            param.args.getOrNull(3) == true -> "self"
-            userName.isBlank() -> "discover"
-            self.isNotBlank() && userName == self -> "self-nonflag"
-            else -> "other"
-        }
-        val firstFlag = param.args.getOrNull(0) == true
-        val selfFlag = param.args.getOrNull(3) == true
-        val selfUser = self.isNotBlank() && userName == self
-        val caller = diagnosticCaller()
-        val queryKey = listOf(
-            page,
-            firstFlag,
-            selfFlag,
-            selfUser,
-            caller,
-            boundary.hashCode(),
-            limit,
-            param.args.getOrNull(5),
-            param.args.getOrNull(6),
-            ids.hashCode()
-        ).joinToString(":")
-        if (!loggedQueryDiagnostics.add(queryKey)) return
-        val predicateMethod = queryPredicateMethod
-        val predicate = if (boundary.isBlank() || predicateMethod == null ||
-            !predicateMethod.declaringClass.isInstance(param.thisObject)
-        ) {
-            ""
-        } else {
-            runCatching {
-                KavaReflector.invokeOrThrow(predicateMethod, param.thisObject, boundary) as? String
-            }.getOrNull().orEmpty()
-        }
-        val stringMode = predicate.contains("stringSeq >=")
-        val boundaryNumber = boundary.toBigIntegerOrNull()
-        var readable = 0
-        var passed = 0
-        var minSeqLength = Int.MAX_VALUE
-        var maxSeqLength = 0
-        ids.forEach { id ->
-            val info = WeChatApis.snsApi()?.cachedNativeSnsInfo(id) ?: return@forEach
-            val seq = KavaReflector.readField(info, "field_stringSeq")?.toString().orEmpty()
-            if (seq.isEmpty()) return@forEach
-            readable++
-            minSeqLength = minOf(minSeqLength, seq.length)
-            maxSeqLength = maxOf(maxSeqLength, seq.length)
-            val matches = if (boundary.isBlank()) {
-                true
-            } else if (stringMode) {
-                seq >= boundary
-            } else {
-                val seqNumber = seq.toBigIntegerOrNull()
-                    ?: runCatching { BigInteger(java.lang.Long.toUnsignedString(java.lang.Long.parseUnsignedLong(id))) }.getOrNull()
-                seqNumber != null && boundaryNumber != null && seqNumber >= boundaryNumber
-            }
-            if (matches) passed++
-        }
-        val cursorResult = scanDiagnosticCursor(param.result as? Cursor, ids)
-        trace(
-            "真实列表查询: page=$page firstFlag=$firstFlag selfFlag=$selfFlag selfUser=$selfUser caller=$caller " +
-                "mode=${if (boundary.isBlank()) "none" else if (stringMode) "stringSeq" else "snsId"} " +
-                "boundaryLen=${boundary.length} limit=$limit " +
-                "timeRange=${param.args.getOrNull(5)}..${param.args.getOrNull(6)} " +
-                "registered=${ids.size} readable=$readable predicatePassed=$passed " +
-                "cursorCount=${cursorResult.count} cursorScanned=${cursorResult.scanned} cursorHits=${cursorResult.hits} " +
-                "cursorTruncated=${cursorResult.count > cursorResult.scanned && cursorResult.scanned >= 0} " +
-                "seqLen=${if (readable == 0) "none" else "$minSeqLength..$maxSeqLength"}"
-        )
-        logRegisteredState("query:$page:$caller")
-    }
-
-    private fun logTimelineQueryDiagnostic(param: HookParam) {
-        if (!debugLoggingEnabled()) return
-        val ids = prefs.getStringSet(
-            MomentsFakeInteractionSettings.KEY_FAKE_FORWARD_IDS,
-            emptySet()
-        ).orEmpty()
-        if (ids.isEmpty()) return
-        val event = param.args.firstOrNull() ?: return
-        val boundary = findNestedDiagnosticValue(event, String::class.java).orEmpty()
-        val cursor = findNestedDiagnosticValue(event, Cursor::class.java)
-        val queryKey = "discover:${boundary.hashCode()}:${ids.hashCode()}"
-        if (!loggedQueryDiagnostics.add(queryKey)) return
-        val boundaryNumber = boundary.toBigIntegerOrNull()
-        var readable = 0
-        var stringPassed = 0
-        var numericPassed = 0
-        ids.forEach { id ->
-            val info = WeChatApis.snsApi()?.cachedNativeSnsInfo(id) ?: return@forEach
-            val seq = KavaReflector.readField(info, "field_stringSeq")?.toString().orEmpty()
-            if (seq.isEmpty()) return@forEach
-            readable++
-            if (boundary.isBlank() || seq >= boundary) stringPassed++
-            val seqNumber = seq.toBigIntegerOrNull()
-                ?: runCatching { BigInteger(id) }.getOrNull()
-            if (boundary.isBlank() || seqNumber != null && boundaryNumber != null && seqNumber >= boundaryNumber) {
-                numericPassed++
-            }
-        }
-        val cursorResult = scanDiagnosticCursor(cursor, ids)
-        trace(
-            "发现页真实查询: caller=${diagnosticCaller()} boundaryLen=${boundary.length} registered=${ids.size} readable=$readable " +
-                "stringPredicatePassed=$stringPassed numericPredicatePassed=$numericPassed " +
-                "cursorCount=${cursorResult.count} cursorScanned=${cursorResult.scanned} cursorHits=${cursorResult.hits} " +
-                "cursorTruncated=${cursorResult.count > cursorResult.scanned && cursorResult.scanned >= 0}"
-        )
-        logRegisteredState("query:discover-event")
-    }
-
     private fun diagnosticCaller(): String {
         return Thread.currentThread().stackTrace.firstOrNull { frame ->
             frame.className.startsWith("com.tencent.mm.") &&
                 !frame.className.startsWith("com.tencent.mm.plugin.sns.storage.")
         }?.let { "${it.className}#${it.methodName}" } ?: "unknown"
-    }
-
-    private fun scanDiagnosticCursor(cursor: Cursor?, ids: Set<String>): FakeForwardCursorDiagnostic {
-        if (cursor == null || cursor.isClosed) return FakeForwardCursorDiagnostic(-1, -1, -1)
-        return runCatching {
-            val originalPosition = cursor.position
-            try {
-                val count = cursor.count
-                var scanned = 0
-                var hits = 0
-                val snsIdIndex = cursor.getColumnIndex("snsId")
-                if (snsIdIndex >= 0) {
-                    cursor.moveToPosition(-1)
-                    while (scanned < MAX_DIAGNOSTIC_CURSOR_SCAN && cursor.moveToNext()) {
-                        scanned++
-                        val value = java.lang.Long.toUnsignedString(cursor.getLong(snsIdIndex))
-                        if (ids.contains(value)) hits++
-                    }
-                }
-                FakeForwardCursorDiagnostic(count, scanned, hits)
-            } finally {
-                runCatching { cursor.moveToPosition(originalPosition) }
-            }
-        }.getOrDefault(FakeForwardCursorDiagnostic(-2, -2, -2))
     }
 
     private fun <T> findNestedDiagnosticValue(root: Any, expected: Class<T>): T? {
