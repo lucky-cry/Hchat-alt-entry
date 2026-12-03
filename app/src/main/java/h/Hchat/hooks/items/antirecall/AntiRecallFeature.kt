@@ -253,8 +253,12 @@ class AntiRecallFeature : BaseFeature() {
         svrId: Long,
         info: WeChatRecalledMessage?
     ) {
-        val keys = recallLookupIds(svrId, info).map { "$talker:$it" }.toMutableSet()
-        keys.add("$talker:$svrId")
+        val keys = AntiRecallKeys.recallKeys(
+            talker,
+            svrId,
+            info?.originSvrId ?: 0L,
+            info?.newMsgId ?: 0L
+        )
         recalledKeys.addAll(keys)
         trimRecalledKeys()
         HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
@@ -1046,13 +1050,8 @@ class AntiRecallFeature : BaseFeature() {
         return if (createTime > 0L && createTime < 10_000_000_000L) createTime * 1000L else createTime
     }
 
-    private fun recallLookupIds(svrId: Long, payloadInfo: WeChatRecalledMessage?): List<Long> {
-        return linkedSetOf(
-            payloadInfo?.originSvrId ?: 0L,
-            svrId,
-            payloadInfo?.newMsgId ?: 0L
-        ).filter { it > 0L }
-    }
+    private fun recallLookupIds(svrId: Long, payloadInfo: WeChatRecalledMessage?): List<Long> =
+        AntiRecallKeys.lookupIds(svrId, payloadInfo?.originSvrId ?: 0L, payloadInfo?.newMsgId ?: 0L)
 
     private fun resolveRecallEventTime(payload: Any?): Long {
         val addMsg = KavaReflector.readField(payload, "a")

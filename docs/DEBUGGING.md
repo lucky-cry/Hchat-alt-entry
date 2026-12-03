@@ -86,6 +86,25 @@
 | 自定义通知 | `published: talker=... id=... unread=... merge=...` | 自定义通知已发出 |
 | 红包 | `请求/跳过/计划/发送`（RedPacketAutoReply 已内置） | 是否回复、为什么跳过、计划几步 |
 
+### 防撤回（WeKit 方案）
+
+实现分三层，排查时按层定位：
+
+1. **拦截撤回系统消息**：Hook 微信写入 `sysmsg` 的入口，命中 `revokemsg` 时直接返回，原消息内容不被改写；
+   日志：`拦截撤回系统消息: newmsgid=... selfSent=... xml=...` / `放行自己的撤回: newmsgid=...`；
+   若只有 `系统消息Hook: methods=1 installed=true` 而没有拦截日志，说明当前场景走的是别的入库路径（不影响徽标）。
+2. **记录撤回**：撤回事件到达时把 `talker:svrId` 持久化；
+   日志：`收到撤回事件: talker=... svrId=...`、`已标记撤回消息: ... keys=[...]`。
+3. **绑定后打标记**：消息行绑定/重进聊天页时恢复半透明 + "已撤回"徽标；
+   日志：
+   - `独立绑定: adapter=false/true root=... hasMessage=true/false`（每行两条：item 绑定带消息，adapter 绑定需要按 position 反查）
+   - `绑定后标记撤回: key=... attached=true`
+   - `绑定后标记跳过: key=... reason=stale-row/talker-mismatch`（同一行更晚的一次绑定覆盖了旧任务，正常）
+   - `重放撤回标记: source=enter-450/enter-1200/recall bound=N styled=M`（N=当前绑定行数，M=本次真正上标记的行数）
+
+常见误判：`bound=0` 表示当前没有绑定行（不是"Hook 没装"）；`styled=0` 且 `bound>0` 表示绑定的消息都不在撤回集合里。
+行标记是"视图级"的，会被聊天页切换清理后重放；不要用"消息库里有没有已撤回字样"来判断。
+
 排查方式：先按功能 TAG（如 `[Hchat:voice_forward]`、`[Hchat:conversation_group]`）过滤，再按事件名过滤；`click.skip` 能直接说明"为什么这次点击没反应"。
 
 ### 查 LSPosed 日志
