@@ -10,6 +10,7 @@ import h.Hchat.hooks.api.message.WeChatMessageObserveApi
 import h.Hchat.hooks.api.message.WeChatRetransmitPayloadFactory
 import h.Hchat.hooks.api.model.WeChatMessage
 import h.Hchat.hooks.api.model.WeChatMessageTypes
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KeywordReplacementRules
 import java.io.File
 import java.util.LinkedHashMap
@@ -23,6 +24,8 @@ internal class AutoMessageForwardRuntime(
     context: Context,
     private val logger: (String, Throwable?) -> Unit
 ) {
+    private val tag = TAG
+
     private val appContext = context.applicationContext ?: context
     private val executor = ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "Hchat-AutoMessageForward").apply { isDaemon = true }
@@ -49,6 +52,7 @@ internal class AutoMessageForwardRuntime(
         if (observed.talker.isBlank()) return
         if (executor.isShutdown) return
         if (observed.isRecalled()) {
+            HLog.d("$tag 观察到撤回: talker=" + observed.talker + " type=" + observed.message.type)
             schedule(0L) { acceptObservedRecall(observed) }
             return
         }
@@ -60,10 +64,12 @@ internal class AutoMessageForwardRuntime(
 
     fun handleRecall(event: Events.MessageRecalled) {
         if (event.talker.isBlank() || executor.isShutdown) return
+        HLog.d("$tag 收到撤回事件: talker=" + event.talker + " msgSvrId=" + event.sourceMsgSvrId)
         schedule(0L) { acceptRecall(event) }
     }
 
     fun shutdown() {
+        HLog.d("$tag 已停止")
         executor.shutdownNow()
         synchronized(recentMessages) { recentMessages.clear() }
         pendingKeys.clear()
@@ -110,7 +116,10 @@ internal class AutoMessageForwardRuntime(
         val targets = targetRules.keys.sortedBy { target ->
             targetRules[target]?.values?.minOrNull() ?: Long.MAX_VALUE
         }
-        if (targets.isEmpty()) return
+        if (targets.isEmpty()) {
+            HLog.d("$tag 跳过: talker=" + observed.talker + " type=" + observed.message.type + " 无匹配规则")
+            return
+        }
 
         val key = messageKey(observed)
         if (!rememberMessage(messageIdentityKeys(observed))) return
@@ -134,6 +143,10 @@ internal class AutoMessageForwardRuntime(
             sourceSender = sourceSender,
             deadline = acceptedAt + MEDIA_WAIT_TIMEOUT_MS,
             cacheToken = UUID.randomUUID().toString().replace("-", "")
+        )
+        HLog.i(
+            "$tag 命中转发: talker=" + observed.talker + " type=" + source.type +
+                " targets=" + targets.size + " key=" + key
         )
         pendingForwards[key] = pending
         if (cancelRecentlyRecalledTargets(pending)) return
@@ -450,6 +463,7 @@ internal class AutoMessageForwardRuntime(
         val token = registerModuleOutgoing(target, plan, followSource)
         return try {
             send(plan, target).also { success ->
+                HLog.d("$tag 发送结果: target=" + target + " type=" + plan.type + " ok=" + success)
                 if (success) {
                     refreshModuleOutgoing(token)
                     if (followSource != null) scheduleFollowRecallCapture(token, 0)
@@ -777,7 +791,10 @@ internal class AutoMessageForwardRuntime(
             .filter { followSourceForTarget(pending, it) != null }
             .forEach(pending.canceledTargets::add)
         return pending.targets.all(pending.canceledTargets::contains).also { allCanceled ->
-            if (allCanceled) finishPending(pending)
+            if (allCanceled) {
+                HLog.i("$tag 源消息已撤回，取消待转发: talker=" + pending.talker + " msgSvrId=" + pending.msgSvrId)
+                finishPending(pending)
+            }
         }
     }
 
@@ -1462,6 +1479,7 @@ internal class AutoMessageForwardRuntime(
     }
 
     companion object {
+        private const val TAG = "[Hchat:AutoMessageForward]"
         private val MD5_REGEX = Regex("[0-9a-fA-F]{32}")
         private const val DEFAULT_VOICE_DURATION_MS = 1000
         private const val INITIAL_DELAY_MS = 350L

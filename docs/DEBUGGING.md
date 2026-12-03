@@ -84,6 +84,10 @@
 | 朋友圈防撤回 | `恢复被删朋友圈评论: count=... total=...` | 被删评论已合并回 attrBuf |
 | 朋友圈防撤回 | `重写朋友圈查询: ...` | 个人页/时间线 SQL 被改写以恢复已删内容 |
 | 朋友圈防撤回 | `强制旧版朋友圈主页: 已拦截 enableFlutterSNSPage` | 旧版主页开关被强制 |
+| 消息自动转发 | `命中转发: talker=... type=... targets=... key=...` | 收到消息并匹配到规则 |
+| 消息自动转发 | `跳过: talker=... type=... 无匹配规则` | 消息未命中任何规则 |
+| 消息自动转发 | `发送结果: target=... type=... ok=...` | 每个目标发送的成功/失败 |
+| 消息自动转发 | `源消息已撤回，取消待转发: ...` | 源消息撤回导致转发取消 |
 
 | 自定义通知 | `intercept: talker=... msgSvrId=... mode=...` | 原生通知被接管 |
 | 自定义通知 | `skip: reason=disabled/no-rule/rule-disabled/dnd-or-mute/wechat-dnd/rule-suppress/at-all-block` | 未接管的判定原因 |
@@ -183,7 +187,8 @@
 2. **确认绑定来源**：日志里 `独立绑定: adapter=false/true`。只有同时携带行根与消息对象的 item 绑定可信；position/payload 路径要反查并校验。
 3. **确认清空时机**：搜 `聊天页事件` 是否在标记后立刻出现 `enter=false`/`enter=true`；旧实现整页清空会导致 `重放撤回标记: bound=0`。
 4. **确认 overlay 是否被重建**：搜 `徽标重新挂载`；没有该日志但徽标消失，说明 preDraw 自愈没生效。
-5. 行复用错位：检查绑定事件里"行换成未标记消息"时是否清理了上一轮标记。
+5. 行复用错位：微信 RecyclerView 复用行 View 时，overlay 里的徽标会跟着行走、看起来贴到别的消息上。检查标记是否记录了打标时的内容文本快照，并在 preDraw 发现文本变化时自清理（参考 FilteredFeature 的 `StyledRow.textSnapshot`）。
+6. 标记数量对不上：数一下日志里 `打标:` 的条数与界面徽标数，能快速区分"多打"还是"位置漂移"。
 
 布局/位置类问题另见 FEATURE_FRAMEWORK "视图/界面级标记"。
 
