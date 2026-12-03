@@ -74,8 +74,9 @@
 
 ## 构建与发布
 
-- 正式包统一走 GitHub Actions：`.github/workflows/android-single.yml`（`workflow_dispatch`）。
-- 工作流会自动计算下一个 `6.x.y` 版本、构建签名 APK、创建 GitHub Release，并可选推送 Telegram。
+- 正式包统一走 GitHub Actions：`.github/workflows/android-single.yml`。
+- 触发方式：**推送正式版标签** `git push origin vX.Y.Z`；不要为每次发布新建或推送 `release/*` 分支。
+- 工作流使用标签里的版本号（`vX.Y.Z`）构建签名 APK、创建同名 GitHub Release，并可选推送 Telegram；`workflow_dispatch` 仍保留为手动兜底（会自动递增版本）。
 - 正式签名证书：`CN=lucky-cry, O=Hchat, C=CN`。
 - 本地测试包与正式包使用同一签名，但本地测试包可能使用更高 versionCode；正式包安装到测试机前，如提示降级，需要先卸载测试版或明确允许降级。
 - **打包正式版前必须得到用户明确确认；未经确认不得推送 release、不得上传正式 APK。**

@@ -975,13 +975,15 @@ gh run view <运行编号> \
 
 ### 3. R8 单频道正式包
 
-`.github/workflows/android-single.yml` 会构建当前分支的正式 R8 包，并创建 Release。只在代码已经审查、测试完成且确实需要发布时触发：
+`.github/workflows/android-single.yml` 通过推送正式版标签触发，构建该标签提交的正式 R8 包并创建同名 Release。只在代码已经审查、测试完成且确实需要发布时触发：
 
 ```sh
-gh workflow run android-single.yml \
-  --repo ljh520134/Hchat-alt-entry \
-  --ref alt-entry
+# 在已确认要发布的提交上打 tag 并推送；工作流自动构建并发布 vX.Y.Z
+git tag v6.6.9
+git push origin v6.6.9
 ```
+
+不要为每次发布新建、推送 `release/*` 分支；`workflow_dispatch` 仍保留为手动兜底（会自动递增版本）。
 
 这个 workflow 需要仓库 Secrets 中存在签名信息。它会按当前分支生成单频道产物；`alt-entry` 的正式 APK 文件名是：
 
