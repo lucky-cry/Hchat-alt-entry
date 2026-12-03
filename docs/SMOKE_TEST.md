@@ -59,12 +59,14 @@
 - 预期：通知样式/声音/快捷回复符合设置
 - 日志：`install.ok: id=custom_notification` 与通知构建日志
 
-### 1.6 防撤回
+### 1.6 防撤回（WeKit 方案）
 
-- 开关：防撤回
-- 触发：另一账号发消息后撤回
-- 预期：原消息保留，提示符合设置
-- 日志：`locate.miss: domain=AntiRecallLocators`（若出现则锚点失效）
+- 开关：防撤回 + 显示撤回提示
+- 触发：另一账号发消息后撤回；再滚动列表、退出重进聊天页
+- 预期：原消息内容保留，气泡半透明并带"已撤回"徽标；重进后仍在
+- 日志：`收到撤回事件` → `独立绑定: adapter=false/true ... hasMessage=true` → `绑定后标记撤回`；
+  重进应看到 `重放撤回标记: source=enter-450 bound>0 styled>0`
+- 失败排查：见 DEBUGGING.md "防撤回（WeKit 方案）"；定位失效看 `locate.miss: domain=AntiRecallLocators`
 
 ### 1.7 脚本 Agent
 
