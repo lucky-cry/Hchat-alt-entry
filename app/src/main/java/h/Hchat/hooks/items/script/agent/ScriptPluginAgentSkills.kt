@@ -11,6 +11,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.LinkOption
 import java.util.UUID
 import java.util.zip.ZipInputStream
@@ -289,7 +290,8 @@ internal class ScriptPluginAgentSkillStore(private val directory: File) {
         val temp = File(file.parentFile, ".write-${UUID.randomUUID()}")
         try {
             temp.writeText(text, Charsets.UTF_8)
-            check(temp.renameTo(file)) { "保存文件失败：${file.name}" }
+            // REPLACE_EXISTING：Windows 上 File.renameTo 不能覆盖已存在目标，会让编辑/删除状态写入失败。
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             temp.delete()
         }
