@@ -79,8 +79,8 @@ internal object ConversationGroupRowMenuPopup {
         anchor.getLocationOnScreen(location)
         val metrics = activity.resources.displayMetrics
         val width = dp(WIDTH_DP)
-        var x = location[0] + anchor.width - width - dp(12)
-        x = x.coerceIn(dp(8), (metrics.widthPixels - width - dp(8)).coerceAtLeast(dp(8)))
+        // 水平居中（不贴左右边缘），纵向贴着长按行下方/上方。
+        val x = (metrics.widthPixels - width) / 2
         var y = location[1] + anchor.height - dp(6)
         val maxY = metrics.heightPixels - card.measuredHeight - dp(80)
         if (y > maxY) {
