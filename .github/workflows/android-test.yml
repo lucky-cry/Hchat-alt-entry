@@ -26,6 +26,9 @@ jobs:
       - name: 模块索引最新
         run: node scripts/gen_module_map.cjs --check
 
+      - name: 文档日志关键字一致性
+        run: node scripts/check_doc_logs.cjs
+
       - name: 配置 JDK
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
