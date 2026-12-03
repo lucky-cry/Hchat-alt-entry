@@ -80,6 +80,10 @@
 | 会话分组 | `menu.add: talker=... groupId=...` | 会话长按菜单已插入 |
 | 会话分组 | `menu.click: talker=...` / `menu.action: action=... talker=... groupId=...` | 点击与动作分发 |
 | 会话分组 | `menu.result: action=... ok=...` | 移出/置顶/置底结果 |
+| 朋友圈防撤回 | `安装完成: hooks=N` / `标记朋友圈撤回: type=... snsId=...` | 朋友圈写入被拦截并打标 |
+| 朋友圈防撤回 | `恢复被删朋友圈评论: count=... total=...` | 被删评论已合并回 attrBuf |
+| 朋友圈防撤回 | `重写朋友圈查询: ...` | 个人页/时间线 SQL 被改写以恢复已删内容 |
+| 朋友圈防撤回 | `强制旧版朋友圈主页: 已拦截 enableFlutterSNSPage` | 旧版主页开关被强制 |
 
 | 自定义通知 | `intercept: talker=... msgSvrId=... mode=...` | 原生通知被接管 |
 | 自定义通知 | `skip: reason=disabled/no-rule/rule-disabled/dnd-or-mute/wechat-dnd/rule-suppress/at-all-block` | 未接管的判定原因 |

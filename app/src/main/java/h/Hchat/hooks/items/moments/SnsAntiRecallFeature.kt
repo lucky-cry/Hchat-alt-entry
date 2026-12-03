@@ -67,6 +67,7 @@ private class SnsAntiRecallHooker(
         count += hookNamedDatabaseClass("com.tencent.wcdb.compat.SQLiteDatabase")
         count += hookNamedDatabaseClass("android.database.sqlite.SQLiteDatabase")
         count += hookLegacySnsUserPageSwitch()
+        HLog.i("$TAG 安装完成: hooks=" + count)
         return count > 0
     }
 
@@ -95,7 +96,7 @@ private class SnsAntiRecallHooker(
                             handleSnsQuery(param.args)
                         }
                     } catch (e: Throwable) {
-                        HLog.e("[Hchat:SnsAntiRecall] Hook处理失败", e)
+                        HLog.e("$TAG Hook处理失败", e)
                     }
                 }
             })
@@ -194,13 +195,14 @@ private class SnsAntiRecallHooker(
             HookRegistry.get().hook(method, object : HookCallback {
                 override fun before(param: HookParam) {
                     if (isMomentAntiRecallEnabled() && isForceLegacyProfileEnabled()) {
+                        HLog.i("$TAG 强制旧版朋友圈主页: 已拦截 enableFlutterSNSPage")
                         param.result = false
                     }
                 }
             })
             1
         } catch (e: Throwable) {
-            HLog.e("[Hchat:SnsAntiRecall] Hook旧版朋友圈主页开关失败: ${e.message}", e)
+            HLog.e("$TAG Hook旧版朋友圈主页开关失败: ${e.message}", e)
             0
         }
     }
@@ -214,7 +216,7 @@ private class SnsAntiRecallHooker(
         val method = runCatching {
             SnsLocators.findEnableFlutterSnsPage(context, ::isEnableFlutterSnsPageMethod)
         }.getOrElse {
-            HLog.e("[Hchat:SnsAntiRecall] 定位旧版朋友圈主页开关失败: ${it.message}", it)
+            HLog.e("$TAG 定位旧版朋友圈主页开关失败: ${it.message}", it)
             null
         }
 
@@ -240,11 +242,18 @@ private class SnsAntiRecallHooker(
         if (!isMomentAntiRecallEnabled()) return
         val type = intValue(values, "type", "field_type")
             ?: queryOldInt(db, values, args, "type", "field_type")
-            ?: return
+            ?: run {
+                HLog.d("$TAG 跳过朋友圈写入: 无法确定消息类型")
+                return
+            }
         if (!MOMENTS_CONTENT_TYPES.contains(type)) return
         val sourceType = intValue(values, "sourceType", "field_sourceType") ?: return
-        if (sourceType != 0) return
+        if (sourceType != 0) {
+            HLog.d("$TAG 跳过朋友圈写入: sourceType=$sourceType 非时间线")
+            return
+        }
 
+        HLog.i("$TAG 标记朋友圈撤回: type=$type snsId=" + longValue(values, "snsId", "field_snsId"))
         values.remove("sourceType")
         values.remove("field_sourceType")
         markTextValue(values, "contentDesc")
@@ -271,6 +280,7 @@ private class SnsAntiRecallHooker(
             val sql = args[index] as? String ?: continue
             val rewritten = rewriteSnsSql(sql)
             if (rewritten != sql) {
+                HLog.d("$TAG 重写朋友圈查询: " + sql.take(120))
                 args[index] = rewritten
                 return
             }
@@ -408,11 +418,12 @@ private class SnsAntiRecallHooker(
                 key !in newKeys && markCommentDeleted(old)
             }
             if (restored.isEmpty()) return null
+            HLog.i("$TAG 恢复被删朋友圈评论: count=" + restored.size + " total=" + (newComments.size + restored.size))
             newComments.addAll(restored)
             writeCommentCount(newObject, newComments.size)
             serializeSnsObject(newObject)
         } catch (e: Throwable) {
-            HLog.e("[Hchat:SnsAntiRecall] 合并朋友圈评论失败: ${e.message}", e)
+            HLog.e("$TAG 合并朋友圈评论失败: ${e.message}", e)
             null
         }
     }
@@ -687,6 +698,7 @@ private class SnsAntiRecallHooker(
     private data class Varint(val value: Long, val next: Int)
 
     companion object {
+        private const val TAG = "[Hchat:SnsAntiRecall]"
         private const val SNS_OBJECT_CLASS = "com.tencent.mm.protocal.protobuf.SnsObject"
         private const val SNS_CONTENT_FIELD = 5
         private const val CACHE_PREFS = "Hchat_sns_anti_recall_method_cache"
