@@ -246,6 +246,31 @@
 
 已修复语义：列表间距 = **原生 base + 标签栏高度**；原生主动改 `topMargin` 时把它当作新 base；关闭功能时恢复最近一次原生 base。若仍然出现残留空白，先确认是否走了 `restoreListGeometry`（`baseTopMargin` 为 null 时不会恢复）。
 
+### 4.8 脚本插件 / Agent 排查
+
+相关日志 TAG（测试版开日志后 grep）：
+
+| TAG | 覆盖范围 |
+| --- | --- |
+| `[Hchat:ScriptAgent]` | 请求/会话/校验/工作区事务/附件恢复失败 |
+| `[Hchat:codex]` | Codex 配置读写、拉取模型列表、测试连接 |
+| `[Hchat:CodexWeb]`、`[Hchat:CodexWebGuard]`、`[Hchat:CodexWebUpdater]` | 网页版运行环境、保活、更新 |
+| `[Hchat:CodexUpdater]` | Codex 二进制下载/校验/更新 |
+| `[Hchat:Proot]`、`[Hchat:Term]` | 终端环境与会话 |
+
+排查顺序：
+
+1. **插件生成失败**：搜 `插件生成失败` / `上下文压缩失败` / `异步保存会话失败`；
+2. **模型不通**：搜 `拉取模型列表失败` / `测试连接失败`，核对 baseUrl、apiPath、endpointMode、模型名、鉴权头（自定义头不能覆盖 Authorization，除非开启允许覆盖）；
+3. **工具不执行**：确认工具名在 workspace / reverse / skills catalog 中；写操作（write_file、apply_patch、replace_text、run_shell、run_command）需要审批；
+4. **技能无效**：SKILL.md 必须是 YAML 头（`---` 开始，`name` 为小写字母/数字/短横线），否则保存失败并给出原因；
+5. **工作区事务失败**：搜 `恢复插件目录失败` / `清理插件事务备份失败`，先 `workspace_status` + `show_diff` 再重试；
+6. **超长工具结果**：返回 `handle` 与 `nextOffset`，用分页读取工具继续，不要重复整段调用；
+7. **MCP**：响应必须是 JSON-RPC 2.0 且 id 匹配；SSE 必须用空行结束事件；响应上限 4 MiB；
+8. **网页搜索**：内网/保留地址会被拒绝（SSRF 防护），`fdfe:dcba:9876::` 段视为系统代理地址放行。
+
+对应单测集中在 `app/src/test/java/h/Hchat/hooks/items/script/agent/`（Agent 解析、补丁、技能、MCP、工具、URL 防护等）。
+
 ### 4.5 视图标记类问题（时有时无 / 贴错行）
 
 症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
