@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.api.message.WeChatMessageChangeApi
+import h.Hchat.media.AudioPcmTrimmer
 import h.Hchat.media.AudioTransformBridge
 import h.Hchat.hooks.items.script.ScriptSendButtonHook
 import java.io.ByteArrayOutputStream
@@ -220,18 +221,7 @@ internal class QQMusicOrderRuntime(
         val bytesPerSecond = decode.sampleRate.toLong() * 2L
         val limitBytes = bytesPerSecond * (MAX_VOICE_DURATION_MS / 1000L)
         if (limitBytes <= 0L) return -1
-        var remaining = limitBytes
-        java.io.FileInputStream(pcm).use { input ->
-            java.io.FileOutputStream(trimmedPcm).use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (remaining > 0L) {
-                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                    if (read <= 0) break
-                    output.write(buffer, 0, read)
-                    remaining -= read
-                }
-            }
-        }
+        if (!AudioPcmTrimmer.copyPrefix(pcm, trimmedPcm, limitBytes)) return -1
         return audioBridge.pcmToSilk(
             trimmedPcm.absolutePath,
             silk.absolutePath,
