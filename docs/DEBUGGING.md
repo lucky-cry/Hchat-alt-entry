@@ -109,6 +109,9 @@
 | 自动收款 | `不自动收款: reason=... amount=...` | 白/黑名单、金额、关键词、禁收时段等拒绝原因 |
 | 自动收款 | `自动收款成功: amount=... tx=...` | 收款成功 |
 | 自动收款 | `已自动退回: reason=... amount=...` | 拒收并退回成功 |
+| 屏蔽消息 | `屏蔽 Hook 安装: count=...` | AddMsg 拦截入口数量（0 表示未找到） |
+| 屏蔽消息 | `命中屏蔽: talker=... type=... reason=...` | 消息被拦截及原因（binding.*/default.*/template.*/no-rule/empty-key/self-message） |
+| 屏蔽消息 | `屏蔽放行: ... reason=keyword-notify` | 关键词通知需要入库时放行 |
 | QQ点歌 | `触发: talker=... keyword=...` | 识别到点歌指令 |
 | QQ点歌 | `搜索命中: keyword=... title=... singer=...` | 搜索成功及命中歌曲 |
 | QQ点歌 | `搜索未命中/搜索不可用: keyword=...` | 搜索失败原因（未搜到/版权或数字专辑） |

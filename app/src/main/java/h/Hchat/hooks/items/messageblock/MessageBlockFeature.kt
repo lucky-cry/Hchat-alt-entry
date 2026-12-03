@@ -10,6 +10,7 @@ import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.keywordnotify.KeywordNotificationRuntime
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
 
@@ -52,10 +53,19 @@ class MessageBlockFeature : BaseFeature() {
                             val addMsg = args.getOrNull(index) ?: continue
                             val parsed = runCatching { parser.parseAddMsg(addMsg, selfWxId) }.getOrNull()
                                 ?: continue
-                            if (MessageBlockRules.shouldBlock(settings, parsed)) {
+                            val decision = MessageBlockRules.decide(settings, parsed)
+                            if (decision.blocked) {
                                 if (KeywordNotificationRuntime.shouldAllowBlockedMessageIntoDatabase(context.hostContext(), parsed)) {
+                                    HLog.d(
+                                        "[Hchat:MessageBlock] 屏蔽放行: talker=" + parsed.talker +
+                                            " type=" + parsed.type + " reason=keyword-notify"
+                                    )
                                     return
                                 }
+                                HLog.d(
+                                    "[Hchat:MessageBlock] 命中屏蔽: talker=" + parsed.talker +
+                                        " type=" + parsed.type + " reason=" + decision.reason
+                                )
                                 postBlockedMessage(context, parsed)
                                 param.result = null
                                 return
@@ -68,6 +78,7 @@ class MessageBlockFeature : BaseFeature() {
         }
         installed = count > 0
         if (!installed) logError("AddMsg 屏蔽入口未找到", null)
+        else HLog.d("[Hchat:MessageBlock] 屏蔽 Hook 安装: count=" + count)
         return installed
     }
 

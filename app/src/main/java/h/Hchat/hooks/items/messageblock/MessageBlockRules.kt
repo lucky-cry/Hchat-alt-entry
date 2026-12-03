@@ -7,11 +7,19 @@ import java.util.Locale
 
 internal object MessageBlockRules {
 
-    fun shouldBlock(settings: MessageBlockSettings, parsed: WeChatParsedMessage): Boolean {
+    data class BlockDecision(val blocked: Boolean, val reason: String)
+
+    fun shouldBlock(settings: MessageBlockSettings, parsed: WeChatParsedMessage): Boolean =
+        decide(settings, parsed).blocked
+
+    /** 返回命中结果与可 grep 的原因，便于排查"为什么被/没被屏蔽"。 */
+    fun decide(settings: MessageBlockSettings, parsed: WeChatParsedMessage): BlockDecision {
         val talker = parsed.talker
         val sender = parsed.sender
-        if (talker.isBlank() || sender.isBlank()) return false
-        if (parsed.selfWxId.isNotBlank() && sender == parsed.selfWxId) return false
+        if (talker.isBlank() || sender.isBlank()) return BlockDecision(false, "empty-key")
+        if (parsed.selfWxId.isNotBlank() && sender == parsed.selfWxId) {
+            return BlockDecision(false, "self-message")
+        }
 
         val message = buildMessage(parsed)
         val templates = settings.templates().filter { it.enabled }
@@ -20,25 +28,31 @@ internal object MessageBlockRules {
         if (bindings.isNotEmpty()) {
             val matched = bindings.filter { settings.bindingMatches(it, parsed.talker, parsed.sender) }
             if (matched.isNotEmpty()) {
-                if (matched.any { it.quickBlockAll }) return true
+                if (matched.any { it.quickBlockAll }) {
+                    return BlockDecision(true, "binding.quick-block-all")
+                }
                 val activeMatched = matched.filter { it.enabled }
-                if (activeMatched.isEmpty()) return false
+                if (activeMatched.isEmpty()) return BlockDecision(false, "binding.disabled")
                 if (activeMatched.any(::bindingOverridesDefault)) {
                     if (activeMatched.any {
                             it.action == MessageBlockSettings.ACTION_EXCLUDE &&
                                 bindingScopeActive(it, templatesById)
-                        }) return false
+                        }) return BlockDecision(false, "binding.exclude")
                     val blockBindings = activeMatched.filter { it.action == MessageBlockSettings.ACTION_BLOCK }
                     if (blockBindings.any {
                             it.customRules &&
                                 shouldBlockBindingType(settings, it, parsed, message)
-                        }) return true
+                        }) return BlockDecision(true, "binding.custom")
                     val boundTemplates = blockBindings
                         .filter { !it.customRules }
                         .flatMap { it.templateIds }
                         .mapNotNull { templatesById[it] }
                         .distinctBy { it.id }
-                    return boundTemplates.any { shouldBlockTemplateType(settings, it, parsed, message) }
+                    val blocked = boundTemplates.any { shouldBlockTemplateType(settings, it, parsed, message) }
+                    return BlockDecision(
+                        blocked,
+                        if (blocked) "binding.template" else "binding.no-effective-rule"
+                    )
                 }
                 // Empty historical/list-picker rows have no rule of their own and follow the default rule.
             }
@@ -48,12 +62,21 @@ internal object MessageBlockRules {
             message.isGroupChat() -> settings.defaultGroupRule()
             else -> settings.defaultPrivateRule()
         }
-        if (defaultRule.enabled) {
-            return shouldBlockDefaultRule(settings, defaultRule, templatesById, parsed, message)
+        val defaultName = when {
+            message.isOfficialAccount() -> "official"
+            message.isGroupChat() -> "group"
+            else -> "private"
         }
-        if (templates.isEmpty()) return false
-        if (templates.any { templateExcludes(settings, it, parsed) }) return false
-        return templates.any { shouldApplyLegacyTemplate(settings, it, parsed, message) }
+        if (defaultRule.enabled) {
+            val blocked = shouldBlockDefaultRule(settings, defaultRule, templatesById, parsed, message)
+            return BlockDecision(blocked, if (blocked) "default." + defaultName else "default." + defaultName + ".no-match")
+        }
+        if (templates.isEmpty()) return BlockDecision(false, "no-rule")
+        if (templates.any { templateExcludes(settings, it, parsed) }) {
+            return BlockDecision(false, "template.excluded")
+        }
+        val blocked = templates.any { shouldApplyLegacyTemplate(settings, it, parsed, message) }
+        return BlockDecision(blocked, if (blocked) "template.legacy" else "no-rule")
     }
 
     fun buildMessage(parsed: WeChatParsedMessage): WeChatMessage {

@@ -3,6 +3,7 @@ package h.Hchat.hooks.items.messageblock
 import android.content.Context
 import h.Hchat.hooks.api.model.WeChatParsedMessage
 import h.Hchat.preferences.HchatStorage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -151,5 +152,53 @@ class MessageBlockRulesTest {
             "", "", true, false, 1, 1L, 11L, "", "self"
         )
         assertFalse("不能屏蔽自己的消息", MessageBlockRules.shouldBlock(settings, own))
+    }
+
+    @Test
+    fun decisionExplainsQuickBlockAndDisabledBindings() {
+        configure(bindings = listOf(binding().copy(quickBlockAll = true)))
+        assertEquals("binding.quick-block-all", MessageBlockRules.decide(settings, message(1, "hi")).reason)
+
+        configure(bindings = listOf(binding().copy(enabled = false)))
+        val disabled = MessageBlockRules.decide(settings, message(1, "hi"))
+        assertFalse(disabled.blocked)
+        assertEquals("binding.disabled", disabled.reason)
+    }
+
+    @Test
+    fun decisionExplainsDefaultRuleOutcome() {
+        configure(
+            bindings = emptyList(),
+            defaultRule = MessageBlockSettings.defaultRule(group = true).copy(
+                enabled = true,
+                customRules = true,
+                typeAll = true
+            )
+        )
+        assertEquals("default.group", MessageBlockRules.decide(settings, message(3, "<msg><img/></msg>")).reason)
+
+        configure(
+            bindings = emptyList(),
+            defaultRule = MessageBlockSettings.defaultRule(group = true).copy(
+                enabled = true,
+                customRules = true,
+                typeAll = false
+            )
+        )
+        val noMatch = MessageBlockRules.decide(settings, message(3, "<msg><img/></msg>"))
+        assertFalse(noMatch.blocked)
+        assertEquals("default.group.no-match", noMatch.reason)
+    }
+
+    @Test
+    fun decisionWithoutAnyRuleReportsNoRule() {
+        configure(
+            bindings = emptyList(),
+            templates = emptyList(),
+            defaultRule = MessageBlockSettings.defaultRule(group = true)
+        )
+        val decision = MessageBlockRules.decide(settings, message(1, "hi"))
+        assertFalse(decision.blocked)
+        assertEquals("no-rule", decision.reason)
     }
 }
