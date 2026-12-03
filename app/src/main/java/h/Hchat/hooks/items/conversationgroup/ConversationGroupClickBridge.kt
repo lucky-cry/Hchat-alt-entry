@@ -549,69 +549,82 @@ internal object ConversationGroupClickBridge {
         return ok
     }
 
-    /** 自绘分组页没有微信原生菜单，长按行时弹自己的快捷菜单。 */
-    private fun showGroupRowMenu(activity: Activity, groupTalker: String, groupId: String, conversationId: String) {
+    private enum class GroupRowMenuAction { REMOVE, MOVE, PIN, UNPIN, BOTTOM, UNBOTTOM }
+
+    /** 自绘分组页没有微信原生菜单，长按行时弹模块自己的快捷菜单（微信菜单观感）。 */
+    private fun showGroupRowMenu(activity: Activity, anchor: View, groupTalker: String, groupId: String, conversationId: String) {
         if (activity.isFinishing || activity.isDestroyed) return
         val group = ConversationGroupStore.load(activity).firstOrNull { it.id == groupId } ?: return
         val pinned = conversationId in group.pinnedConversationIds
         val bottom = conversationId in group.bottomConversationIds
-        val labels = arrayListOf(
-            "移出分组",
-            "移至其他分组",
+        val labels = listOf(
+            "移出",
+            "移至",
             if (pinned) "取消置顶" else "置顶聊天",
             if (bottom) "取消置底" else "置底聊天"
         )
-        android.app.AlertDialog.Builder(activity)
-            .setTitle("分组快捷设置")
-            .setItems(labels.toTypedArray()) { _, index ->
-                when (index) {
-                    0 -> {
-                        val success = ConversationGroupStore.setConversationGroup(activity, conversationId, null)
-                        HLog.i("$TAG 长按菜单: action=REMOVE ok=" + success + " id=" + conversationId)
-                        Toast.makeText(activity, if (success) "已移出当前分组" else "移出会话失败", Toast.LENGTH_SHORT).show()
-                        if (success) refreshGroupOverlay(activity, groupTalker)
-                    }
-                    1 -> ConversationGroupQuickDialog.show(
-                        activity = activity,
-                        talker = conversationId,
-                        onChanged = { refreshGroupOverlay(activity, groupTalker) }
-                    )
-                    2 -> {
-                        val success = ConversationGroupStore.setConversationPinned(
-                            activity, groupId, conversationId, !pinned
-                        )
-                        HLog.i("$TAG 长按菜单: action=" + (if (pinned) "UNPIN" else "PIN") + " ok=" + success)
-                        Toast.makeText(
-                            activity,
-                            when {
-                                !success -> "更新分组置顶失败"
-                                !pinned -> "已在当前分组置顶"
-                                else -> "已取消当前分组置顶"
-                            },
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        if (success) refreshGroupOverlay(activity, groupTalker)
-                    }
-                    else -> {
-                        val success = ConversationGroupStore.setConversationBottom(
-                            activity, groupId, conversationId, !bottom
-                        )
-                        HLog.i("$TAG 长按菜单: action=" + (if (bottom) "UNBOTTOM" else "BOTTOM") + " ok=" + success)
-                        Toast.makeText(
-                            activity,
-                            when {
-                                !success -> "更新分组置底失败"
-                                !bottom -> "已在当前分组置底"
-                                else -> "已取消当前分组置底"
-                            },
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        if (success) refreshGroupOverlay(activity, groupTalker)
-                    }
-                }
+        val actions = listOf(
+            GroupRowMenuAction.REMOVE,
+            GroupRowMenuAction.MOVE,
+            if (pinned) GroupRowMenuAction.UNPIN else GroupRowMenuAction.PIN,
+            if (bottom) GroupRowMenuAction.UNBOTTOM else GroupRowMenuAction.BOTTOM
+        )
+        ConversationGroupRowMenuPopup.show(activity, anchor, labels) { index ->
+            val action = actions.getOrNull(index) ?: return@show
+            performGroupRowAction(activity, groupTalker, groupId, conversationId, action)
+        }
+    }
+
+    private fun performGroupRowAction(
+        activity: Activity,
+        groupTalker: String,
+        groupId: String,
+        conversationId: String,
+        action: GroupRowMenuAction
+    ) {
+        when (action) {
+            GroupRowMenuAction.REMOVE -> {
+                val success = ConversationGroupStore.setConversationGroup(activity, conversationId, null)
+                HLog.i("$TAG 长按菜单: action=REMOVE ok=" + success + " id=" + conversationId)
+                Toast.makeText(activity, if (success) "已移出当前分组" else "移出会话失败", Toast.LENGTH_SHORT).show()
+                if (success) refreshGroupOverlay(activity, groupTalker)
             }
-            .setNegativeButton("取消", null)
-            .show()
+            GroupRowMenuAction.MOVE -> ConversationGroupQuickDialog.show(
+                activity = activity,
+                talker = conversationId,
+                onChanged = { refreshGroupOverlay(activity, groupTalker) }
+            )
+            GroupRowMenuAction.PIN, GroupRowMenuAction.UNPIN -> {
+                val pin = action == GroupRowMenuAction.PIN
+                val success = ConversationGroupStore.setConversationPinned(activity, groupId, conversationId, pin)
+                HLog.i("$TAG 长按菜单: action=" + action.name + " ok=" + success)
+                Toast.makeText(
+                    activity,
+                    when {
+                        !success -> "更新分组置顶失败"
+                        pin -> "已在当前分组置顶"
+                        else -> "已取消当前分组置顶"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+                if (success) refreshGroupOverlay(activity, groupTalker)
+            }
+            GroupRowMenuAction.BOTTOM, GroupRowMenuAction.UNBOTTOM -> {
+                val bottom = action == GroupRowMenuAction.BOTTOM
+                val success = ConversationGroupStore.setConversationBottom(activity, groupId, conversationId, bottom)
+                HLog.i("$TAG 长按菜单: action=" + action.name + " ok=" + success)
+                Toast.makeText(
+                    activity,
+                    when {
+                        !success -> "更新分组置底失败"
+                        bottom -> "已在当前分组置底"
+                        else -> "已取消当前分组置底"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+                if (success) refreshGroupOverlay(activity, groupTalker)
+            }
+        }
     }
 
     private fun refreshGroupOverlay(activity: Activity, groupTalker: String) {
@@ -726,7 +739,7 @@ internal object ConversationGroupClickBridge {
                     isClickable = true
                     setOnLongClickListener {
                         HLog.i("$TAG 长按分组行: id=$id group=" + group.id)
-                        showGroupRowMenu(activity, talker, group.id, id)
+                        showGroupRowMenu(activity, it, talker, group.id, id)
                         true
                     }
                     setOnClickListener {

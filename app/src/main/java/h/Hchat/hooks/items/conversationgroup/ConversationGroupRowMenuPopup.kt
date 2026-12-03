@@ -1,0 +1,79 @@
+package h.Hchat.hooks.items.conversationgroup
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+
+/**
+ * 聊天分组自绘页的行快捷菜单。
+ *
+ * 自绘页不是微信原生分组页，拿不到原生 ContextMenu；这里用 PopupWindow 复刻微信长按菜单的观感：
+ * 白底圆角卡片、居中选项、细分割线、点击外部关闭，而不是系统 AlertDialog。
+ */
+internal object ConversationGroupRowMenuPopup {
+    private const val WIDTH_DP = 200
+    private const val ITEM_HEIGHT_DP = 50
+
+    fun show(activity: Activity, anchor: View, labels: List<String>, onSelected: (Int) -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.WHITE)
+            }
+            elevation = dp(6).toFloat()
+        }
+        lateinit var popupRef: PopupWindow
+        labels.forEachIndexed { index, label ->
+            card.addView(TextView(activity).apply {
+                text = label
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(25, 25, 25))
+                isClickable = true
+                setOnClickListener {
+                    popupRef.dismiss()
+                    onSelected(index)
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ITEM_HEIGHT_DP)))
+            if (index != labels.lastIndex) {
+                card.addView(View(activity).apply { setBackgroundColor(Color.rgb(238, 238, 238)) },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+            }
+        }
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(dp(WIDTH_DP), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popup = PopupWindow(card, dp(WIDTH_DP), card.measuredHeight, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            isFocusable = true
+            elevation = dp(6).toFloat()
+        }
+        popupRef = popup
+
+        val location = IntArray(2)
+        anchor.getLocationOnScreen(location)
+        val metrics = activity.resources.displayMetrics
+        val width = dp(WIDTH_DP)
+        var x = location[0] + anchor.width - width - dp(12)
+        x = x.coerceIn(dp(8), (metrics.widthPixels - width - dp(8)).coerceAtLeast(dp(8)))
+        var y = location[1] + anchor.height - dp(6)
+        val maxY = metrics.heightPixels - card.measuredHeight - dp(80)
+        if (y > maxY) {
+            y = (location[1] - card.measuredHeight + dp(6)).coerceAtLeast(dp(80))
+        }
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, y)
+    }
+}
