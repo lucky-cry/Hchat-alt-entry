@@ -65,13 +65,11 @@ object ScriptPluginAgentToolResultStore {
             output.write(content.toByteArray(StandardCharsets.UTF_8))
             output.fd.sync()
         }
-        try {
-            Os.rename(temporary.absolutePath, target.absolutePath)
-        } catch (error: Throwable) {
-            if (!temporary.renameTo(target)) {
-                temporary.delete()
-                throw IllegalStateException("保存完整工具结果失败", error)
-            }
+        // Os.rename 在部分运行环境（含 JVM/Robolectric）是不可用或 no-op，落盘后必须确认目标文件真的存在。
+        val renameError = runCatching { Os.rename(temporary.absolutePath, target.absolutePath) }.exceptionOrNull()
+        if (!target.isFile && !temporary.renameTo(target)) {
+            temporary.delete()
+            throw IllegalStateException("保存完整工具结果失败", renameError)
         }
         val handle = "$safeSession:$handleId"
         return StoredResult(
