@@ -18,6 +18,17 @@ public class SnsVideoRequestArgumentsTest {
         public boolean five(String path, String thumb, String desc, String md5, String extra) { return true; }
     }
 
+    public static class ParentHelper {
+        public boolean inherited(String path, String thumb, String desc, String md5) { return true; }
+    }
+
+    public static final class ChildHelper extends ParentHelper {}
+
+    public static final class ShapeHelper {
+        public boolean six(String a, String b, String c, String d, String e, String f) { return true; }
+        public boolean emptyParams() { return true; }
+    }
+
     @Test public void supportsLegacyFourAndVerifiedFiveStringLayouts() throws Exception {
         Method four = Helpers.class.getMethod("four", String.class, String.class, String.class, String.class);
         Method five = Helpers.class.getMethod("five", String.class, String.class, String.class,
@@ -46,6 +57,24 @@ public class SnsVideoRequestArgumentsTest {
         assertNull(SnsVideoRequestArguments.create(
                 Helpers.class.getMethod("wrongReturn", String.class, String.class, String.class,
                         String.class, String.class), "v", "t", "d", "m"));
+    }
+
+    @Test public void rejectsNullInputsAndInheritedDeclaration() throws Exception {
+        Method five = Helpers.class.getMethod("five", String.class, String.class, String.class,
+                String.class, String.class);
+        assertFalse(SnsVideoRequestArguments.isCompatibleMethod(null, five));
+        assertFalse(SnsVideoRequestArguments.isCompatibleMethod(Helpers.class, null));
+        Method inherited = ParentHelper.class.getMethod("inherited", String.class, String.class,
+                String.class, String.class);
+        assertFalse("声明类必须是 helper 本身", SnsVideoRequestArguments.isCompatibleMethod(ChildHelper.class, inherited));
+    }
+
+    @Test public void rejectsWrongArityShapes() throws Exception {
+        assertFalse(SnsVideoRequestArguments.isCompatibleMethod(ShapeHelper.class,
+                ShapeHelper.class.getMethod("six", String.class, String.class, String.class,
+                        String.class, String.class, String.class)));
+        assertFalse(SnsVideoRequestArguments.isCompatibleMethod(ShapeHelper.class,
+                ShapeHelper.class.getMethod("emptyParams")));
     }
 
     @Test public void rejectsAnInvalidCachedMethodInsteadOfTreatingItAsRestored() throws Exception {
