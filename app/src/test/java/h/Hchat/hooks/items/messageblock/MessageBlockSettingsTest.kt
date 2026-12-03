@@ -80,4 +80,29 @@ class MessageBlockSettingsTest {
         assertFalse(rule.enabled)
         assertEquals("默认群聊规则", rule.label)
     }
+
+    @Test
+    fun targetMatchesPlainTalkerAndSender() {
+        val settings = MessageBlockSettings(null)
+        assertTrue(settings.targetMatches("room@chatroom", "room@chatroom", "wxid_a"))
+        assertTrue(settings.targetMatches("wxid_a", "room@chatroom", "wxid_a"))
+        assertFalse(settings.targetMatches("wxid_b", "room@chatroom", "wxid_a"))
+    }
+
+    @Test
+    fun targetMatchesGroupMemberTokenOnlyForThatMember() {
+        val settings = MessageBlockSettings(null)
+        val token = "room@chatroom:wxid_a"
+        assertTrue(settings.targetMatches(token, "room@chatroom", "wxid_a"))
+        assertFalse(settings.targetMatches(token, "room@chatroom", "wxid_b"))
+        assertFalse(settings.targetMatches(token, "other@chatroom", "wxid_a"))
+    }
+
+    @Test
+    fun targetMatchesRejectsBlankInputs() {
+        val settings = MessageBlockSettings(null)
+        assertFalse(settings.targetMatches("", "room@chatroom", "wxid_a"))
+        assertFalse(settings.targetMatches("room@chatroom", null, "wxid_a"))
+        assertFalse(settings.targetMatches("room@chatroom", "room@chatroom", null))
+    }
 }

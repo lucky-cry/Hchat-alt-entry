@@ -173,6 +173,20 @@
 格式为 `[Hchat:DexKit] locate.miss: domain=AntiRecallLocators caller=AntiRecallLocators.findLegacyRevokeScene`，
 可以直接看出**哪个域、哪个定位方法**在升级后失效；`app/src/main/java/h/Hchat/dexkit/locators/` 下的定位器已全部接入；新增定位器请用 `DexLocate.guard("域名", ...)` 包一层，否则未命中不会有日志。
 
+### 4.5 视图标记类问题（时有时无 / 贴错行）
+
+症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
+
+排查顺序：
+
+1. **看打标日志的 key 与内容**：`打标: key=... content=...`，确认命中的 key 是否就是该行消息（content 对不上 → 行/消息映射错位）。
+2. **确认绑定来源**：日志里 `独立绑定: adapter=false/true`。只有同时携带行根与消息对象的 item 绑定可信；position/payload 路径要反查并校验。
+3. **确认清空时机**：搜 `聊天页事件` 是否在标记后立刻出现 `enter=false`/`enter=true`；旧实现整页清空会导致 `重放撤回标记: bound=0`。
+4. **确认 overlay 是否被重建**：搜 `徽标重新挂载`；没有该日志但徽标消失，说明 preDraw 自愈没生效。
+5. 行复用错位：检查绑定事件里"行换成未标记消息"时是否清理了上一轮标记。
+
+布局/位置类问题另见 FEATURE_FRAMEWORK "视图/界面级标记"。
+
 ## 五、按功能找代码
 
 完整索引见 [MODULE_MAP.md](MODULE_MAP.md)（自动生成，含 featureId → 入口 Feature / 运行类 / 设置 Provider / 设置页 / 域定位器）。
