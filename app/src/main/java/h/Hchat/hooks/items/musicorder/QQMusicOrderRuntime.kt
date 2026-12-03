@@ -168,17 +168,33 @@ internal class QQMusicOrderRuntime(
         val token = System.currentTimeMillis().toString() + "_" + System.nanoTime()
         val downloaded = File(cacheDir, "qq_music_" + token + audioSuffix(track.playUrl))
         val silk = File(cacheDir, "qq_music_" + token + ".silk")
+        val pcm = File(cacheDir, "qq_music_" + token + ".pcm")
+        val trimmedPcm = File(cacheDir, "qq_music_" + token + "_trim.pcm")
         val part = File(downloaded.absolutePath + ".part")
         return try {
             if (!downloadAudio(track.playUrl, part, downloaded)) {
                 return false
             }
-            // 微信语音只接受 silk；直接把 mp3 交给发送接口会让微信原生解码崩溃。
-            val converted = audioBridge.autoToSilk(
-                downloaded.absolutePath,
-                silk.absolutePath,
-                AudioTransformBridge.DEFAULT_HZ
-            )
+            val duration = audioBridge.getDuration(downloaded.absolutePath)
+            if (duration <= 0L) {
+                logError("QQ点歌语音跳过: 无法读取音频时长", null)
+                return false
+            }
+            // 微信语音上限 60 秒；超过时截取前 60 秒再转 silk（整首直接交给微信原生层会闪退）。
+            val converted = if (duration <= MAX_VOICE_DURATION_MS) {
+                // 微信语音只接受 silk；直接把 mp3 交给发送接口会让微信原生解码崩溃。
+                audioBridge.autoToSilk(
+                    downloaded.absolutePath,
+                    silk.absolutePath,
+                    AudioTransformBridge.DEFAULT_HZ
+                )
+            } else {
+                logError(
+                    "QQ点歌语音截取: duration=" + duration + "ms 超过上限 " + MAX_VOICE_DURATION_MS + "ms",
+                    null
+                )
+                trimToSilk(downloaded, pcm, trimmedPcm, silk)
+            }
             if (converted != 0) {
                 logError(
                     "QQ点歌语音转换失败: code=" + converted + " " + audioBridge.getErrorMessage(converted),
@@ -186,23 +202,43 @@ internal class QQMusicOrderRuntime(
                 )
                 return false
             }
-            // 完整时长走微信 CDN 长语音链路（send 内部按 >60s 自动切 CDN）；
-            // 微信界面显示时长仍受原生 60 秒上限约束，但声纹文件是整首。
-            val duration = audioBridge.getDuration(downloaded.absolutePath)
-            if (duration <= 0L) {
-                logError("QQ点歌语音跳过: 无法读取音频时长", null)
-                return false
-            }
-            logError(
-                "QQ点歌整首语音: duration=" + duration + "ms 已转 silk，开始发送",
-                null
-            )
-            voiceApi.send(talker, silk.absolutePath, duration.toInt())
+            val silkDuration = audioBridge.getDurationLimited(silk.absolutePath).toInt()
+            voiceApi.send(talker, silk.absolutePath, silkDuration)
         } finally {
             deleteFile(part)
             deleteFile(downloaded)
             deleteFile(silk)
+            deleteFile(pcm)
+            deleteFile(trimmedPcm)
         }
+    }
+
+    /** 解码为单声道 PCM，截取前 60 秒后编码成微信语音用的 silk。返回 0 表示成功。 */
+    private fun trimToSilk(source: File, pcm: File, trimmedPcm: File, silk: File): Int {
+        val decode = audioBridge.autoToMonoPcmWithInfo(source.absolutePath, pcm.absolutePath)
+        if (decode.code != 0) return decode.code
+        val bytesPerSecond = decode.sampleRate.toLong() * 2L
+        val limitBytes = bytesPerSecond * (MAX_VOICE_DURATION_MS / 1000L)
+        if (limitBytes <= 0L) return -1
+        var remaining = limitBytes
+        java.io.FileInputStream(pcm).use { input ->
+            java.io.FileOutputStream(trimmedPcm).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (remaining > 0L) {
+                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
+        }
+        return audioBridge.pcmToSilk(
+            trimmedPcm.absolutePath,
+            silk.absolutePath,
+            AudioTransformBridge.DEFAULT_HZ,
+            decode.sampleRate,
+            1
+        )
     }
 
     private fun resolveSinger(talker: String, sender: String, customSinger: String?, sourceSinger: String): String {
@@ -362,6 +398,7 @@ internal class QQMusicOrderRuntime(
         private const val MESSAGE_MAX_AGE_MS = 30_000L
         private const val MAX_THUMB_BYTES = 128 * 1024
         private const val VOICE_CACHE_DIR = "Hchat_qq_music_order_voice"
+    private const val MAX_VOICE_DURATION_MS = 60_000L
         private const val AUDIO_CONNECT_TIMEOUT_MS = 15_000
         private const val AUDIO_READ_TIMEOUT_MS = 30_000
         private const val MAX_AUDIO_BYTES = 128L * 1024L * 1024L

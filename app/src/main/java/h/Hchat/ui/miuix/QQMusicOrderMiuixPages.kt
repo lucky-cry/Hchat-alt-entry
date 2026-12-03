@@ -686,7 +686,7 @@ internal fun QQMusicOrderMainPage(
                         sp,
                         QQMusicOrderSettings.KEY_SEND_AS_VOICE,
                         "点歌发送语音",
-                        "开启后发送整首歌曲语音（完整转 silk 上传）；微信界面时长上限 60 秒，可配合「伪造语音时长」调整显示时长",
+                        "开启后发送歌曲语音，可与音乐卡片同时发送",
                         QQMusicOrderSettings.DEFAULT_SEND_AS_VOICE
                     )
                     InsetDivider()
