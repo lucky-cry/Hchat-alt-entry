@@ -33,6 +33,24 @@ internal object NativeGroupListViewFinder {
         return found.keys.toList()
     }
 
+    /** 视图树里是否存在 RecyclerView（8.0.80 分组页可能已换成 RecyclerView，用于诊断）。 */
+    fun hasRecyclerView(fragment: Any?): Boolean {
+        val view = runCatching {
+            h.Hchat.utils.KavaReflector.invokeMethod(fragment, "getView") as? View
+        }.getOrNull() ?: return false
+        val queue = ArrayDeque<View>().apply { add(view) }
+        val visited = HashSet<View>()
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!visited.add(current)) continue
+            if (current.javaClass.name.contains("RecyclerView")) return true
+            if (current is ViewGroup) {
+                for (index in 0 until current.childCount) current.getChildAt(index)?.let(queue::add)
+            }
+        }
+        return false
+    }
+
     /** BFS 遍历视图树，返回所有 AdapterView（深度优先/广度优先均可，保持出现顺序）。 */
     fun findInViewTree(root: View): List<AdapterView<*>> {
         val result = ArrayList<AdapterView<*>>()

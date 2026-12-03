@@ -925,7 +925,11 @@ object ConversationGroupRuntime {
         val listViews = NativeGroupListViewFinder.find(target)
         HLog.d("$TAG 分组页列表候选: count=" + listViews.size + " classes=" + listViews.map { it.javaClass.simpleName })
         if (listViews.isEmpty()) {
-            HLog.e("$TAG 未找到分组页会话列表，长按菜单不可用")
+            if (NativeGroupListViewFinder.hasRecyclerView(target)) {
+                HLog.e("$TAG 分组页会话列表是 RecyclerView，当前长按绑定仅支持 AdapterView")
+            } else {
+                HLog.e("$TAG 未找到分组页会话列表，长按菜单不可用")
+            }
         }
         listViews.forEach { bindNativeGroupLongClick(it, target, context, group.id) }
         val refreshed = adapter != null &&
