@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 
 internal class QQMusicOrderRuntime(
     context: Context,
+    private val log: (String) -> Unit,
     private val logError: (String, Throwable?) -> Unit
 ) {
     private val hostContext = context.applicationContext ?: context
@@ -66,6 +67,7 @@ internal class QQMusicOrderRuntime(
             if (allowed) add(talker) else remove(talker)
         }
         settings.saveAllowedTalkers(next)
+        log("聊天点歌开关: talker=" + talker + " allowed=" + allowed)
         val content = if (allowed) {
             "该聊天点歌开关已开启，其他人可以点歌了"
         } else {
@@ -86,6 +88,7 @@ internal class QQMusicOrderRuntime(
         if (!message.isOutgoing() && !settings.allowedTalkers().contains(talker)) return
         val content = normalizeContent(message.content, message.isGroupChat())
         val command = parseCommand(content) ?: return
+        log("触发: talker=" + talker + " keyword=" + command.keyword)
         val sender = if (message.isOutgoing()) {
             WeChatApis.contact().account()?.selfWxId().orEmpty()
         } else {
@@ -106,12 +109,18 @@ internal class QQMusicOrderRuntime(
 
     private fun process(talker: String, msgId: Long, sender: String, command: MusicCommand) {
         val track = when (val result = client.search(command.keyword)) {
-            is QQMusicSearchResult.Success -> result.track
+            is QQMusicSearchResult.Success -> {
+                log("搜索命中: keyword=" + command.keyword + " title=" + result.track.title +
+                    " singer=" + result.track.singer)
+                result.track
+            }
             QQMusicSearchResult.NotFound -> {
+                log("搜索未命中: keyword=" + command.keyword)
                 sendReply(talker, msgId, "未搜到")
                 return
             }
             QQMusicSearchResult.Unavailable -> {
+                log("搜索不可用: keyword=" + command.keyword)
                 sendReply(talker, msgId, "获取失败，可能是版权限制或数字专辑")
                 return
             }
@@ -149,6 +158,7 @@ internal class QQMusicOrderRuntime(
         } else {
             null
         }
+        log("发送结果: talker=" + talker + " card=" + sentCard + " voice=" + sentVoice)
         when {
             sentCard != false && sentVoice != false -> Unit
             sentCard == false && sentVoice == false -> sendReply(talker, msgId, "音乐卡片和歌曲语音发送失败")

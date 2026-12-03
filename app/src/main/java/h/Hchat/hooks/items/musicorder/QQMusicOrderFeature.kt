@@ -5,6 +5,7 @@ import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.items.script.ScriptSendButtonHook
+import h.Hchat.utils.HLog
 
 class QQMusicOrderFeature : BaseFeature() {
     private var runtime: QQMusicOrderRuntime? = null
@@ -20,7 +21,7 @@ class QQMusicOrderFeature : BaseFeature() {
     override fun onFeatureInstall(context: FeatureContext) {
         scheduleSendButtonHook(context)
         subscribe(Events.DexReady::class.java) { scheduleSendButtonHook(context) }
-        runtime = QQMusicOrderRuntime(context.hostContext(), ::logError).also { musicRuntime ->
+        runtime = QQMusicOrderRuntime(context.hostContext(), { message -> HLog.d("[Hchat:QQMusicOrder] " + message) }, ::logError).also { musicRuntime ->
             musicRuntime.install { subscription -> trackSubscription(subscription) }
         }
     }
