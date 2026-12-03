@@ -2,6 +2,7 @@ package h.Hchat.hooks.items.voicecountdown
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,5 +31,29 @@ class VoiceCountdownModelTest {
         assertEquals("剩余 1″", VoiceCountdownModel.formatRemaining(1))
         assertEquals("剩余 1″", VoiceCountdownModel.formatRemaining(500))
         assertEquals("剩余 0″", VoiceCountdownModel.formatRemaining(0))
+    }
+
+    @Test
+    fun amrDurationParsesFrames() {
+        val header = "#!AMR\n".toByteArray(Charsets.US_ASCII)
+        // 3 帧 mode 7（每帧 31 字节，含 1 字节帧头）
+        val frame = ByteArray(31) { if (it == 0) 0x3C else 0x00 }
+        val bytes = header + frame + frame + frame
+        assertEquals(60, VoiceCountdownModel.amrDurationMillis(bytes))
+    }
+
+    @Test
+    fun amrDurationRejectsNonAmr() {
+        assertNull(VoiceCountdownModel.amrDurationMillis("not amr".toByteArray()))
+        assertNull(VoiceCountdownModel.amrDurationMillis(ByteArray(0)))
+        assertNull(VoiceCountdownModel.amrDurationMillis("#!AMR\n".toByteArray(Charsets.US_ASCII)))
+    }
+
+    @Test
+    fun estimatedDurationUsesAmrBitrate() {
+        assertEquals(12_500, VoiceCountdownModel.estimatedAmrDurationMillis(20_000L))
+        assertEquals(1_000, VoiceCountdownModel.estimatedAmrDurationMillis(100L))
+        assertNull(VoiceCountdownModel.estimatedAmrDurationMillis(10L))
+        assertNull(VoiceCountdownModel.estimatedAmrDurationMillis(500_000L))
     }
 }

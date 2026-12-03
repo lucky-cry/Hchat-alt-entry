@@ -23,6 +23,45 @@ internal object VoiceCountdownModel {
         return (durationMs - elapsedMs.coerceAtLeast(0L)).coerceIn(0L, durationMs.toLong())
     }
 
+    /**
+     * 直接从 AMR 文件头计算时长：微信语音 .amr 是标准 AMR-NB 帧序列，每帧 20ms。
+     * 返回 null 表示文件不是标准 AMR。
+     */
+    fun amrDurationMillis(bytes: ByteArray): Int? {
+        val headerLength = when {
+            bytes.size >= 9 && String(bytes, 0, 9, Charsets.US_ASCII) == "#!AMR-WB\n" -> 9
+            bytes.size >= 6 && String(bytes, 0, 6, Charsets.US_ASCII) == "#!AMR\n" -> 6
+            else -> return null
+        }
+        // AMR-NB 每个帧头低 4 位为模式，帧长（含帧头）固定表。
+        val frameSizes = intArrayOf(12, 13, 15, 17, 19, 20, 26, 31)
+        var index = headerLength
+        var frames = 0
+        while (index + 1 <= bytes.size) {
+            val mode = (bytes[index].toInt() ushr 3) and 0x0F
+            if (mode >= frameSizes.size) break
+            val size = frameSizes[mode]
+            if (index + size > bytes.size) break
+            index += size
+            frames++
+            if (frames > MAX_AMR_FRAMES) break
+        }
+        if (frames <= 0) return null
+        return frames * 20
+    }
+
+    private const val MAX_AMR_FRAMES = 3000
+
+    /**
+     * 文件头/解码器都拿不到时长时的兜底估算：AMR-NB 语音平均约 1.6KB/秒。
+     * 只用于让倒计时可用，精度有限（日志会标记 estimate）。
+     */
+    fun estimatedAmrDurationMillis(sizeBytes: Long): Int? {
+        if (sizeBytes < 100L || sizeBytes > 200_000L) return null
+        val millis = (sizeBytes * 1000L / 1600L).toInt().coerceIn(1000, MAX_VOICE_DURATION_MS)
+        return millis
+    }
+
     /** 倒计时文案：剩余 0 秒时显示 0″，其余向上取整，避免出现比实际少的错觉。 */
     fun formatRemaining(remainingMillis: Long): String {
         val seconds = if (remainingMillis <= 0L) 0L else (remainingMillis + 999L) / 1000L

@@ -160,11 +160,13 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
     }
 
     private fun resolveDuration(fileName: String): Int {
+        val baseName = runCatching { File(fileName).name }.getOrNull().orEmpty()
         val candidates = buildList {
             add(fileName)
-            runCatching { File(fileName).name }.getOrNull()?.takeIf { it != fileName }?.let(::add)
-            runCatching { File(fileName).name.substringBeforeLast('.') }
-                .getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
+            if (baseName.isNotBlank() && baseName != fileName) add(baseName)
+            if (baseName.startsWith("msg_amr_")) add(baseName.removePrefix("msg_amr_"))
+            if (baseName.startsWith("msg_")) add(baseName.removePrefix("msg_"))
+            baseName.substringBeforeLast('.').takeIf { it.isNotBlank() }?.let(::add)
         }
         val fromStore = candidates.firstNotNullOfOrNull { name ->
             runCatching { WeChatApis.media()?.voices()?.storedDurationMillis(name) }
@@ -175,10 +177,30 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             HLog.d(TAG + " 时长来源=voiceStore duration=" + fromStore)
             return fromStore
         }
-        // 微信语音库查不到时，用系统解码器读文件时长（amr/mp3 等；silk 通常不支持）。
+        HLog.d(TAG + " 时长库未命中: candidates=" + candidates.joinToString("|"))
         val file = File(fileName)
+        HLog.d(TAG + " 文件检查: exists=" + file.isFile + " size=" + (if (file.isFile) file.length() else 0L))
         if (!file.isFile) return 0
-        return runCatching {
+        // 1) 直接解析 AMR 帧头，不依赖系统解码器。
+        val amr = runCatching {
+            val limit = minOf(file.length(), 2L * 1024L * 1024L).toInt()
+            file.inputStream().use { input ->
+                val buffer = ByteArray(limit)
+                var read = 0
+                while (read < limit) {
+                    val count = input.read(buffer, read, limit - read)
+                    if (count <= 0) break
+                    read += count
+                }
+                VoiceCountdownModel.amrDurationMillis(buffer.copyOf(read))
+            }
+        }.getOrNull()
+        if (amr != null) {
+            HLog.d(TAG + " 时长来源=amrHeader duration=" + amr)
+            return amr
+        }
+        // 2) 再试系统解码器（mp3 等非 AMR 语音）。
+        val mediaDuration = runCatching {
             val player = android.media.MediaPlayer()
             try {
                 player.setDataSource(file.absolutePath)
@@ -187,10 +209,19 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             } finally {
                 runCatching { player.release() }
             }
+        }.onFailure {
+            HLog.d(TAG + " 系统解码器读取失败: " + (it.message ?: ""))
         }.getOrNull()
-            ?.takeIf { it in MIN_DURATION_MS..VoiceCountdownModel.MAX_VOICE_DURATION_MS }
-            ?.also { HLog.d(TAG + " 时长来源=fileDecoder duration=" + it) }
-            ?: 0
+        if (mediaDuration != null && mediaDuration in MIN_DURATION_MS..VoiceCountdownModel.MAX_VOICE_DURATION_MS) {
+            HLog.d(TAG + " 时长来源=fileDecoder duration=" + mediaDuration)
+            return mediaDuration
+        }
+        val estimated = VoiceCountdownModel.estimatedAmrDurationMillis(file.length())
+        if (estimated != null) {
+            HLog.d(TAG + " 时长来源=estimate duration=" + estimated + " size=" + file.length())
+            return estimated
+        }
+        return 0
     }
 
     private fun startTicker(durationMs: Int) {
