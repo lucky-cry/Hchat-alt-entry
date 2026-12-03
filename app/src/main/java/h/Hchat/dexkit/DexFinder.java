@@ -42,9 +42,6 @@ public class DexFinder {
     private static final String CACHE_SNAPSHOT_VERSION = DexCacheSchema.SNAPSHOT_VERSION;
     private static final String CACHE_MANIFEST = DexCacheSchema.MANIFEST;
     private static final String CACHE_CRITICAL_SCHEMA = DexCacheSchema.CRITICAL_SCHEMA;
-    private static final String SEND_TEXT_LOCATOR_VERSION_KEY = "send.text.locator.version";
-    private static final String SEND_TEXT_LOCATOR_VERSION = "1";
-    private static final String CACHE_SEND_TEXT_LOCATOR_RESOLVED = "locator.send.text.resolved";
     private static final String SNS_VIDEO_LOCATOR_VERSION_KEY = "sns.video.locator.version";
     private static final String SNS_VIDEO_LOCATOR_VERSION = "1";
     private static final String LOCATOR_WISH_COMPLETE = "locator.wish.complete";
@@ -954,28 +951,15 @@ public class DexFinder {
     }
 
     private Constructor<?> findSendTextConstructor(Class<?> owner, Class<?> sourceArgsType) {
-        if (owner == null || (sourceArgsType != long.class && sourceArgsType != Object.class)) return null;
-        Constructor<?> six = DexFinderCtors.findByExactTypes(owner, String.class, String.class,
-                int.class, int.class, sourceArgsType, String.class);
-        if (six != null) return six;
-        return DexFinderCtors.findByExactTypes(owner, String.class, String.class,
-                int.class, int.class, sourceArgsType);
+        return SendTextLocatorSupport.findSendTextConstructor(owner, sourceArgsType);
     }
 
     private boolean isSendTextLocatorCacheCurrent() {
-        return cachePrefs != null
-                && SEND_TEXT_LOCATOR_VERSION.equals(
-                cachePrefs.getString(SEND_TEXT_LOCATOR_VERSION_KEY, ""))
-                && cachePrefs.getBoolean(CACHE_SEND_TEXT_LOCATOR_RESOLVED, false)
-                && isSendTextRequestApiValid();
+        return SendTextLocatorSupport.isCacheCurrent(cachePrefs, isSendTextRequestApiValid());
     }
 
     private boolean isSendTextRequestApiValid() {
-        return sendTextMsgClass != null
-                && ((sendTextMsgCtorLong != null
-                && sendTextMsgCtorLong.equals(findSendTextConstructor(sendTextMsgClass, long.class)))
-                || (sendTextMsgCtorObject != null
-                && sendTextMsgCtorObject.equals(findSendTextConstructor(sendTextMsgClass, Object.class))));
+        return SendTextLocatorSupport.isRequestApiValid(sendTextMsgClass, sendTextMsgCtorLong, sendTextMsgCtorObject);
     }
 
     private void restoreSendTextLocatorCacheState() {
@@ -983,10 +967,7 @@ public class DexFinder {
     }
 
     private void saveSendTextLocatorCache(SharedPreferences.Editor editor) {
-        boolean resolved = sendTextMsgLocatorResolved && isSendTextRequestApiValid();
-        editor.putBoolean(CACHE_SEND_TEXT_LOCATOR_RESOLVED, resolved);
-        editor.putString(SEND_TEXT_LOCATOR_VERSION_KEY,
-                resolved ? SEND_TEXT_LOCATOR_VERSION : "");
+        SendTextLocatorSupport.saveCache(editor, sendTextMsgLocatorResolved, isSendTextRequestApiValid());
     }
 
     public void resolveGetContactServiceApi() {
