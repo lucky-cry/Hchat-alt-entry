@@ -14,6 +14,29 @@
 | 文档 | MODULE_MAP 自动生成并在 CI 校验；DEBUGGING 含四步排查法、故障路径、案例库；SMOKE_TEST 覆盖主要功能 |
 | CI | 每次 push 绿：门禁 + 模块索引 + assembleRelease |
 
+
+### 最近一次整体验收（2026-12-03）
+
+```
+node scripts/check_architecture.cjs
+  源码文件: 892，总行数: 267803（仅统计，不作门禁）
+  DexKit 直调: 0
+  源码切片测试: 4
+  功能注册: 94，可解析 featureId: 93，未继承 BaseFeature: 2
+  架构门禁通过
+
+node scripts/gen_module_map.cjs --check
+  模块索引已是最新: docs/MODULE_MAP.md
+
+node scripts/audit_dead_code.cjs
+  共 0 个疑似未使用的 private 声明
+
+gradle :app:testDebugUnitTest
+  BUILD SUCCESSFUL
+```
+
+CI 对应 run 47042732247（test.192）为 success；正式版未发布、未打 tag。
+
 残留风险（明确记录，不隐藏）：4 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位、语音兼容），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
 
 # Hchat 可维护性契约
