@@ -24,11 +24,6 @@ import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.api.message.MessageRowBindBus
-import h.Hchat.hooks.items.hchatextra.HchatExtraMessageResolver
-import h.Hchat.hooks.items.hchatextra.MessageBindLocator
-import h.Hchat.hooks.items.hchatextra.MessageDetailsHolderLocator
-import h.Hchat.hooks.items.hchatextra.MessageDetailsViewSupport
-import h.Hchat.hooks.items.hchatextra.MessageDetailsHookInstaller
 import h.Hchat.hooks.items.hchatextra.MessageDetailsHookListener
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.KavaReflector
@@ -52,7 +47,6 @@ class AntiRecallFeature : BaseFeature() {
     private val uiHandler = Handler(Looper.getMainLooper())
     @Volatile private var featureContext: FeatureContext? = null
     private var messageBindSubscription: AutoCloseable? = null
-    @Volatile private var bindHookInstalled = false
     @Volatile private var sysMsgHookInstalled = false
     @Volatile private var sysMsgSuppressAttempted = false
     @Volatile private var methodCachePrefs: android.content.SharedPreferences? = null
@@ -99,7 +93,6 @@ class AntiRecallFeature : BaseFeature() {
         }
         prefs.registerOnSharedPreferenceChangeListener(clearMarkersListener)
         messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
-        installIndependentBindHook(context)
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
             if (event.isEnter() || event.isExit()) {
                 chatPageGeneration++
@@ -200,8 +193,7 @@ class AntiRecallFeature : BaseFeature() {
         h.Hchat.utils.HLog.i(
             "$TAG Hook状态: revokeEntries=" + revokeEntries.size + " revokeInstalled=" + revokeEntryInstalled +
                 " messageStorage=" + messageStorageHookInstalled + " msgProcessing=" + msgProcessingHookInstalled +
-                " legacyCleanup=" + legacyCleanupHookInstalled + " sysMsgSuppress=" + sysMsgHookInstalled +
-                " bindHook=" + bindHookInstalled
+                " legacyCleanup=" + legacyCleanupHookInstalled + " sysMsgSuppress=" + sysMsgHookInstalled
         )
         return revokeEntryInstalled &&
             messageStorageHookInstalled &&
@@ -324,73 +316,6 @@ class AntiRecallFeature : BaseFeature() {
      * WeKit 方案：防撤回自己确保消息行绑定 Hook 已安装，不依赖 HchatExtra 的绑定总线。
      * 绑定发生在 onMessageBound 里，重进聊天页时也能重新上标记。
      */
-    private fun installIndependentBindHook(context: FeatureContext) {
-        if (bindHookInstalled) return
-        bindHookInstalled = runCatching {
-            val locator = MessageBindLocator(
-                context,
-                DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache"),
-                { message, error ->
-                    h.Hchat.utils.HLog.wRateLimited("antiRecall.bind", "$TAG $message", error)
-                }
-            ) { DexMethodCache.runtimeKey(context.hostContext(), context.hostClassLoader()) }
-            val listener = object : MessageDetailsHookListener {
-                override fun before(
-                    param: HookParam,
-                    bind: Method,
-                    isAdapterBind: Boolean,
-                    adapterClass: Class<*>?
-                ) = Unit
-
-                override fun after(
-                    param: HookParam,
-                    bind: Method,
-                    isAdapterBind: Boolean,
-                    adapterClass: Class<*>?
-                ) {
-                    // adapter 绑定只用来"清理"：它没有原生消息参数，反查出的行根可能是列表容器，
-                    // 用来打标会贴错行；但行被回收复用后往往只有它派发，历史徽标需要在这里清掉。
-                    if (isAdapterBind) {
-                        clearStaleStyleOnAdapterBind(param, adapterClass)
-                        return
-                    }
-                    val args = param.args ?: return
-                    val pair = HchatExtraMessageResolver.bindHolderAndRoot(
-                        args,
-                        MessageDetailsHolderLocator::findRootView
-                    ) ?: return
-                    val root = MessageDetailsViewSupport.messageRowRoot(pair.second)
-                    // item 绑定参数里直接带原生消息；adapter 绑定只带 position/payload，
-                    // 需要从 adapter.getItem(position) 反查，否则 adapter 路径永远拿不到消息。
-                    val message = HchatExtraMessageResolver.resolveFromBindArgs(args)
-                        ?: if (isAdapterBind) {
-                            HchatExtraMessageResolver.resolveFromAdapter(
-                                args.getOrNull(0),
-                                HchatExtraMessageResolver.bindPosition(args),
-                                adapterClass
-                            )
-                        } else {
-                            null
-                        }
-                    h.Hchat.utils.HLog.d(
-                        "$TAG 独立绑定: adapter=" + isAdapterBind + " root=" + root.javaClass.simpleName +
-                            " hasMessage=" + (message != null)
-                    )
-                    onMessageBound(root, message)
-                }
-            }
-            val installed = MessageDetailsHookInstaller(
-                { message, error -> logError(message, error) },
-                locator,
-                listener
-            ).install()
-            h.Hchat.utils.HLog.i("$TAG 独立绑定Hook: installed=$installed")
-            installed
-        }.getOrElse {
-            logError("独立绑定Hook安装失败", it)
-            false
-        }
-    }
 
 
 
@@ -485,25 +410,12 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     /** adapter 路径只做清理：行被复用到未撤回消息时，移除旧的半透明和徽标。 */
-    private fun clearStaleStyleOnAdapterBind(param: HookParam, adapterClass: Class<*>?) {
-        if (styledRows.isEmpty()) return
-        val args = param.args ?: return
-        val message = HchatExtraMessageResolver.resolveFromAdapter(
-            args.getOrNull(0),
-            HchatExtraMessageResolver.bindPosition(args),
-            adapterClass
-        ) ?: return
-        val key = messageRecallKey(message) ?: return
-        if (recalledKeys.contains(key)) return
-        val root = args.getOrNull(0)
-            ?.let { MessageDetailsHolderLocator.findRootView(it) }
-            ?.let { MessageDetailsViewSupport.messageRowRoot(it) }
-            ?: return
-        clearRowStyle(root)
-    }
 
     private fun onMessageBound(root: View, message: Any?) {
         if (featureContext == null) return
+        h.Hchat.utils.HLog.d(
+            "$TAG 总线绑定: root=" + root.javaClass.simpleName + " hasMessage=" + (message != null)
+        )
         val key = messageRecallKey(message)
         if (key == null) {
             // 绑定事件会重复派发：Adapter payload / 外层绑定 / 非消息对象都会走到这里。
