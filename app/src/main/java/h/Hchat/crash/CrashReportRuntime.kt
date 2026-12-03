@@ -127,6 +127,23 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
         }.getOrNull()
     }
 
+    /**
+     * 所有可导出的崩溃记录：已归档的最近一次 + 尚未归档的 pending 报告。
+     * 用户主动导出时可一次拿到全部内容，不必等崩溃弹窗被关闭归档。
+     */
+    @JvmStatic
+    fun allReports(context: Context): String? {
+        val combined = linkedSetOf<String>()
+        runCatching {
+            latestReport(context, includeSubprocesses = true)?.takeIf { it.isNotBlank() }?.let(combined::add)
+        }
+        runCatching {
+            val pending = File(File(HchatStorage.storageDir(context), "crash"), REPORT_PENDING)
+            if (pending.isFile) pending.readText().take(256 * 1024).takeIf { it.isNotBlank() }?.let(combined::add)
+        }
+        return combined.takeIf { it.isNotEmpty() }?.joinToString("\n" + SECTION_SEPARATOR + "\n")
+    }
+
     private fun filterMainProcessReport(report: String): String? {
         val blocks = report.split(Regex("(?m)^={10,}\\s*$"))
         val kept = blocks.map { it.trim() }.filter { block ->
@@ -296,6 +313,10 @@ object CrashReportRuntime : Application.ActivityLifecycleCallbacks {
         }
 
         val persisted = sections.isEmpty() || writeTextFile(pendingReportFile, mergeCrashSections(sections))
+        if (sections.isNotEmpty()) {
+            val firstLine = sections.first().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+            HLog.e("$TAG 检测到上次异常: " + firstLine)
+        }
         if (persisted) {
             if (systemExit != null) writeLong(nativeExitMarker, systemExit.timestamp)
             if (systemAnr != null) writeLong(anrExitMarker, systemAnr.timestamp)

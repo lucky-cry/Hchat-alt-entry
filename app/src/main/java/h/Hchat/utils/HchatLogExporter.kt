@@ -28,7 +28,7 @@ object HchatLogExporter {
         val currentLogs = HLog.snapshotLogs()
         val previousLogs = HLog.readPreviousProcessLogs()
         val crashReport = runCatching {
-            CrashReportRuntime.latestReport(context, includeSubprocesses = false)
+            CrashReportRuntime.allReports(context)
         }.getOrNull()
         if (currentLogs.isBlank() && previousLogs.isBlank() && crashReport.isNullOrBlank()) {
             error("暂无 Hchat 日志，请先复现问题")
@@ -71,6 +71,29 @@ object HchatLogExporter {
         }.getOrDefault("未知")
     }
 
+    /** 只导出崩溃记录（含 Java/Native/子进程），不掺杂普通日志。 */
+    fun exportCrashReport(context: Context): Result<ExportResult> = runCatching {
+        HLog.flushLogFile()
+        val report = runCatching { CrashReportRuntime.allReports(context) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: error("暂无崩溃记录：请先在「日志与异常」开启崩溃捕获并复现一次")
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val fileName = "Hchat-crash-$stamp.txt"
+        val content = buildString {
+            appendLine("Hchat 崩溃记录")
+            appendLine("Hchat 版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("微信版本: ${wechatVersion(context)}")
+            appendLine("导出时间: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+            appendLine()
+            appendLine(report)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveToDownloads(context, fileName, content)
+        } else {
+            saveToExternalFiles(context, fileName, content)
+        }
+    }
+
     /** 调起系统分享；导出成功但分享失败时返回 false。 */
     fun share(context: Context, result: ExportResult): Boolean = runCatching {
         val intent = if (result.uri != null) {
@@ -86,6 +109,28 @@ object HchatLogExporter {
             }
         }
         val chooser = Intent.createChooser(intent, "分享 Hchat 日志").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+        true
+    }.getOrDefault(false)
+
+    /** 分享已导出的崩溃记录文件。 */
+    fun shareCrashReport(context: Context, result: ExportResult): Boolean = runCatching {
+        val intent = if (result.uri != null) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, result.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "Hchat 崩溃记录已导出到：${result.label}")
+            }
+        }
+        val chooser = Intent.createChooser(intent, "分享 Hchat 崩溃记录").apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
