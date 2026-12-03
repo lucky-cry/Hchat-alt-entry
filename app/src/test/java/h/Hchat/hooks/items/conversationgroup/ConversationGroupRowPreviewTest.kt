@@ -119,4 +119,16 @@ class ConversationGroupRowPreviewTest {
             ConversationGroupRowPreview.preview("<msg><videomsg/></msg>", 0, "", "wxid_mr", "1@chatroom", null)
         )
     }
+
+    @Test
+    fun virtualRowFlagSortsPinnedByTimeAndLeavesNormalToNative() {
+        assertEquals(0L, ConversationGroupRowSupport.virtualRowFlag(pinned = false, conversationTime = 123L))
+        val top = 1L shl 62
+        assertEquals(top + 123L, ConversationGroupRowSupport.virtualRowFlag(pinned = true, conversationTime = 123L))
+        assertTrue(
+            ConversationGroupRowSupport.virtualRowFlag(true, 200L) >
+                ConversationGroupRowSupport.virtualRowFlag(true, 100L)
+        )
+        assertEquals(top, ConversationGroupRowSupport.virtualRowFlag(true, -5L))
+    }
 }

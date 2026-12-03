@@ -16,6 +16,17 @@ fun cursorValue(cursor: Cursor, column: Int): Any? {
     }
 }
 
+/**
+ * 分组虚拟行的首页排序标记：
+ * - 置顶分组：TOP 位 + 最新会话时间，微信按 flag 倒序时置顶组在最前且组间按时间倒序；
+ * - 普通分组：0，交还给微信按 conversationTime 与普通会话混排。
+ */
+fun virtualRowFlag(pinned: Boolean, conversationTime: Long): Long {
+    if (!pinned) return 0L
+    val top = 1L shl 62
+    return top + conversationTime.coerceAtLeast(0L)
+}
+
 fun aggregateDigest(record: ConversationGroupRuntime.ConversationRecord): String {
     val raw = record.digest.ifBlank {
         when (record.messageType) {

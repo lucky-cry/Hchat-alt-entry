@@ -1540,9 +1540,10 @@ object ConversationGroupRuntime {
                 put("msgType", if (group.previewLatestMessage) latest?.messageType ?: 0 else 1)
                 put(
                     "flag",
-                    // 非置顶分组 flag 必须为 0：写入会话时间会被原生当成"超大 flag"，
-                    // 导致所有分组被顶到普通会话前面且不再按时间重排。
-                    if (group.pinned) Long.MAX_VALUE - group.order.coerceAtLeast(0) else 0L
+                    ConversationGroupRowSupport.virtualRowFlag(
+                        group.pinned,
+                        latest?.conversationTime ?: 0L
+                    )
                 )
                 put(
                     "digest",
