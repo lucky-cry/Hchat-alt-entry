@@ -1,38 +1,1053 @@
 package h.Hchat.hooks.items.chattoolbar
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.Button
+import android.widget.EditText
+import android.widget.GridView
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListAdapter
+import android.widget.TextView
+import android.widget.Toast
+import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.FeatureContext
+import h.Hchat.hooks.core.HookCallback
+import h.Hchat.hooks.core.HookParam
+import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.utils.HLog
+import h.Hchat.utils.KavaReflector
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
-/** 聊天工具栏运行时：在聊天输入框上方注入工具条，并把点击转给微信原生“+”面板。 */
+/**
+ * 聊天工具栏运行时。
+ *
+ * 注入方式：Hook 微信 ChatFooter 的构造/挂载生命周期，在 footer 输入区容器顶部插入一条自绘
+ * 工具条；工具来源是当前 footer 中 AppPanel 的 MMFlipper -> GridView 分页，点击时把事件转给
+ * GridView 自己保存的 OnItemClickListener，因此行为与用户点微信 “+” 面板一致。
+ *
+ * 约束：
+ * - 不直接调用 DexKit，类名/字段全部用 KavaReflector 反射定位；
+ * - 所有 View 操作都切主线程，任何异常只写 HLog，不得影响微信；
+ * - footer / 注入视图之间只用弱引用，功能关闭立即移除已注入工具条。
+ */
 class ChatToolbarRuntime(
     private val context: FeatureContext,
     private val log: (String, Throwable?) -> Unit
 ) {
-    @Volatile private var installed = false
+    private val hostContext: Context = context.hostContext()
+    private val classLoader: ClassLoader = context.hostClassLoader()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** footer -> 注入状态。key 弱引用 footer，避免切聊天后泄漏。 */
+    private val bindings = Collections.synchronizedMap(WeakHashMap<View, FooterBinding>())
+
+    /** 曾见过的 footer（即使当时功能关闭也记录），设置开启后可立即补注入。 */
+    private val knownFooters = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
+
+    @Volatile private var hooksInstalled = false
+
+    @Volatile private var destroyed = false
+
+    init {
+        synchronized(liveRuntimes) { liveRuntimes[this] = true }
+    }
+
+    /** 幂等安装：功能未开启时返回 true（等设置开启后再装），Hook 安装失败才返回 false 交给调度器重试。 */
+    @Synchronized
     fun install(): Boolean {
-        if (installed) return true
-        if (!ChatToolbarSettings.enabled(context.hostContext())) {
-            HLog.d("$TAG 功能未开启，跳过安装")
-            return false
+        if (destroyed) return true
+        if (!isFeatureEnabled()) {
+            logDebug("install: 功能未开启，暂不 Hook；设置开启后由 notifySettingsChanged 安装")
+            return true
         }
-        // 具体注入逻辑在下一阶段实现；先保证功能骨架与设置页可用。
-        HLog.d("$TAG 运行时占位安装")
-        installed = true
-        return true
+        return ensureHooksInstalled()
     }
 
     fun destroy() {
-        installed = false
+        destroyed = true
+        synchronized(liveRuntimes) { liveRuntimes.remove(this) }
+        runOnMain {
+            val snapshot = synchronized(bindings) {
+                bindings.values.toList().also { bindings.clear() }
+            }
+            synchronized(knownFooters) { knownFooters.clear() }
+            snapshot.forEach(::removeToolbarView)
+        }
+        logDebug("destroy: 运行时已清理")
     }
+
+    // ---------------------------------------------------------------------
+    // Hook 安装
+    // ---------------------------------------------------------------------
+
+    @Synchronized
+    private fun ensureHooksInstalled(): Boolean {
+        if (hooksInstalled) return true
+        val footerClass = KavaReflector.loadClass(CHAT_FOOTER_CLASS, classLoader)
+        if (footerClass == null) {
+            logError("安装失败: footer 类未找到 " + CHAT_FOOTER_CLASS, null)
+            return false
+        }
+        val constructorHooks = installConstructorHooks(footerClass)
+        if (constructorHooks <= 0) {
+            logError("安装失败: footer 构造器未找到 class=" + footerClass.name, null)
+            return false
+        }
+        val attachedHook = installLifecycleHook(footerClass, "onAttachedToWindow", 0) { footer ->
+            onFooterReady(footer, "attached")
+        }
+        val detachHook = installLifecycleHook(footerClass, "onDetachedFromWindow", 0) { footer ->
+            onFooterDetached(footer)
+        }
+        val measureHook = installLifecycleHook(footerClass, "onMeasure", 2) { footer ->
+            onFooterMeasured(footer)
+        }
+        hooksInstalled = true
+        logDebug(
+            "安装完成: constructors=" + constructorHooks +
+                " attached=" + attachedHook +
+                " detached=" + detachHook +
+                " measure=" + measureHook
+        )
+        return true
+    }
+
+    private fun installConstructorHooks(footerClass: Class<*>): Int {
+        val constructors = runCatching {
+            KavaReflector.declaredConstructors(footerClass)
+                .filter { it.declaringClass == footerClass }
+        }.getOrElse {
+            logError("安装失败: 读取 footer 构造器异常: " + (it.message ?: ""), it)
+            return 0
+        }
+        var installed = 0
+        val callback = object : HookCallback {
+            override fun after(param: HookParam) {
+                safe("footer-constructor", "构造器回调异常") {
+                    val footer = param.thisObject as? View ?: return@safe
+                    onFooterReady(footer, "constructor")
+                }
+            }
+        }
+        for (constructor in constructors) {
+            val handle = runCatching { HookRegistry.get().hook(constructor, callback) }.getOrNull()
+            if (handle != null) installed++
+        }
+        return installed
+    }
+
+    /** 按方法名 + 参数个数在 footer 类上找 framework override（onMeasure 等不会被混淆）。 */
+    private fun installLifecycleHook(
+        footerClass: Class<*>,
+        methodName: String,
+        paramCount: Int,
+        onAfter: (View) -> Unit
+    ): Boolean {
+        val method = runCatching {
+            KavaReflector.declaredMethods(footerClass).firstOrNull { candidate ->
+                candidate.name == methodName &&
+                    candidate.returnType == Void.TYPE &&
+                    candidate.parameterTypes.size == paramCount
+            }
+        }.getOrNull()
+        if (method == null) {
+            logError("安装失败: footer 生命周期方法未找到 " + methodName + "/" + paramCount, null)
+            return false
+        }
+        return runCatching {
+            HookRegistry.get().hook(method, object : HookCallback {
+                override fun after(param: HookParam) {
+                    safe("footer-" + methodName, methodName + " 回调异常") {
+                        val footer = param.thisObject as? View ?: return@safe
+                        onAfter(footer)
+                    }
+                }
+            })
+            true
+        }.getOrElse {
+            logError("安装失败: " + methodName + " Hook 异常: " + (it.message ?: ""), it)
+            false
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // footer 生命周期
+    // ---------------------------------------------------------------------
+
+    private fun onFooterReady(footer: View, stage: String) {
+        synchronized(knownFooters) { knownFooters[footer] = true }
+        if (destroyed) return
+        if (!isFeatureEnabled()) {
+            logDebug("功能未开启，跳过注入 stage=" + stage)
+            return
+        }
+        runOnMain {
+            if (destroyed || !isFeatureEnabled()) return@runOnMain
+            bindFooter(footer, stage)
+        }
+    }
+
+    private fun onFooterMeasured(footer: View) {
+        if (destroyed || !isFeatureEnabled()) return
+        val binding = synchronized(bindings) { bindings[footer] } ?: return
+        if (binding.nativeToolCount > 0) return
+        val now = SystemClock.uptimeMillis()
+        if (now - binding.lastMeasureRefreshAt < MEASURE_REFRESH_INTERVAL_MS) return
+        binding.lastMeasureRefreshAt = now
+        runOnMain {
+            if (!destroyed && isFeatureEnabled() && isCurrentBinding(footer, binding)) {
+                refreshBinding(binding, "footer-measure")
+            }
+        }
+    }
+
+    private fun onFooterDetached(footer: View) {
+        if (destroyed) return
+        runOnMain {
+            val binding = synchronized(bindings) { bindings.remove(footer) }
+            synchronized(knownFooters) { knownFooters.remove(footer) }
+            if (binding != null) removeToolbarView(binding)
+            logDebug("footer 移除: 清理已注入工具条")
+        }
+    }
+
+    private fun bindFooter(footer: View, reason: String) {
+        if (destroyed || !isFeatureEnabled()) return
+        val binding = synchronized(bindings) {
+            bindings[footer] ?: FooterBinding(WeakReference(footer)).also { bindings[footer] = it }
+        }
+        ensureToolbarInjected(binding)
+        refreshBinding(binding, reason)
+        scheduleDelayedRefreshes(binding)
+    }
+
+    private fun isCurrentBinding(footer: View, binding: FooterBinding): Boolean =
+        synchronized(bindings) { bindings[footer] === binding }
+
+    private fun scheduleDelayedRefreshes(binding: FooterBinding) {
+        if (binding.delayedRefreshScheduled) return
+        binding.delayedRefreshScheduled = true
+        for (delay in DELAYED_REFRESH_DELAYS_MS) {
+            mainHandler.postDelayed({
+                val footer = binding.footer.get() ?: return@postDelayed
+                if (destroyed || !isFeatureEnabled()) return@postDelayed
+                if (binding.nativeToolCount > 0) return@postDelayed
+                if (!isCurrentBinding(footer, binding)) return@postDelayed
+                refreshBinding(binding, "delayed-" + delay)
+            }, delay)
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 工具条注入与刷新
+    // ---------------------------------------------------------------------
+
+    private fun ensureToolbarInjected(binding: FooterBinding): Boolean {
+        val footer = binding.footer.get() ?: return false
+        val existing = binding.toolbar
+        if (existing != null && existing.parent != null) return true
+        val container = findInputContainer(footer)
+        if (container == null) {
+            if (!binding.loggedNoContainer) {
+                binding.loggedNoContainer = true
+                logError("注入失败: 输入区容器未找到 footer=" + footer.javaClass.name, null)
+            }
+            return false
+        }
+        val stale = container.findViewWithTag<View>(TOOLBAR_VIEW_TAG)
+        if (stale != null) {
+            (stale.parent as? ViewGroup)?.removeView(stale)
+        }
+        val toolbar = createToolbar(footer.context)
+        val added = runCatching { container.addView(toolbar, 0) }.isSuccess
+        if (!added) {
+            logError("注入失败: 工具条添加异常 container=" + container.javaClass.name, null)
+            return false
+        }
+        binding.toolbar = toolbar
+        binding.container = WeakReference(container)
+        binding.loggedNoContainer = false
+        logDebug(
+            "注入工具条: footer=" + footer.javaClass.simpleName +
+                " container=" + container.javaClass.simpleName +
+                " index=0 height=" + TOOLBAR_HEIGHT_DP + "dp"
+        )
+        return true
+    }
+
+    private fun refreshBinding(binding: FooterBinding, reason: String) {
+        if (destroyed) return
+        val footer = binding.footer.get() ?: return
+        if (!isFeatureEnabled()) {
+            removeToolbarView(binding)
+            return
+        }
+        if (binding.toolbar == null || binding.toolbar?.parent == null) {
+            if (!ensureToolbarInjected(binding)) return
+        }
+        val toolbar = binding.toolbar ?: return
+        val displayMode = runCatching { ChatToolbarSettings.displayMode(hostContext) }
+            .getOrDefault(ChatToolbarDisplayMode.ICON_AND_TEXT)
+        val visibleTools = runCatching { ChatToolbarSettings.visibleTools(hostContext) }
+            .getOrDefault(emptyList())
+        val targets = scanPanelToolTargets(binding, footer)
+        binding.nativeToolCount = targets.size
+        val items = ArrayList<Pair<ChatToolbarTool, NativeToolTarget?>>()
+        for (tool in visibleTools) {
+            when (tool.id) {
+                ChatToolbarTools.QUICK_REPLY -> items.add(tool to null)
+                ChatToolbarTools.SYSTEM_CAMERA -> targets[ALBUM_TOOL_ID]?.let { items.add(tool to it) }
+                else -> targets[tool.id]?.let { items.add(tool to it) }
+            }
+        }
+        renderToolbarItems(binding, items, displayMode)
+        if (items.isEmpty()) {
+            toolbar.visibility = View.GONE
+            logDebug(
+                "工具条隐藏: reason=" + reason +
+                    " visible=" + visibleTools.joinToString(",") { it.id } +
+                    " native=" + targets.keys.joinToString(",")
+            )
+        } else {
+            toolbar.visibility = View.VISIBLE
+            logDebug(
+                "工具条刷新: reason=" + reason +
+                    " mode=" + displayMode.value +
+                    " native=" + targets.keys.joinToString(",") +
+                    " shown=" + items.joinToString(",") { it.first.id }
+            )
+        }
+    }
+
+    private fun renderToolbarItems(
+        binding: FooterBinding,
+        items: List<Pair<ChatToolbarTool, NativeToolTarget?>>,
+        displayMode: ChatToolbarDisplayMode
+    ) {
+        val toolbar = binding.toolbar ?: return
+        val row = toolbar.getChildAt(0) as? LinearLayout ?: return
+        val footer = binding.footer.get() ?: return
+        row.removeAllViews()
+        for ((tool, target) in items) {
+            val icon = if (tool.id == ChatToolbarTools.QUICK_REPLY) null else target?.icon
+            val itemView = createToolItem(footer.context, tool, displayMode, icon) {
+                safe("toolbar-click-" + tool.id, "工具点击异常 tool=" + tool.id) {
+                    when {
+                        tool.id == ChatToolbarTools.QUICK_REPLY -> showQuickReplyDialog(binding)
+                        tool.id == ChatToolbarTools.SYSTEM_CAMERA -> triggerSystemCamera(target)
+                        target != null -> triggerNativeClick(tool.id, target)
+                        else -> logError("点击失败: 工具当前不可用 tool=" + tool.id, null)
+                    }
+                }
+            }
+            row.addView(itemView)
+        }
+    }
+
+    private fun createToolbar(context: Context): HorizontalScrollView {
+        val scroll = HorizontalScrollView(context)
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        // 需求约定：白色背景、44dp 高度。
+        scroll.setBackgroundColor(Color.WHITE)
+        scroll.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(context, TOOLBAR_HEIGHT_DP)
+        )
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+        }
+        scroll.addView(
+            row,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        scroll.tag = TOOLBAR_VIEW_TAG
+        return scroll
+    }
+
+    private fun createToolItem(
+        context: Context,
+        tool: ChatToolbarTool,
+        displayMode: ChatToolbarDisplayMode,
+        icon: Drawable?,
+        onClick: () -> Unit
+    ): View {
+        val item = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+            isClickable = true
+            isFocusable = true
+            contentDescription = tool.label
+            background = selectableItemBackground(context)
+            setOnClickListener { onClick() }
+        }
+        if (displayMode != ChatToolbarDisplayMode.TEXT_ONLY) {
+            val iconView: View = if (icon != null) {
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(icon)
+                }
+            } else {
+                TextView(context).apply {
+                    text = fallbackGlyph(tool.id)
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                }
+            }
+            val size = dp(context, 22)
+            item.addView(iconView, LinearLayout.LayoutParams(size, size))
+        }
+        if (displayMode != ChatToolbarDisplayMode.ICON_ONLY) {
+            val label = TextView(context).apply {
+                text = tool.label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(TOOLBAR_TEXT_COLOR)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            if (displayMode == ChatToolbarDisplayMode.ICON_AND_TEXT) {
+                params.marginStart = dp(context, 4)
+            }
+            item.addView(label, params)
+        }
+        return item
+    }
+
+    private fun selectableItemBackground(context: Context): Drawable? = runCatching {
+        val value = TypedValue()
+        if (context.theme.resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless,
+                value,
+                true
+            ) && value.resourceId != 0
+        ) {
+            context.getDrawable(value.resourceId)
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun removeToolbarView(binding: FooterBinding) {
+        val toolbar = binding.toolbar ?: return
+        binding.toolbar = null
+        runCatching { (toolbar.parent as? ViewGroup)?.removeView(toolbar) }
+        binding.container = null
+    }
+
+    private fun removeAllToolbars() {
+        val snapshot = synchronized(bindings) { bindings.values.toList() }
+        snapshot.forEach(::removeToolbarView)
+    }
+
+    // ---------------------------------------------------------------------
+    // 原生 “+” 面板抓取
+    // ---------------------------------------------------------------------
+
+    private fun scanPanelToolTargets(
+        binding: FooterBinding,
+        footer: View
+    ): Map<String, NativeToolTarget> {
+        val appPanel = findAppPanel(footer)
+        if (appPanel == null) {
+            if (!binding.loggedNoPanel) {
+                binding.loggedNoPanel = true
+                logError("抓取失败: AppPanel 未找到 footer=" + footer.javaClass.name, null)
+            }
+            return emptyMap()
+        }
+        val flipper = findMMFlipper(appPanel)
+        if (flipper == null) {
+            if (!binding.loggedNoPanel) {
+                binding.loggedNoPanel = true
+                logError("抓取失败: MMFlipper 未找到 panel=" + appPanel.javaClass.name, null)
+            }
+            return emptyMap()
+        }
+        val grids = ArrayList<GridView>()
+        for (index in 0 until flipper.childCount) {
+            (flipper.getChildAt(index) as? GridView)?.let { grids.add(it) }
+        }
+        if (grids.isEmpty()) {
+            if (!binding.loggedNoGrid) {
+                binding.loggedNoGrid = true
+                logError(
+                    "抓取失败: GridView 未找到 flipper=" + flipper.javaClass.name +
+                        " children=" + flipper.childCount,
+                    null
+                )
+            }
+            return emptyMap()
+        }
+        val result = LinkedHashMap<String, NativeToolTarget>()
+        for (grid in grids) {
+            val adapter = runCatching { grid.adapter }.getOrNull() ?: continue
+            val clickListener = readListener(grid, AdapterView.OnItemClickListener::class.java)
+                as? AdapterView.OnItemClickListener
+            if (clickListener == null) {
+                if (!binding.loggedNoListener) {
+                    binding.loggedNoListener = true
+                    logError(
+                        "抓取失败: GridView OnItemClickListener 字段未找到 grid=" +
+                            grid.javaClass.name,
+                        null
+                    )
+                }
+                continue
+            }
+            val longClickListener = readListener(
+                grid,
+                AdapterView.OnItemLongClickListener::class.java
+            ) as? AdapterView.OnItemLongClickListener
+            val count = runCatching { adapter.count }.getOrDefault(0)
+            if (count <= 0) continue
+            for (index in 0 until count) {
+                val itemView = createAdapterItemView(adapter, index, grid)
+                    ?: grid.getChildAt(index)
+                    ?: continue
+                val label = findToolLabel(itemView) ?: continue
+                val tool = ChatToolbarTools.byLabel(label) ?: continue
+                if (result.containsKey(tool.id)) continue
+                result[tool.id] = NativeToolTarget(
+                    tool = tool,
+                    gridRef = WeakReference(grid),
+                    itemView = itemView,
+                    index = index,
+                    clickListener = clickListener,
+                    longClickListener = longClickListener,
+                    icon = copyToolIcon(itemView, footer.resources)
+                )
+            }
+        }
+        if (result.isEmpty()) {
+            if (!binding.loggedEmptyGrid) {
+                binding.loggedEmptyGrid = true
+                logError(
+                    "抓取失败: 面板已存在但未解析到工具 grids=" + grids.size +
+                        " 请检查面板文字是否与已知工具名一致",
+                    null
+                )
+            }
+        } else {
+            binding.loggedNoPanel = false
+            binding.loggedNoGrid = false
+            binding.loggedNoListener = false
+            binding.loggedEmptyGrid = false
+        }
+        return result
+    }
+
+    private fun findAppPanel(footer: View): View? {
+        val getter = runCatching {
+            KavaReflector.findMethodRecursive(footer.javaClass, "getAppPanel")
+        }.getOrNull()
+        val fromGetter = runCatching { KavaReflector.invoke(getter, footer) as? View }.getOrNull()
+        if (fromGetter != null) return fromGetter
+        return findFirstView(footer) { isClassNamed(it, APP_PANEL_CLASS) }
+    }
+
+    private fun findMMFlipper(appPanel: View): ViewGroup? {
+        val found = findFirstView(appPanel) { isClassNamed(it, MM_FLIPPER_CLASS) }
+        if (found is ViewGroup) return found
+        val fallback = findViewByChildIndexes(appPanel, 0, 0, 0)
+        if (fallback is ViewGroup && hasGridViewChild(fallback)) return fallback
+        return null
+    }
+
+    private fun hasGridViewChild(group: ViewGroup): Boolean {
+        for (index in 0 until group.childCount) {
+            if (group.getChildAt(index) is GridView) return true
+        }
+        return false
+    }
+
+    private fun createAdapterItemView(adapter: ListAdapter, index: Int, grid: GridView): View? {
+        return runCatching { adapter.getView(index, null, grid) }.getOrElse {
+            logDebug("读取面板 itemView 失败 index=" + index + ": " + (it.message ?: ""))
+            null
+        }
+    }
+
+    private fun findToolLabel(itemView: View): String? {
+        var matched: String? = null
+        forEachView(itemView) { view ->
+            if (matched != null) return@forEachView
+            val text = (view as? TextView)?.text?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty() && ChatToolbarTools.byLabel(text) != null) {
+                matched = text
+            }
+        }
+        return matched
+    }
+
+    private fun copyToolIcon(itemView: View, resources: Resources): Drawable? {
+        val imageView = findFirstView(itemView) { view ->
+            view is ImageView && view.drawable != null
+        } as? ImageView ?: return null
+        val drawable = imageView.drawable ?: return null
+        // 复制而不是复用：同一 Drawable 同时被原生面板和工具条使用会互相影响 bounds/alpha。
+        return runCatching {
+            drawable.constantState?.newDrawable(resources)?.mutate()
+        }.getOrNull()
+    }
+
+    /**
+     * 在 GridView 及父类里找类型可赋给 [target] 的监听器字段。
+     *
+     * 同一类可能同时存在“声明了但为空”的字段和真正生效的框架字段（AdapterView），
+     * 因此逐个读取，返回第一个非空值；只读字段类型，不依赖混淆后的字段名。
+     */
+    private fun readListener(grid: GridView, target: Class<*>): Any? {
+        var current: Class<*>? = grid.javaClass
+        while (current != null && current != Any::class.java) {
+            for (field in KavaReflector.declaredFields(current)) {
+                if (KavaReflector.isStatic(field)) continue
+                if (!target.isAssignableFrom(field.type)) continue
+                val value = runCatching { KavaReflector.readField(field, grid) }.getOrNull()
+                if (value != null) return value
+            }
+            current = current.superclass
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------------
+    // 点击分发
+    // ---------------------------------------------------------------------
+
+    private fun triggerNativeClick(toolId: String, target: NativeToolTarget) {
+        val grid = target.gridRef.get()
+        if (grid == null) {
+            logError("点击失败: GridView 已回收 tool=" + toolId, null)
+            return
+        }
+        runCatching {
+            target.clickListener.onItemClick(grid, target.itemView, target.index, 0)
+        }.onSuccess {
+            logDebug(
+                "点击原生工具: tool=" + toolId +
+                    " grid=" + grid.javaClass.simpleName +
+                    " index=" + target.index
+            )
+        }.onFailure {
+            logError(
+                "点击异常: tool=" + toolId +
+                    " index=" + target.index +
+                    " listener=" + target.clickListener.javaClass.name +
+                    ": " + (it.message ?: ""),
+                it
+            )
+        }
+    }
+
+    /** 系统拍摄不是独立面板项，等于长按 “相册” 项；微信只读 position，view 参数可以传 null。 */
+    private fun triggerSystemCamera(target: NativeToolTarget?) {
+        if (target == null) {
+            logError("系统拍摄失败: 面板中未找到相册项", null)
+            return
+        }
+        val listener = target.longClickListener
+        if (listener == null) {
+            logError("系统拍摄失败: OnItemLongClickListener 字段未找到", null)
+            return
+        }
+        runCatching { listener.onItemLongClick(null, null, 0, 0) }
+            .onSuccess { logDebug("系统拍摄: 已调用相册长按动作") }
+            .onFailure { logError("系统拍摄异常: " + (it.message ?: ""), it) }
+    }
+
+    // ---------------------------------------------------------------------
+    // 快捷回复
+    // ---------------------------------------------------------------------
+
+    private fun showQuickReplyDialog(binding: FooterBinding) {
+        val footer = binding.footer.get() ?: return
+        val activity = findActivity(footer.context)
+        if (activity == null || activity.isFinishing) {
+            logError("快捷回复失败: 未找到可用 Activity", null)
+            return
+        }
+        val replies = runCatching { ChatToolbarSettings.quickReplies(hostContext) }
+            .getOrDefault(emptyList())
+        if (replies.isEmpty()) {
+            logDebug("快捷回复: 尚未配置内容")
+            showDialogSafe(activity) {
+                AlertDialog.Builder(activity)
+                    .setTitle("快捷回复")
+                    .setMessage("还没有快捷回复。请在 Hchat 设置 > 聊天工具栏中添加。")
+                    .setPositiveButton("知道了", null)
+                    .show()
+            }
+            return
+        }
+        showDialogSafe(activity) {
+            AlertDialog.Builder(activity)
+                .setTitle("快捷回复")
+                .setItems(replies.toTypedArray()) { _, which ->
+                    val text = replies.getOrNull(which) ?: return@setItems
+                    safe("quick-reply-send", "快捷回复发送异常") {
+                        sendQuickReply(footer, text)
+                    }
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    }
+
+    private fun showDialogSafe(activity: Activity, block: () -> Unit) {
+        val shown = runCatching {
+            if (!activity.isFinishing) block()
+            true
+        }.getOrElse {
+            logError("快捷回复弹窗失败: " + (it.message ?: ""), it)
+            false
+        }
+        if (!shown) {
+            toast(activity, "快捷回复弹窗打开失败")
+        }
+    }
+
+    private fun sendQuickReply(footer: View, rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+        val talker = runCatching { WeChatApis.chatPage()?.currentTalker() }
+            .getOrNull().orEmpty()
+        if (talker.isBlank()) {
+            logError("快捷回复发送失败: 未获取当前会话 talker", null)
+            fillInputForManualSend(footer, text)
+            return
+        }
+        val sender = runCatching { WeChatApis.message().sender() }.getOrNull()
+        if (sender != null && sender.isAvailable) {
+            val ok = runCatching { sender.sendText(talker, text) }.getOrElse {
+                logError("快捷回复发送异常: talker=" + talker, it)
+                false
+            }
+            if (ok) {
+                logDebug("快捷回复发送成功: talker=" + talker + " len=" + text.length)
+                return
+            }
+            logError("快捷回复发送失败: sendText 返回 false talker=" + talker, null)
+        } else {
+            logError("快捷回复发送失败: 发消息 API 未就绪 talker=" + talker, null)
+        }
+        fillInputForManualSend(footer, text)
+    }
+
+    /**
+     * 发消息 API 不可用时的兜底：把内容写进当前输入框，只在能唯一识别 “发送” 按钮时点击；
+     * 识别不到就保留文本让用户手动发送，避免误点微信其他按钮。
+     */
+    private fun fillInputForManualSend(footer: View, text: String) {
+        val input = findFirstView(footer) { it is EditText } as? EditText
+        if (input == null) {
+            logError("快捷回复失败: footer 内未找到输入框，无法回填", null)
+            return
+        }
+        val filler = runCatching {
+            input.setText(text)
+            input.setSelection(input.text.length)
+        }
+        if (filler.isFailure) {
+            logError("快捷回复回填输入框异常: " + (filler.exceptionOrNull()?.message ?: ""), filler.exceptionOrNull())
+            return
+        }
+        logDebug("快捷回复已回填输入框 len=" + text.length)
+        if (!clickSendButtonIfUnique(footer)) {
+            toast(footer.context, "已填入输入框，请手动发送")
+        }
+    }
+
+    private fun clickSendButtonIfUnique(footer: View): Boolean {
+        val candidates = ArrayList<Button>()
+        forEachView(footer) { view ->
+            val button = view as? Button ?: return@forEachView
+            val label = button.text?.toString()?.trim().orEmpty()
+            if (label == "发送" && button.isShown && button.isEnabled) {
+                candidates.add(button)
+            }
+        }
+        if (candidates.size != 1) {
+            logError("未自动点击发送按钮: 候选=" + candidates.size, null)
+            return false
+        }
+        return runCatching {
+            candidates[0].performClick()
+            logDebug("已点击唯一发送按钮")
+            true
+        }.getOrElse {
+            logError("点击发送按钮异常: " + (it.message ?: ""), it)
+            false
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 设置变化
+    // ---------------------------------------------------------------------
+
+    private fun onSettingsChanged() {
+        if (destroyed) return
+        if (!isFeatureEnabled()) {
+            logDebug("设置关闭: 移除全部注入工具条")
+            removeAllToolbars()
+            return
+        }
+        if (!hooksInstalled) {
+            val ok = ensureHooksInstalled()
+            logDebug("设置开启: 安装 Hook ok=" + ok)
+            if (!ok) {
+                mainHandler.postDelayed({
+                    if (!destroyed && isFeatureEnabled()) onSettingsChanged()
+                }, INSTALL_RETRY_DELAY_MS)
+                return
+            }
+        }
+        rebuildAll("settings")
+    }
+
+    private fun rebuildAll(reason: String) {
+        val footerSnapshot = synchronized(knownFooters) { knownFooters.keys.toList() }
+        for (footer in footerSnapshot) {
+            if (!footer.isAttachedToWindow) continue
+            runCatching { bindFooter(footer, reason) }.onFailure {
+                logError("设置变更注入失败: " + (it.message ?: ""), it)
+            }
+        }
+        val bindingsSnapshot = synchronized(bindings) { bindings.keys.toList() }
+        for (footer in bindingsSnapshot) {
+            val binding = synchronized(bindings) { bindings[footer] } ?: continue
+            if (!isFeatureEnabled()) {
+                removeToolbarView(binding)
+                continue
+            }
+            runCatching { refreshBinding(binding, reason) }.onFailure {
+                logError("设置变更刷新失败: " + (it.message ?: ""), it)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 通用工具
+    // ---------------------------------------------------------------------
+
+    private fun isFeatureEnabled(): Boolean =
+        runCatching { ChatToolbarSettings.enabled(hostContext) }.getOrDefault(false)
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block()
+        else mainHandler.post(block)
+    }
+
+    private fun safe(stage: String, message: String, block: () -> Unit) {
+        runCatching(block).onFailure {
+            logError(stage + ": " + message + ": " + (it.message ?: ""), it)
+        }
+    }
+
+    private fun logDebug(message: String) {
+        HLog.d(TAG + " " + message)
+    }
+
+    private fun logError(message: String, throwable: Throwable?) {
+        HLog.e(TAG + " " + message, throwable)
+    }
+
+    private fun toast(context: Context, message: String) {
+        runOnMain {
+            runCatching {
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun findInputContainer(footer: View): ViewGroup? {
+        val preferred = findViewByChildIndexes(footer, 0, 1)
+        if (preferred is ViewGroup && preferred !== footer && containsEditText(preferred)) {
+            if (preferred !is LinearLayout || preferred.orientation == LinearLayout.VERTICAL) {
+                return preferred
+            }
+        }
+        val editText = findFirstView(footer) { it is EditText }
+        if (editText == null) return null
+        var best: ViewGroup? = null
+        var current: View? = editText
+        var depth = 0
+        while (current != null && current !== footer && depth < 32) {
+            if (current is LinearLayout && current.orientation == LinearLayout.VERTICAL) {
+                best = current
+            }
+            current = current.parent as? View
+            depth++
+        }
+        return best ?: editText.parent as? ViewGroup
+    }
+
+    private fun containsEditText(root: View): Boolean =
+        findFirstView(root) { it is EditText } != null
+
+    private fun findViewByChildIndexes(root: View, vararg indexes: Int): View? {
+        var current: View = root
+        for (index in indexes) {
+            current = (current as? ViewGroup)?.getChildAt(index) ?: return null
+        }
+        return current
+    }
+
+    private fun findFirstView(root: View, predicate: (View) -> Boolean): View? {
+        val stack = ArrayList<View>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val view = stack.removeAt(stack.lastIndex)
+            if (predicate(view)) return view
+            if (view is ViewGroup) {
+                for (index in view.childCount - 1 downTo 0) {
+                    stack.add(view.getChildAt(index))
+                }
+            }
+        }
+        return null
+    }
+
+    private inline fun forEachView(root: View, action: (View) -> Unit) {
+        val stack = ArrayList<View>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val view = stack.removeAt(stack.lastIndex)
+            action(view)
+            if (view is ViewGroup) {
+                for (index in view.childCount - 1 downTo 0) {
+                    stack.add(view.getChildAt(index))
+                }
+            }
+        }
+    }
+
+    private fun isClassNamed(view: View, target: String): Boolean {
+        var current: Class<*>? = view.javaClass
+        while (current != null && current != Any::class.java) {
+            if (current.name == target) return true
+            current = current.superclass
+        }
+        return false
+    }
+
+    private fun findActivity(context: Context?): Activity? {
+        var current = context
+        var depth = 0
+        while (current != null && depth < 10) {
+            if (current is Activity) return current
+            current = (current as? ContextWrapper)?.baseContext
+            depth++
+        }
+        return null
+    }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
+
+    private fun fallbackGlyph(toolId: String): String = when (toolId) {
+        ChatToolbarTools.QUICK_REPLY -> "回"
+        ChatToolbarTools.SYSTEM_CAMERA -> "拍"
+        "album" -> "册"
+        "camera" -> "拍"
+        "video_call" -> "视"
+        "voice_call" -> "话"
+        "transfer" -> "转"
+        "favorites" -> "收"
+        "location" -> "位"
+        "red_packet" -> "包"
+        "gift" -> "礼"
+        "voice_input" -> "音"
+        "solitaire" -> "龙"
+        "contact_card" -> "片"
+        "file" -> "件"
+        "music" -> "乐"
+        else -> "•"
+    }
+
+    // ---------------------------------------------------------------------
+
+    private class FooterBinding(val footer: WeakReference<View>) {
+        var toolbar: HorizontalScrollView? = null
+        var container: WeakReference<ViewGroup>? = null
+        var nativeToolCount = 0
+        var delayedRefreshScheduled = false
+        var lastMeasureRefreshAt = 0L
+        var loggedNoContainer = false
+        var loggedNoPanel = false
+        var loggedNoGrid = false
+        var loggedNoListener = false
+        var loggedEmptyGrid = false
+    }
+
+    private class NativeToolTarget(
+        val tool: ChatToolbarTool,
+        val gridRef: WeakReference<GridView>,
+        val itemView: View,
+        val index: Int,
+        val clickListener: AdapterView.OnItemClickListener,
+        val longClickListener: AdapterView.OnItemLongClickListener?,
+        val icon: Drawable?
+    )
 
     companion object {
         private const val TAG = "[Hchat:ChatToolbar]"
+        private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
+        private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
+        private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
+        private const val ALBUM_TOOL_ID = "album"
+        private const val TOOLBAR_VIEW_TAG = "HchatChatToolbarView"
+        private const val TOOLBAR_HEIGHT_DP = 44
+        private val TOOLBAR_TEXT_COLOR = 0xFF333333.toInt()
+        private const val MEASURE_REFRESH_INTERVAL_MS = 500L
+        private const val INSTALL_RETRY_DELAY_MS = 1500L
+        private val DELAYED_REFRESH_DELAYS_MS = longArrayOf(300L, 900L, 1800L, 3500L)
+
+        /** 存活运行时（弱引用）；设置页保存后通过 notifySettingsChanged 找到它们重建工具条。 */
+        private val liveRuntimes =
+            Collections.synchronizedMap(WeakHashMap<ChatToolbarRuntime, Boolean>())
 
         /** 设置保存后通知已安装的输入框重建工具栏。 */
         fun notifySettingsChanged(context: Context) {
-            HLog.d("$TAG 设置已更新")
+            val snapshot = synchronized(liveRuntimes) { liveRuntimes.keys.toList() }
+            HLog.d(TAG + " notifySettingsChanged: runtime=" + snapshot.size)
+            Handler(Looper.getMainLooper()).post {
+                snapshot.forEach { runtime ->
+                    runCatching { runtime.onSettingsChanged() }.onFailure {
+                        HLog.e(
+                            TAG + " 设置变更处理异常: " + (it.message ?: ""),
+                            it
+                        )
+                    }
+                }
+            }
         }
     }
 }

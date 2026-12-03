@@ -79,4 +79,20 @@ class ChatToolbarStoreTest {
         assertEquals(setOf("file"), ChatToolbarSettings.enabledIds(context))
         assertEquals(listOf("file"), ChatToolbarSettings.visibleTools(context).map { it.id })
     }
+
+    @Test
+    fun quickRepliesRoundTrip() {
+        assertTrue(ChatToolbarSettings.quickReplies(context).isEmpty())
+        val replies = listOf("收到", "稍后回复，有逗号,和换行\n第二行")
+        assertTrue(ChatToolbarSettings.saveQuickReplies(context, replies))
+        assertEquals(replies, ChatToolbarSettings.quickReplies(context))
+    }
+
+    @Test
+    fun quickRepliesSupportLegacyLineFormat() {
+        h.Hchat.preferences.HchatStorage.preferences(context, ChatToolbarSettings.PREFS_NAME).edit()
+            .putString(ChatToolbarSettings.KEY_QUICK_REPLIES, "第一行\n第二行\n")
+            .commit()
+        assertEquals(listOf("第一行", "第二行"), ChatToolbarSettings.quickReplies(context))
+    }
 }

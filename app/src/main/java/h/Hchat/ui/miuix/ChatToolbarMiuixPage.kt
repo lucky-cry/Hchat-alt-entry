@@ -24,6 +24,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarDisplayMode
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarRuntime
@@ -52,6 +56,9 @@ internal fun ChatToolbarMiuixPage(
         mutableStateListOf<String>().apply { addAll(ChatToolbarSettings.enabledIds(context)) }
     }
     var modeMenuVisible by remember { mutableStateOf(false) }
+    val quickReplies = remember { mutableStateListOf<String>().apply { addAll(ChatToolbarSettings.quickReplies(context)) } }
+    var quickReplyEditorVisible by remember { mutableStateOf(false) }
+    var quickReplyDraft by remember { mutableStateOf("") }
 
     fun resetDraft() {
         order.clear()
@@ -60,10 +67,12 @@ internal fun ChatToolbarMiuixPage(
         enabledIds.addAll(ChatToolbarTools.defaultEnabledIds)
         displayMode = ChatToolbarDisplayMode.ICON_AND_TEXT
         enabled = false
+        quickReplies.clear()
     }
 
     fun save() {
-        val ok = ChatToolbarSettings.save(context, enabled, displayMode, order, enabledIds.toSet())
+        val ok = ChatToolbarSettings.save(context, enabled, displayMode, order, enabledIds.toSet()) &&
+            ChatToolbarSettings.saveQuickReplies(context, quickReplies.toList())
         if (ok) {
             ChatToolbarRuntime.notifySettingsChanged(context)
             toast(context, "聊天工具栏已保存")
@@ -159,8 +168,73 @@ internal fun ChatToolbarMiuixPage(
                     }
                 }
             }
+            item {
+                SettingsCard {
+                    ActionRow(
+                        title = "编辑快捷回复",
+                        summary = if (quickReplies.isEmpty()) "还没有内容；添加后会出现在聊天工具栏的“快捷回复”中"
+                        else "已添加 " + quickReplies.size + " 条；聊天中点击“快捷回复”选择发送",
+                        onClick = { quickReplyEditorVisible = true }
+                    )
+                }
+            }
         }
     }
+    if (quickReplyEditorVisible) {
+        QuickReplyEditorDialog(
+            replies = quickReplies,
+            draft = quickReplyDraft,
+            onDraftChange = { quickReplyDraft = it },
+            onAdd = {
+                val text = quickReplyDraft.trim()
+                if (text.isNotEmpty()) {
+                    quickReplies.add(text)
+                    quickReplyDraft = ""
+                }
+            },
+            onDelete = { index -> if (index in quickReplies.indices) quickReplies.removeAt(index) },
+            onDismiss = { quickReplyEditorVisible = false; quickReplyDraft = "" }
+        )
+    }
+}
+
+@Composable
+private fun QuickReplyEditorDialog(
+    replies: MutableList<String>,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onAdd: () -> Unit,
+    onDelete: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "编辑快捷回复") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    label = { Text(text = "回复内容") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(text = "点击添加", modifier = Modifier.weight(1f))
+                    TextButton(onClick = onAdd) { Text(text = "添加") }
+                }
+                replies.forEachIndexed { index, reply ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = reply, modifier = Modifier.weight(1f), maxLines = 3)
+                        TextButton(onClick = { onDelete(index) }) { Text(text = "删除") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(text = "完成") } }
+    )
 }
 
 @Composable

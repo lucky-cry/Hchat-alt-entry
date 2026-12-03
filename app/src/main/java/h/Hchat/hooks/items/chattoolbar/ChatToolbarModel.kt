@@ -2,6 +2,7 @@ package h.Hchat.hooks.items.chattoolbar
 
 import android.content.Context
 import h.Hchat.preferences.HchatStorage
+import org.json.JSONArray
 
 /** 工具栏显示方式。 */
 enum class ChatToolbarDisplayMode(val value: String, val label: String) {
@@ -74,6 +75,22 @@ internal object ChatToolbarTools {
 
     fun byNativeType(type: Int): ChatToolbarTool? = nativeTypeToTool[type]
 
+    /**
+     * 按微信原生 “+” 面板 itemView 的可见文字识别工具。
+     *
+     * 只匹配 [nativeTools]：快捷回复与系统拍摄不是原生网格项，不能从面板文字反推。
+     * 目标版本（8.0.80 / 3220）使用中文微信，标签与 [nativeTools] 的 label 一致；
+     * 其他语言/版本未验证，未命中时运行时会记录日志并跳过该工具。
+     */
+    fun byLabel(label: String?): ChatToolbarTool? {
+        val key = label?.trim().orEmpty()
+        if (key.isEmpty()) return null
+        return labelToNativeTool[key]
+    }
+
+    private val labelToNativeTool: Map<String, ChatToolbarTool> =
+        nativeTools.associateBy { it.label }
+
     /** 默认启用的工具：快捷回复、系统拍摄、礼物默认关闭，其余开启。 */
     val defaultEnabledIds: Set<String> = all
         .filterNot { it.id in setOf(QUICK_REPLY, SYSTEM_CAMERA, "gift") }
@@ -88,6 +105,9 @@ internal object ChatToolbarSettings {
     const val KEY_DISPLAY_MODE = "display_mode"
     const val KEY_ORDER = "order"
     const val KEY_ENABLED_ITEMS = "enabled_items"
+
+    /** 快捷回复内容，JSON 字符串数组；设置页编辑入口由设置页补充。 */
+    const val KEY_QUICK_REPLIES = "quick_replies"
 
     fun enabled(context: Context): Boolean =
         HchatStorage.preferences(context, PREFS_NAME).getBoolean(KEY_ENABLE, false)
@@ -140,5 +160,40 @@ internal object ChatToolbarSettings {
             .putString(KEY_ORDER, normalizeOrder(order.joinToString(",")).joinToString(","))
             .putString(KEY_ENABLED_ITEMS, normalizeEnabled(enabledIds.joinToString(",")).joinToString(","))
             .commit()
+    }
+
+    /** 读取快捷回复列表；格式非法时回退为按行拆分的旧格式，不让异常影响聊天。 */
+    fun quickReplies(context: Context): List<String> {
+        val raw = HchatStorage.preferences(context, PREFS_NAME).getString(KEY_QUICK_REPLIES, null)
+        return decodeQuickReplies(raw)
+    }
+
+    /** 保存快捷回复列表（JSON 数组，允许内容包含逗号/换行）。 */
+    fun saveQuickReplies(context: Context, replies: List<String>): Boolean {
+        return HchatStorage.preferences(context, PREFS_NAME).edit()
+            .putString(KEY_QUICK_REPLIES, encodeQuickReplies(replies))
+            .commit()
+    }
+
+    internal fun encodeQuickReplies(replies: List<String>): String {
+        val array = JSONArray()
+        replies.map { it.trim() }.filter { it.isNotEmpty() }.forEach(array::put)
+        return array.toString()
+    }
+
+    internal fun decodeQuickReplies(raw: String?): List<String> {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return emptyList()
+        if (text.startsWith("[")) {
+            val parsed = runCatching {
+                val array = JSONArray(text)
+                (0 until array.length()).mapNotNull { index ->
+                    (array.opt(index) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        // 兼容非 JSON 的手写配置：一行一条。
+        return text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
     }
 }
