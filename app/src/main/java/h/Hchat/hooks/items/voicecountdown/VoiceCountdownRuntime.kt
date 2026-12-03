@@ -3,22 +3,22 @@ package h.Hchat.hooks.items.voicecountdown
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import h.Hchat.dexkit.locators.VoiceCountdownLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.utils.HLog
+import java.io.File
 import java.lang.ref.WeakReference
 import java.lang.reflect.Member
 import java.lang.reflect.Modifier
@@ -29,53 +29,59 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 语音播放倒计时运行时。
  *
- * 通过 Hook 框架 MediaPlayer 的播放生命周期感知语音播放，并在当前 Activity 底部浮层显示
- * "剩余 N″"。只跟踪短音频且来源像语音文件（voice2/.amr/.silk），避免影响音乐/视频。
- *
- * 约束：只 Hook framework 方法、不改微信业务逻辑；所有异常只写日志；Overlay 用弱引用并在
- * 暂停/停止/释放/结束时移除。
+ * 微信聊天语音并不走系统 MediaPlayer，而是 MicroMsg.SceneVoicePlayer。这里通过 DexKit 定位
+ * 其播放/停止/暂停入口（定位逻辑在 dexkit/locators，运行时不直接调用 DexKit），播放时按
+ * 语音文件时长在聊天页底部展示"剩余 N″"，停止/暂停/结束时移除。
  */
 class VoiceCountdownRuntime(private val context: FeatureContext) {
     @Volatile private var destroyed = false
+    @Volatile private var installed = false
+    @Volatile private var activeSource: String? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val hooked = Collections.newSetFromMap(ConcurrentHashMap<Member, Boolean>())
-    private val sources = Collections.synchronizedMap(WeakHashMap<MediaPlayer, String>())
-    private val playbacks = WeakHashMap<MediaPlayer, Playback>()
-    private var activePlayer: WeakReference<MediaPlayer>? = null
     private var overlay: TextView? = null
     private var overlayRoot: WeakReference<ViewGroup>? = null
     private var ticker: Runnable? = null
-    @Volatile private var installed = false
 
     init {
         synchronized(liveRuntimes) { liveRuntimes[this] = true }
     }
 
-    private data class Playback(
-        val startedAt: Long,
-        val durationMs: Int,
-        val source: String?
-    )
-
     @Synchronized
     fun install(): Boolean {
-        if (destroyed) return true
-        if (installed) return true
+        if (destroyed || installed) return true
         if (!VoiceCountdownSettings.enabled(context.hostContext())) {
             HLog.d(TAG + " 功能未开启，跳过安装")
             return true
         }
-        val start = hookMethod("start") { player -> onStarted(player) }
-        val pause = hookMethod("pause") { player -> onStopped(player, "pause") }
-        val stop = hookMethod("stop") { player -> onStopped(player, "stop") }
-        val reset = hookMethod("reset") { player -> onStopped(player, "reset") }
-        val release = hookMethod("release") { player -> onStopped(player, "release") }
-        hookSetDataSource()
+        val members = runCatching { VoiceCountdownLocators.findVoicePlayerMembers(context) }
+            .getOrElse {
+                HLog.e(TAG + " 定位语音播放器异常: " + (it.message ?: ""), it)
+                null
+            }
+        if (members == null) {
+            HLog.e(TAG + " 定位语音播放器失败（MicroMsg.SceneVoicePlayer 播放入口未找到）")
+            return false
+        }
+        val start = hook(members.start) { param -> onPlayStart(param) }
+        val stop = members.stop?.let { hook(it) { onPlayStop("stop") } } ?: false
+        val pause = members.pause?.let { method ->
+            hook(method) { param ->
+                val result = param.result as? Boolean
+                if (result != false) onPlayStop("pause")
+            }
+        } ?: false
+        val resume = members.resume?.let { method ->
+            hook(method) { param ->
+                val result = param.result as? Boolean
+                if (result != false) onPlayResume()
+            }
+        } ?: false
         installed = start
         HLog.d(
-            TAG + " 安装: start=" + start + " pause=" + pause + " stop=" + stop +
-                " reset=" + reset + " release=" + release
+            TAG + " 安装: start=" + start + " stop=" + stop + " pause=" + pause +
+                " resume=" + resume + " player=" + members.start.declaringClass.name
         )
         return installed
     }
@@ -85,48 +91,15 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         installed = false
         synchronized(liveRuntimes) { liveRuntimes.remove(this) }
         hideOverlay()
-        sources.clear()
-        synchronized(playbacks) { playbacks.clear() }
-        activePlayer = null
     }
 
-    private fun hookMethod(name: String, onAfter: (MediaPlayer) -> Unit): Boolean {
-        val method = runCatching {
-            MediaPlayer::class.java.declaredMethods.firstOrNull {
-                it.name == name && it.parameterTypes.isEmpty()
-            }
-        }.getOrNull() ?: run {
-            HLog.e(TAG + " Hook 未找到 MediaPlayer." + name)
-            return false
-        }
-        return hook(method) {
-            val player = it.thisObject as? MediaPlayer ?: return@hook
-            onAfter(player)
-        }
-    }
-
-    private fun hookSetDataSource() {
-        runCatching {
-            MediaPlayer::class.java.declaredMethods
-                .filter { it.name == "setDataSource" && it.parameterTypes.size == 1 &&
-                    it.parameterTypes[0] == String::class.java }
-                .forEach { method ->
-                    hook(method) {
-                        val player = it.thisObject as? MediaPlayer ?: return@hook
-                        val path = it.args?.getOrNull(0) as? String ?: return@hook
-                        sources[player] = path
-                    }
-                }
-        }.onFailure { HLog.e(TAG + " 安装 setDataSource Hook 失败: " + (it.message ?: ""), it) }
-    }
-
-    private fun hook(method: Member, onAfter: (HookParam) -> Unit): Boolean {
-        if (method is java.lang.reflect.Method &&
-            (Modifier.isAbstract(method.modifiers) || method.declaringClass.isInterface)
+    private fun hook(member: Member, onAfter: (HookParam) -> Unit): Boolean {
+        if (member is java.lang.reflect.Method &&
+            (Modifier.isAbstract(member.modifiers) || member.declaringClass.isInterface)
         ) return false
-        if (!hooked.add(method)) return true
+        if (!hooked.add(member)) return true
         return runCatching {
-            HookRegistry.get().hook(method, object : HookCallback {
+            HookRegistry.get().hook(member, object : HookCallback {
                 override fun after(param: HookParam) {
                     runCatching { onAfter(param) }.onFailure {
                         HLog.e(TAG + " 回调异常: " + (it.message ?: ""), it)
@@ -135,61 +108,70 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             })
             true
         }.getOrElse {
-            hooked.remove(method)
-            HLog.e(TAG + " Hook 安装失败: " + method + " " + (it.message ?: ""), it)
+            hooked.remove(member)
+            HLog.e(TAG + " Hook 安装失败: " + member + " " + (it.message ?: ""), it)
             false
         }
     }
 
-    private fun onStarted(player: MediaPlayer) {
+    private fun onPlayStart(param: HookParam) {
         if (!VoiceCountdownSettings.enabled(context.hostContext())) return
-        val duration = runCatching { player.duration }.getOrDefault(0)
-        val source = sources[player]
-        if (!VoiceCountdownModel.looksLikeVoice(duration, source)) {
-            HLog.d(TAG + " 忽略非语音播放: duration=" + duration + " source=" + (source ?: "null"))
+        val result = param.result as? Boolean
+        if (result == false) return
+        val args = param.args ?: return
+        val raw = args.getOrNull(0) as? String ?: return
+        if (raw.isBlank()) return
+        activeSource = raw
+        val duration = resolveDuration(raw)
+        if (duration <= 0) {
+            HLog.d(TAG + " 忽略播放（无法确定语音时长）: file=" + raw)
             return
         }
-        val playback = Playback(SystemClock.elapsedRealtime(), duration, source)
-        synchronized(playbacks) { playbacks[player] = playback }
-        activePlayer = WeakReference(player)
-        HLog.d(TAG + " 开始倒计时: duration=" + duration + " source=" + (source ?: "null"))
+        HLog.d(TAG + " 开始倒计时: file=" + raw + " duration=" + duration)
         showOverlay(duration)
-        startTicker(player)
+        startTicker(duration)
     }
 
-    private fun onStopped(player: MediaPlayer, reason: String) {
-        val playback = synchronized(playbacks) { playbacks.remove(player) }
-        val active = activePlayer?.get()
-        if (playback == null || (active != null && active !== player)) {
-            hideOverlayIfPlayer(player, reason)
-            return
-        }
-        HLog.d(TAG + " 停止倒计时: reason=" + reason + " source=" + (playback.source ?: "null"))
-        activePlayer = null
+    private fun onPlayStop(reason: String) {
+        if (activeSource == null) return
+        HLog.d(TAG + " 停止倒计时: reason=" + reason + " file=" + activeSource)
+        activeSource = null
         hideOverlay()
     }
 
-    private fun hideOverlayIfPlayer(player: MediaPlayer, reason: String) {
-        if (activePlayer?.get() === player) {
-            HLog.d(TAG + " 停止倒计时: reason=" + reason)
-            activePlayer = null
-            hideOverlay()
-        }
+    private fun onPlayResume() {
+        if (activeSource == null) return
+        val duration = resolveDuration(activeSource.orEmpty())
+        if (duration <= 0) return
+        HLog.d(TAG + " 恢复倒计时: file=" + activeSource + " duration=" + duration)
+        showOverlay(duration)
+        startTicker(duration)
     }
 
-    private fun startTicker(player: MediaPlayer) {
+    private fun resolveDuration(fileName: String): Int {
+        val candidates = buildList {
+            add(fileName)
+            runCatching { File(fileName).name }.getOrNull()?.takeIf { it != fileName }?.let(::add)
+        }
+        return candidates.firstNotNullOfOrNull { name ->
+            runCatching { WeChatApis.media()?.voices()?.storedDurationMillis(name) }
+                .getOrNull()
+                ?.takeIf { it in 500..VoiceCountdownModel.MAX_VOICE_DURATION_MS }
+        }?.takeIf { it > 0 } ?: 0
+    }
+
+    private fun startTicker(durationMs: Int) {
         stopTicker()
+        val startedAt = SystemClock.elapsedRealtime()
         val runnable = object : Runnable {
             override fun run() {
-                val playback = synchronized(playbacks) { playbacks[player] } ?: return
-                val elapsed = SystemClock.elapsedRealtime() - playback.startedAt
-                val remaining = VoiceCountdownModel.remainingMillis(elapsed, playback.durationMs)
-                val text = VoiceCountdownModel.formatRemaining(remaining)
-                val view = overlay ?: return
-                view.text = text
+                if (destroyed || activeSource == null) return
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                val remaining = VoiceCountdownModel.remainingMillis(elapsed, durationMs)
+                overlay?.text = VoiceCountdownModel.formatRemaining(remaining)
                 if (remaining <= 0L) {
                     HLog.d(TAG + " 倒计时结束")
-                    onStopped(player, "finished")
+                    onPlayStop("finished")
                     return
                 }
                 main.postDelayed(this, TICK_MS)
@@ -206,7 +188,8 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
 
     private fun showOverlay(durationMs: Int) {
         main.post {
-            val activity = runCatching { WeChatApis.currentActivity()?.currentActivity() }.getOrNull()
+            val activity = runCatching { WeChatApis.currentActivity()?.currentActivity() as? Activity }
+                .getOrNull()
             if (activity == null || activity.isFinishing || activity.isDestroyed) {
                 HLog.d(TAG + " 当前没有可用 Activity，跳过浮层")
                 return@post
@@ -260,6 +243,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         if (destroyed) return
         if (!VoiceCountdownSettings.enabled(context.hostContext())) {
             HLog.d(TAG + " 设置关闭，隐藏浮层")
+            activeSource = null
             hideOverlay()
             return
         }
@@ -275,7 +259,6 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         private val liveRuntimes =
             Collections.synchronizedMap(WeakHashMap<VoiceCountdownRuntime, Boolean>())
 
-        /** 设置页保存后通知运行时补装/停止。 */
         fun notifySettingsChanged() {
             val snapshot = synchronized(liveRuntimes) { liveRuntimes.keys.toList() }
             Handler(Looper.getMainLooper()).post {
