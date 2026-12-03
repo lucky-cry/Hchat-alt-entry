@@ -220,10 +220,6 @@ internal object HchatExtraMessageResolver {
         }
     }
 
-    private fun messageNestedFields(type: Class<*>): List<Field> {
-        return messageNestedFieldCache.getOrPut(type) { fieldsRecursive(type) }
-    }
-
     private fun fieldsRecursive(clazz: Class<*>?): List<Field> {
         val fields = ArrayList<Field>()
         var current = clazz

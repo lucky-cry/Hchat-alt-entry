@@ -8,7 +8,6 @@ import java.lang.reflect.Method
 
 /** 消息详情 Hook 的安装与分发，不持有 HchatExtra 的详情渲染逻辑。 */
 internal class MessageDetailsHookInstaller(
-    private val context: FeatureContext,
     private val logger: (String, Throwable?) -> Unit,
     private val locator: MessageBindLocator,
     private val listener: MessageDetailsHookListener

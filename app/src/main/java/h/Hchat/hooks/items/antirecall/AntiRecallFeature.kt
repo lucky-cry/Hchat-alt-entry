@@ -371,7 +371,6 @@ class AntiRecallFeature : BaseFeature() {
                 }
             }
             val installed = MessageDetailsHookInstaller(
-                context,
                 { message, error -> logError(message, error) },
                 locator,
                 listener

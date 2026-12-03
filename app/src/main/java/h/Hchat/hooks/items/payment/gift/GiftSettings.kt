@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import h.Hchat.preferences.HchatStorage
 
 class GiftSettings @JvmOverloads constructor(
-    private val classLoader: ClassLoader,
     private val hostContext: Context? = null
 ) {
     fun isEnabled(): Boolean = getBoolean(KEY_ENABLE, false)

@@ -892,58 +892,6 @@ internal class MomentsFakeForwardRuntime(
         method.declaringClass.name.startsWith("com.tencent.mm.plugin.sns.ui.listener.")
 
     @Synchronized
-    private fun installQueryDiagnostic(): Boolean {
-        if (queryDiagnosticInstalled) return true
-        val runtimeKey = DexMethodCache.runtimeKey(context.hostContext(), context.hostClassLoader())
-        val cached = DexMethodCache.load(cachePrefs, runtimeKey, context.hostClassLoader(), CACHE_USER_QUERY)
-        val method = cached?.takeIf(::isUserQueryMethod) ?: runCatching {
-            SnsLocators.findUserQuery(context, ::isUserQueryMethod)
-        }.getOrNull() ?: return false
-        val cachedPredicate = DexMethodCache.load(
-            cachePrefs,
-            runtimeKey,
-            context.hostClassLoader(),
-            CACHE_USER_QUERY_PREDICATE
-        )
-        val predicate = cachedPredicate?.takeIf(::isUserQueryPredicateMethod) ?: runCatching {
-            SnsLocators.findUserQueryPredicate(context, ::isUserQueryPredicateMethod)
-        }.getOrNull() ?: return false
-        val cachedTimeline = DexMethodCache.load(
-            cachePrefs,
-            runtimeKey,
-            context.hostClassLoader(),
-            CACHE_TIMELINE_QUERY
-        )
-        val timeline = cachedTimeline?.takeIf(::isTimelineQueryCallback) ?: runCatching {
-            SnsLocators.findTimelineQuery(context, ::isTimelineQueryCallback)
-        }.getOrNull() ?: return false
-        DexMethodCache.save(cachePrefs, runtimeKey, CACHE_USER_QUERY, method)
-        DexMethodCache.save(cachePrefs, runtimeKey, CACHE_USER_QUERY_PREDICATE, predicate)
-        DexMethodCache.save(cachePrefs, runtimeKey, CACHE_TIMELINE_QUERY, timeline)
-        queryPredicateMethod = predicate
-        if (!userQueryDiagnosticInstalled) {
-            userQueryDiagnosticInstalled = runCatching {
-                HookRegistry.get().hook(KavaReflector.accessible(method) ?: method, object : HookCallback {
-                    override fun after(param: HookParam) {
-                        logUserQueryDiagnostic(param)
-                    }
-                })
-                true
-            }.onFailure { logger("朋友圈伪转发个人页查询诊断安装失败", it) }.getOrDefault(false)
-        }
-        if (!timelineQueryDiagnosticInstalled) {
-            timelineQueryDiagnosticInstalled = runCatching {
-                HookRegistry.get().hook(KavaReflector.accessible(timeline) ?: timeline, object : HookCallback {
-                    override fun after(param: HookParam) {
-                        logTimelineQueryDiagnostic(param)
-                    }
-                })
-                true
-            }.onFailure { logger("朋友圈伪转发发现页查询诊断安装失败", it) }.getOrDefault(false)
-        }
-        queryDiagnosticInstalled = userQueryDiagnosticInstalled && timelineQueryDiagnosticInstalled
-        return queryDiagnosticInstalled
-    }
 
     private fun isUserQueryMethod(method: Method): Boolean {
         return !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&

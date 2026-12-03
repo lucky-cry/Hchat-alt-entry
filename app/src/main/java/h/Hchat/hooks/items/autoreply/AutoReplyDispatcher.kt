@@ -52,12 +52,6 @@ internal object AutoReplyDispatcher {
 private val executor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "Hchat-AutoReply").apply { isDaemon = true }
 }
-private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
-    Thread(runnable, "Hchat-AutoReply-Timer").apply { isDaemon = true }
-}
-private val httpClient = OkHttpClient.Builder()
-    .pingInterval(30, TimeUnit.SECONDS)
-    .build()
 private const val XIAOZHI_MCP_SESSION_TTL_MS = 10 * 60 * 1000L
 private const val XIAOZHI_MCP_RECONNECT_MS = 30_000L
 private const val XIAOZHI_MAX_VOICE_SEGMENTS_BEFORE_MERGE = 3

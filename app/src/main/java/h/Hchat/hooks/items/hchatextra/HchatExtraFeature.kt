@@ -125,8 +125,6 @@ private class HchatExtraHooker(
     )
     private val methodPrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_extra_method_cache")
     private val hookedClasses = Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
-    private val itemMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val messageDetailsBindStates = ThreadLocal<ArrayDeque<MessageDetailsBindState>>()
     @Volatile private var messageDetailsConfig = MessageDetailsConfigStore.read(prefs)
     @Volatile private var hideSelfAvatar = hideAvatarPrefs.getBoolean(
@@ -325,7 +323,6 @@ private class HchatExtraHooker(
 
     fun installMessageDetails(): Boolean {
         return MessageDetailsHookInstaller(
-            context,
             logger,
             bindLocator,
             object : MessageDetailsHookListener {
@@ -661,11 +658,7 @@ private class HchatExtraHooker(
 
         /** 记录上次布局参数签名，命中时跳过 setLayoutParams 与同步测量。 */
         private const val TAG_MESSAGE_DETAILS_LAYOUT = 0x4A484354
-            private val MESSAGE_DETAILS_TOKEN_PATTERN = Regex("\\$\\{([A-Za-z][A-Za-z0-9]*)\\}|\\$([A-Za-z][A-Za-z0-9]*)")
-        private val DEFAULT_MESSAGE_DETAILS_TIME_FORMATTER =
-            DateTimeFormatter.ofPattern(HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT)
-            private val RED_PACKET_TIME_SECONDS_RANGE = 1_262_304_000L..4_102_444_800L
-        private val RED_PACKET_TIME_MILLIS_RANGE = 1_262_304_000_000L..4_102_444_800_000L
+                private val RED_PACKET_TIME_MILLIS_RANGE = 1_262_304_000_000L..4_102_444_800_000L
         private const val PREF_PROFILE_ID = "hchat_profile_id"
         private const val MESSAGE_DETAILS_MAX_RETRY = 2
 
@@ -689,8 +682,6 @@ private class HchatExtraHooker(
             HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT,
             HchatExtraSettings.KEY_MESSAGE_DETAILS_TIME_FORMAT
         )
-        private val MESSAGE_DETAILS_CONFIG_KEYS = MESSAGE_DETAILS_COLOR_KEYS + MESSAGE_DETAILS_REBIND_KEYS + setOf(
-            HchatExtraSettings.KEY_MESSAGE_DETAILS
-        )
     }
 }
+

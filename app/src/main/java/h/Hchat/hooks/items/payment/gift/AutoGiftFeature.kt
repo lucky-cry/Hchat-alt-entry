@@ -34,7 +34,7 @@ class AutoGiftFeature : BaseFeature() {
                     context.hostContext(),
                     context.hostClassLoader(),
                     context.dexFinder(),
-                    GiftSettings(context.hostClassLoader(), context.hostContext())
+                    GiftSettings(context.hostContext())
                 ).also { hooker = it }
                 for (subscription in localHooker.hookAll()) {
                     trackSubscription(subscription)
