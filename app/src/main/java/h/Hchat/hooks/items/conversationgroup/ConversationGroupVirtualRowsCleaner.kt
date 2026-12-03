@@ -20,7 +20,13 @@ internal object ConversationGroupVirtualRowsCleaner {
                     ?.let(existing::add)
             }
         }
-        (existing - desiredTalkers).forEach { talker ->
+        val obsolete = existing - desiredTalkers
+        if (existing.isNotEmpty() || obsolete.isNotEmpty()) {
+            h.Hchat.utils.HLog.d(
+                "[Hchat:ConversationGroup] 虚拟行清理: existing=" + existing.size + " removed=" + obsolete.size
+            )
+        }
+        obsolete.forEach { talker ->
             removeAvatarSource(talker)
             runCatching { WeChatApis.conversations()?.deleteConversation(talker) }
             database.delete("rconversation", "username=?", arrayOf(talker))
