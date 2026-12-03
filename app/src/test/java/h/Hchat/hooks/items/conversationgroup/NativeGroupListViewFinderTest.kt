@@ -59,6 +59,22 @@ class NativeGroupListViewFinderTest {
         assertTrue(NativeGroupListViewFinder.find(null).isEmpty())
     }
 
+    private class FakeRecyclerView(context: Context) : View(context)
+
+    @Test
+    fun detectsRecyclerViewByClassName() {
+        val root = FrameLayout(context)
+        root.addView(FakeRecyclerView(context))
+        assertTrue(NativeGroupListViewFinder.hasRecyclerView(FakeFragment(null, root)))
+    }
+
+    @Test
+    fun noRecyclerViewWhenOnlyLists() {
+        val root = FrameLayout(context).apply { addView(ListView(context)) }
+        assertTrue(!NativeGroupListViewFinder.hasRecyclerView(FakeFragment(null, root)))
+        assertTrue(!NativeGroupListViewFinder.hasRecyclerView(null))
+    }
+
     private class FakeFragment(
         val appbrandMessageLV: ListView?,
         private val view: View?
