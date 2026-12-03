@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal object ConversationTabsRuntime {
     private const val TAG = "[Hchat:ConversationTabs]"
     private const val ROOT_TAG = "hchat:conversation-tabs-root"
+    private const val GEOMETRY_SUPPRESS_MS = 400L
     private const val HOST_TAG_ID = 0x48435401
     private const val MAIN_VIEW_CLASS = "com.tencent.mm.ui.conversation.MainUIView"
     private const val CONTENT_ID_NAME = "jlt"
@@ -349,7 +350,10 @@ internal object ConversationTabsRuntime {
         // 首页列表的 topMargin 直接等于标签栏高度；不要累加原生页可能留下的
         // 旧 topMargin，否则空分类/切换分类后会把列表推出一大块空白。
         val desired = stripHeight
-        if (desired != current) {
+        val suppressGeometry = System.currentTimeMillis() < suppressGeometryUntil
+        if (desired != current && suppressGeometry) {
+            HLog.d("$TAG 几何调整被抑制: current=" + current + " desired=" + desired)
+        } else if (desired != current) {
             listParams.topMargin = desired
             host.appliedTopMargin = desired
             list.layoutParams = listParams
@@ -496,8 +500,15 @@ internal object ConversationTabsRuntime {
         }
     }
 
+    @Volatile
+    private var suppressGeometryUntil = 0L
+
     private fun select(id: String) {
         if (id == selectedId || config.tabs.none { it.id == id }) return
+        // 切换标签后微信会重建/刷新会话列表，期间重复应用 topMargin 会让首页整体
+        // 下移再回弹（表现为"下拉小程序只拉一半又松开"）。短暂抑制几何调整。
+        suppressGeometryUntil = System.currentTimeMillis() + GEOMETRY_SUPPRESS_MS
+        HLog.d("$TAG 标签切换: 抑制几何调整 " + GEOMETRY_SUPPRESS_MS + "ms id=" + id)
         if (selectedId == "unread" && id != "unread") {
             liveHosts().forEach { host ->
                 beginTemporaryAnimatorDisable(host.list ?: findConversationList(host.root))
