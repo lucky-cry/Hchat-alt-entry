@@ -13,15 +13,35 @@ internal object ConversationGroupRowPreview {
         contacts: WeChatContactApi?
     ): String {
         val formatted = formatContent(content, msgType, chatId, contacts)
-        val generic = formatted.isBlank() || formatted == "会话" || formatted == "群聊" || formatted == "[消息]"
+        val body = formatted.substringAfterLast(": ")
+        val generic = formatted.isBlank() || body == "会话" || body == "群聊" || body == "[消息]"
         if (!generic) return formatted
-        val digest = nativeDigest.trim()
-        if (digest.isBlank()) return formatted
-        if (chatId.endsWith("@chatroom") && digestUser.isNotBlank()) {
-            val sender = resolveSenderName(chatId, digestUser, contacts).ifBlank { digestUser }
-            return if (digest.startsWith(sender)) digest else sender + ": " + digest
+        val group = chatId.endsWith("@chatroom")
+        val sender = if (group && digestUser.isNotBlank()) {
+            resolveSenderName(chatId, digestUser, contacts).ifBlank { digestUser }
+        } else ""
+        val digest = nativeDigest.trim().let { raw ->
+            if (raw.isBlank()) {
+                ""
+            } else if (raw.contains('%') && sender.isNotBlank()) {
+                raw.replace("%1\$s", sender).replace("%s", sender)
+            } else {
+                raw
+            }
         }
-        return digest
+        val resolved = digest.ifBlank { inferTypeLabel(content, msgType) ?: formatted.substringAfterLast(": ") }
+        return if (group && sender.isNotBlank() && !resolved.startsWith(sender)) sender + ": " + resolved else resolved
+    }
+
+    private fun inferTypeLabel(content: String, msgType: Int): String? {
+        return when {
+            msgType == 3 || content.contains("<img", ignoreCase = true) -> "[图片]"
+            msgType == 34 || content.contains("<voicemsg", ignoreCase = true) -> "[语音]"
+            msgType == 43 || msgType == 62 || content.contains("<videomsg", ignoreCase = true) -> "[视频]"
+            msgType == 47 || content.contains("<emoji", ignoreCase = true) -> "[动画表情]"
+            msgType == 48 || content.contains("<location", ignoreCase = true) -> "[位置]"
+            else -> null
+        }
     }
 
     fun formatContent(

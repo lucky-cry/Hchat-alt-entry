@@ -316,6 +316,10 @@ internal object ConversationGroupClickBridge {
                     // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
                     // 新消息预览都能立即落到微信首页。
                     ConversationGroupRuntime.syncAsync(activity)
+                    // 返回首页时微信可能只更新行内容而不重排；强制让首页投影重读 SQL，
+                    // 否则分组行会保持旧顺序，直到用户滑动触发原生重查询。
+                    ConversationGroupHomeProjection.refresh()
+                    HLog.d("$TAG Launcher onResume 刷新首页分组顺序")
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
                         activeGroupTalkers[activity]?.let { talker ->
@@ -763,6 +767,14 @@ internal object ConversationGroupClickBridge {
                     digestUser = (detail["digestUser"] as? String).orEmpty(),
                     chatId = id,
                     contacts = contacts
+                )
+                HLog.d(
+                    "$TAG 分组行摘要: id=" + id +
+                        " msgType=" + (detail["msgType"] ?: "null") +
+                        " digest=" + (detail["digest"] ?: "null") +
+                        " digestUser=" + (detail["digestUser"] ?: "null") +
+                        " content=" + (detail["content"] as? String).orEmpty().take(80) +
+                        " -> " + digest
                 )
                 val conversationTime = (detail["conversationTime"] as? Number)?.toLong() ?: 0L
                 val unread = maxOf(

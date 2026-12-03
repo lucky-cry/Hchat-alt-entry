@@ -81,4 +81,42 @@ class ConversationGroupRowPreviewTest {
         assertTrue(preview.startsWith("小叮当: "))
         assertTrue(preview.contains("@Lily-莉莉 好"))
     }
+
+    @Test
+    fun emptyDigestInfersImageLabelFromType() {
+        val preview = ConversationGroupRowPreview.preview(
+            content = "<msg><img/></msg>",
+            msgType = 0,
+            nativeDigest = "",
+            digestUser = "wxid_mr",
+            chatId = "123@chatroom",
+            contacts = null
+        )
+        assertEquals("wxid_mr: [图片]", preview)
+    }
+
+    @Test
+    fun digestTemplatePercentIsReplacedWithSender() {
+        val preview = ConversationGroupRowPreview.preview(
+            content = "<msg></msg>",
+            msgType = 0,
+            nativeDigest = "%s: [图片]",
+            digestUser = "wxid_mr",
+            chatId = "123@chatroom",
+            contacts = null
+        )
+        assertEquals("wxid_mr: [图片]", preview)
+    }
+
+    @Test
+    fun inferredVoiceAndVideoLabels() {
+        assertEquals(
+            "wxid_mr: [语音]",
+            ConversationGroupRowPreview.preview("<msg><voicemsg/></msg>", 0, "", "wxid_mr", "1@chatroom", null)
+        )
+        assertEquals(
+            "wxid_mr: [视频]",
+            ConversationGroupRowPreview.preview("<msg><videomsg/></msg>", 0, "", "wxid_mr", "1@chatroom", null)
+        )
+    }
 }

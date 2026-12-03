@@ -3,6 +3,7 @@ package h.Hchat.hooks.items.conversationgroup
 import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
+import h.Hchat.utils.HLog
 
 /** 分组列表排序辅助。 */
 internal object ConversationGroupReorderSupport {
@@ -112,7 +113,7 @@ internal object ConversationGroupReorderSupport {
             (row[usernameIndex]?.toString().orEmpty()) to
                 ((row.getOrNull(timeIndex) as? Number)?.toLong() ?: 0L)
         }
-        val ranks = siblings
+        val ordered = siblings
             .sortedWith(Comparator { left, right ->
                 if (left.pinned != right.pinned) return@Comparator if (left.pinned) -1 else 1
                 if (left.pinned) return@Comparator left.order.compareTo(right.order)
@@ -121,6 +122,10 @@ internal object ConversationGroupReorderSupport {
                 if (leftTime != rightTime) return@Comparator rightTime.compareTo(leftTime)
                 left.order.compareTo(right.order)
             })
+        HLog.d("[Hchat:ConversationGroup] 分组排序: " + ordered.map { group ->
+            virtualTalkerOf(group.id).takeLast(6) + "@" + (timeByTalker[virtualTalkerOf(group.id)] ?: 0L)
+        }.joinToString(", "))
+        val ranks = ordered
             .mapIndexed { index, group -> virtualTalkerOf(group.id) to index }
             .toMap()
         if (groupPositions.size <= 1) {
