@@ -105,7 +105,7 @@
    日志：`收到撤回事件: talker=... svrId=...`、`已标记撤回消息: ... keys=[...]`。
 3. **绑定后打标记**：消息行绑定/重进聊天页时恢复半透明 + "已撤回"徽标；
    日志：
-   - `独立绑定: adapter=false/true root=... hasMessage=true/false`（每行两条：item 绑定带消息，adapter 绑定需要按 position 反查）
+   - `总线绑定: root=... hasMessage=...`（来自 HchatExtra 的 `MessageRowBindBus`；防撤回只订阅总线，不自己安装绑定 Hook）
    - `绑定后标记撤回: key=... attached=true`
    - `绑定后标记跳过: key=... reason=stale-row/talker-mismatch`（同一行更晚的一次绑定覆盖了旧任务，正常）
    - `重放撤回标记: source=enter-450/enter-1200/recall bound=N styled=M`（N=当前绑定行数，M=本次真正上标记的行数）
