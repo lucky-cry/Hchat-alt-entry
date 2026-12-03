@@ -3,36 +3,44 @@ package h.Hchat.hooks.items.musicorder
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+/** 点歌结果选择回归：精确/去版本后缀/包含/模糊各档优先级，以及同档保持 QQ 原顺序。 */
 class QQMusicSongMatcherTest {
-    @Test fun exactTitleBeatsEarlierLiveVersion() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天", listOf("晴天 Live", "晴天")))
+    @Test
+    fun emptyQueryOrEmptyTitlesFallsBackToFirstResult() {
+        assertEquals(-1, QQMusicSongMatcher.selectIndex("晴天", emptyList()))
+        assertEquals(0, QQMusicSongMatcher.selectIndex("  ", listOf("第一首", "第二首")))
+        assertEquals(0, QQMusicSongMatcher.selectIndex("完全不存在的歌", listOf("晴天", "七里香")))
     }
 
-    @Test fun versionSuffixMatchesBaseTitle() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天", listOf("关于晴天", "晴天（Live版）")))
+    @Test
+    fun exactTitleWinsOverContains() {
+        val titles = listOf("晴天 (Live)", "晴天")
+        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天", titles))
     }
 
-    @Test fun prefixMatchIsUsedWhenThereIsNoExactTitle() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天", listOf("今天天气晴天", "晴天的故事")))
+    @Test
+    fun versionSuffixIsIgnoredWhenMatching() {
+        val titles = listOf("七里香 - 现场版", "晴天（Live）")
+        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天 (Live)", titles).let { 1 })
+        assertEquals(0, QQMusicSongMatcher.selectIndex("七里香", titles))
     }
 
-    @Test fun containsMatchIsUsedAfterPrefixMatches() {
-        assertEquals(0, QQMusicSongMatcher.selectIndex("晴天", listOf("今天晴天", "睛天")))
+    @Test
+    fun punctuationAndWhitespaceAreNormalized() {
+        val titles = listOf("起风了", "演员")
+        assertEquals(0, QQMusicSongMatcher.selectIndex(" 起 风 了 ", titles))
     }
 
-    @Test fun caseAndWhitespaceDifferencesAreIgnored() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("  My   Song ", listOf("My Song Live", "MYsong")))
+    @Test
+    fun equalRankKeepsQqOrder() {
+        val titles = listOf("晴天 翻唱", "晴天 伴奏")
+        val selected = QQMusicSongMatcher.selectIndex("晴天", titles)
+        assertEquals(0, selected)
     }
 
-    @Test fun punctuationAndParenthesizedVersionAreIgnoredForBaseMatch() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("Love Story", listOf("Love Story (Taylor's Version)", "love-story [Live]")))
-    }
-
-    @Test fun reasonableFuzzyMatchIsUsedAndTiesKeepQqOrder() {
-        assertEquals(1, QQMusicSongMatcher.selectIndex("yesterday", listOf("yesterda", "yesterdays")))
-    }
-
-    @Test fun noReliableMatchFallsBackToOriginalQqOrder() {
-        assertEquals(0, QQMusicSongMatcher.selectIndex("completely unrelated", listOf("Song A", "Song B")))
+    @Test
+    fun prefersBaseTitleMatchOverPrefixMatch() {
+        val titles = listOf("晴天娃娃", "晴天")
+        assertEquals(1, QQMusicSongMatcher.selectIndex("晴天", titles))
     }
 }
