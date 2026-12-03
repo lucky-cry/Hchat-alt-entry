@@ -20,6 +20,18 @@ internal object ConversationGroupRowMenuPopup {
     private const val WIDTH_DP = 200
     private const val ITEM_HEIGHT_DP = 50
 
+    enum class Action { REMOVE, MOVE, PIN, UNPIN, BOTTOM, UNBOTTOM }
+
+    data class Option(val action: Action, val label: String)
+
+    /** 行菜单选项（顺序即展示顺序），按当前置顶/置底状态切换文案。 */
+    fun options(pinned: Boolean, bottom: Boolean): List<Option> = listOf(
+        Option(Action.REMOVE, "移出"),
+        Option(Action.MOVE, "移至"),
+        if (pinned) Option(Action.UNPIN, "取消置顶") else Option(Action.PIN, "置顶聊天"),
+        if (bottom) Option(Action.UNBOTTOM, "取消置底") else Option(Action.BOTTOM, "置底聊天")
+    )
+
     fun show(activity: Activity, anchor: View, labels: List<String>, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed) return
         val density = activity.resources.displayMetrics.density

@@ -1,3 +1,21 @@
+## 可维护性验收状态（2026-12）
+
+目标口径：**只按"可维护、好排查"评判**，代码行数不再是门禁或拆分依据。
+
+| 项目 | 状态 |
+|---|---|
+| 规模门禁 | 已删除（只保留计数输出，不做限制） |
+| 按行数做的破坏性拆分 | 已合并：CustomNotificationSupport / MessageForwardSupport / VoiceForwardSupport / ScriptPluginAgentWorkspaceSupport / LinkParseGallerySupport / HchatExtraHookSupport / ScriptPluginProtobufSupport 等 |
+| DexKit 直调 | 门禁守死，当前 0（locators 之外不允许） |
+| 源码切片测试 | 5 → 4（发文本定位迁移为 Gradle 单测） |
+| 新增 Gradle 单测 | 反撤回键、消息屏蔽规则/配置、自动转发配置、点歌匹配、音频错误码、PCM 截取、分组父级规划、分组列表查找、分组行菜单、关键词替换、发文本定位等 |
+| 功能生命周期 | 后台异步 Hook 必须自检功能开关；进入场景时清理视图标记；Hook 归属表见 FEATURE_FRAMEWORK |
+| 日志与诊断 | 防撤回/朋友圈防撤回/消息自动转发/自动收款/点歌等关键路径日志；崩溃捕获测试版默认开启 + 崩溃记录单独导出；日志关键字见 DEBUGGING |
+| 文档 | MODULE_MAP 自动生成并在 CI 校验；DEBUGGING 含四步排查法、故障路径、案例库；SMOKE_TEST 覆盖主要功能 |
+| CI | 每次 push 绿：门禁 + 模块索引 + assembleRelease |
+
+残留风险（明确记录，不隐藏）：4 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位、语音兼容），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
+
 # Hchat 可维护性契约
 
 本文管"怎么改不腐烂"；功能怎么写见 [FEATURE_FRAMEWORK.md](FEATURE_FRAMEWORK.md)，单个坑的历史见 [TECH_RETROSPECTIVE.md](TECH_RETROSPECTIVE.md)。

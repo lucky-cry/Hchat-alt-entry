@@ -549,29 +549,16 @@ internal object ConversationGroupClickBridge {
         return ok
     }
 
-    private enum class GroupRowMenuAction { REMOVE, MOVE, PIN, UNPIN, BOTTOM, UNBOTTOM }
-
     /** 自绘分组页没有微信原生菜单，长按行时弹模块自己的快捷菜单（微信菜单观感）。 */
     private fun showGroupRowMenu(activity: Activity, anchor: View, groupTalker: String, groupId: String, conversationId: String) {
         if (activity.isFinishing || activity.isDestroyed) return
         val group = ConversationGroupStore.load(activity).firstOrNull { it.id == groupId } ?: return
         val pinned = conversationId in group.pinnedConversationIds
         val bottom = conversationId in group.bottomConversationIds
-        val labels = listOf(
-            "移出",
-            "移至",
-            if (pinned) "取消置顶" else "置顶聊天",
-            if (bottom) "取消置底" else "置底聊天"
-        )
-        val actions = listOf(
-            GroupRowMenuAction.REMOVE,
-            GroupRowMenuAction.MOVE,
-            if (pinned) GroupRowMenuAction.UNPIN else GroupRowMenuAction.PIN,
-            if (bottom) GroupRowMenuAction.UNBOTTOM else GroupRowMenuAction.BOTTOM
-        )
-        ConversationGroupRowMenuPopup.show(activity, anchor, labels) { index ->
-            val action = actions.getOrNull(index) ?: return@show
-            performGroupRowAction(activity, groupTalker, groupId, conversationId, action)
+        val options = ConversationGroupRowMenuPopup.options(pinned, bottom)
+        ConversationGroupRowMenuPopup.show(activity, anchor, options.map { it.label }) { index ->
+            val option = options.getOrNull(index) ?: return@show
+            performGroupRowAction(activity, groupTalker, groupId, conversationId, option.action)
         }
     }
 
@@ -580,22 +567,22 @@ internal object ConversationGroupClickBridge {
         groupTalker: String,
         groupId: String,
         conversationId: String,
-        action: GroupRowMenuAction
+        action: ConversationGroupRowMenuPopup.Action
     ) {
         when (action) {
-            GroupRowMenuAction.REMOVE -> {
+            ConversationGroupRowMenuPopup.Action.REMOVE -> {
                 val success = ConversationGroupStore.setConversationGroup(activity, conversationId, null)
                 HLog.i("$TAG 长按菜单: action=REMOVE ok=" + success + " id=" + conversationId)
                 Toast.makeText(activity, if (success) "已移出当前分组" else "移出会话失败", Toast.LENGTH_SHORT).show()
                 if (success) refreshGroupOverlay(activity, groupTalker)
             }
-            GroupRowMenuAction.MOVE -> ConversationGroupQuickDialog.show(
+            ConversationGroupRowMenuPopup.Action.MOVE -> ConversationGroupQuickDialog.show(
                 activity = activity,
                 talker = conversationId,
                 onChanged = { refreshGroupOverlay(activity, groupTalker) }
             )
-            GroupRowMenuAction.PIN, GroupRowMenuAction.UNPIN -> {
-                val pin = action == GroupRowMenuAction.PIN
+            ConversationGroupRowMenuPopup.Action.PIN, ConversationGroupRowMenuPopup.Action.UNPIN -> {
+                val pin = action == ConversationGroupRowMenuPopup.Action.PIN
                 val success = ConversationGroupStore.setConversationPinned(activity, groupId, conversationId, pin)
                 HLog.i("$TAG 长按菜单: action=" + action.name + " ok=" + success)
                 Toast.makeText(
@@ -609,8 +596,8 @@ internal object ConversationGroupClickBridge {
                 ).show()
                 if (success) refreshGroupOverlay(activity, groupTalker)
             }
-            GroupRowMenuAction.BOTTOM, GroupRowMenuAction.UNBOTTOM -> {
-                val bottom = action == GroupRowMenuAction.BOTTOM
+            ConversationGroupRowMenuPopup.Action.BOTTOM, ConversationGroupRowMenuPopup.Action.UNBOTTOM -> {
+                val bottom = action == ConversationGroupRowMenuPopup.Action.BOTTOM
                 val success = ConversationGroupStore.setConversationBottom(activity, groupId, conversationId, bottom)
                 HLog.i("$TAG 长按菜单: action=" + action.name + " ok=" + success)
                 Toast.makeText(
