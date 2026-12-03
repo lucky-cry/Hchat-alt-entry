@@ -96,4 +96,115 @@ class ScriptPluginAgentUnifiedPatchTest {
         assertTrue(message("*** Begin Patch\n*** Update File: a.txt\n*** End Patch",
             mutableMapOf("a.txt" to "x\n")).contains("缺少补丁区块"))
     }
+
+    @Test
+    fun moveWithHunkAppliesChangesBeforeMoving() {
+        val files = mutableMapOf("a.txt" to "old\n")
+        val result = plan("""
+            *** Begin Patch
+            *** Update File: a.txt
+            *** Move to: b.txt
+            @@
+            -old
+            +new
+            *** End Patch
+        """.trimIndent(), files)
+        val target = result.changes.first { it.operation == "move" }
+        assertEquals("b.txt", target.path)
+        assertEquals("new\n", target.content)
+    }
+
+    @Test
+    fun sequentialUpdatesToSameFileSeeOverlayContent() {
+        val files = mutableMapOf("a.txt" to "one\n")
+        val result = plan("""
+            *** Begin Patch
+            *** Update File: a.txt
+            @@
+            -one
+            +two
+            *** Update File: a.txt
+            @@
+            -two
+            +three
+            *** End Patch
+        """.trimIndent(), files)
+        assertEquals("three\n", result.changes.single().content)
+    }
+
+    @Test
+    fun fuzzyWhitespaceMatchIsAllowedWhenUnique() {
+        val files = mutableMapOf("a.txt" to "  old\n")
+        val result = plan("""
+            *** Begin Patch
+            *** Update File: a.txt
+            @@
+            -old
+            +new
+            *** End Patch
+        """.trimIndent(), files)
+        assertEquals("new\n", result.changes.single().content)
+    }
+
+    @Test
+    fun ambiguousWhitespaceMatchIsRejected() {
+        val files = mutableMapOf("a.txt" to "  old\ntext\n    old\n")
+        val message = try {
+            plan("""
+                *** Begin Patch
+                *** Update File: a.txt
+                @@
+                -old
+                +new
+                *** End Patch
+            """.trimIndent(), files)
+            fail("应当拒绝歧义匹配")
+            ""
+        } catch (error: RuntimeException) {
+            error.message.orEmpty()
+        }
+        assertTrue(message.contains("找不到匹配上下文"))
+    }
+
+    @Test
+    fun crlfSourceKeepsCrlfSeparator() {
+        val files = mutableMapOf("a.txt" to "old\r\n")
+        val result = plan("""
+            *** Begin Patch
+            *** Update File: a.txt
+            @@
+            -old
+            +new
+            *** End Patch
+        """.trimIndent(), files)
+        assertEquals("new\r\n", result.changes.single().content)
+    }
+
+    @Test
+    fun addFileWithoutBodyCreatesEmptyFile() {
+        val result = plan("""
+            *** Begin Patch
+            *** Add File: empty.txt
+            *** End Patch
+        """.trimIndent())
+        assertEquals("", result.changes.single().content)
+    }
+
+    @Test
+    fun moveToExistingTargetIsRejected() {
+        val files = mutableMapOf("a.txt" to "x\n", "b.txt" to "y\n")
+        val message = try {
+            plan("""
+                *** Begin Patch
+                *** Update File: a.txt
+                *** Move to: b.txt
+                *** End Patch
+            """.trimIndent(), files)
+            fail("应当拒绝移动目标已存在")
+            ""
+        } catch (error: RuntimeException) {
+            error.message.orEmpty()
+        }
+        assertTrue(message.contains("移动目标已存在") || message.contains("已存在"))
+    }
 }
