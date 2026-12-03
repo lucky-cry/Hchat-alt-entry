@@ -103,7 +103,14 @@
    - `重放撤回标记: source=enter-450/enter-1200/recall bound=N styled=M`（N=当前绑定行数，M=本次真正上标记的行数）
 
 常见误判：`bound=0` 表示当前没有绑定行（不是"Hook 没装"）；`styled=0` 且 `bound>0` 表示绑定的消息都不在撤回集合里。
-行标记是"视图级"的，会被聊天页切换清理后重放；不要用"消息库里有没有已撤回字样"来判断。
+
+**徽标会消失的两类已知原因（都已处理）**：
+
+1. **伪 exit/enter**：微信在暂停、弹窗、切页时会发出 `enter=false` 后立刻 `enter=true`。旧实现会在这两个事件上清空全部行标记，而重放时行还没绑定（`bound=0`），徽标就丢了。
+   现在不再整页清空，行复用由 `onMessageBound` 的显式清理负责；日志里如果还看到 `bound=0 styled=0` 且界面已显示行，说明行还没绑定，滚动/重绑后会补上。
+2. **overlay 被重建**：微信滚动复用可能重建行的 overlay，导致徽标 View 被移除。preDraw 每帧自检，发现 `badge.parent == null` 会重新挂载，并打限频日志 `徽标重新挂载: row=... ok=...`。
+
+行标记是"视图级"的；不要用"消息库里有没有已撤回字样"来判断。
 
 排查方式：先按功能 TAG（如 `[Hchat:voice_forward]`、`[Hchat:conversation_group]`）过滤，再按事件名过滤；`click.skip` 能直接说明"为什么这次点击没反应"。
 
