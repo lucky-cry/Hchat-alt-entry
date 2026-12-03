@@ -2,6 +2,10 @@ name: 安卓单频道构建
 
 on:
   workflow_dispatch:
+  # 正式版也可以从 release/* 分支推送触发（便于无 Actions 写权限的令牌发起构建）。
+  push:
+    branches:
+      - 'release/**'
 
 permissions:
   contents: write
