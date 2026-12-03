@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Toast
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -548,6 +549,76 @@ internal object ConversationGroupClickBridge {
         return ok
     }
 
+    /** 自绘分组页没有微信原生菜单，长按行时弹自己的快捷菜单。 */
+    private fun showGroupRowMenu(activity: Activity, groupTalker: String, groupId: String, conversationId: String) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val group = ConversationGroupStore.load(activity).firstOrNull { it.id == groupId } ?: return
+        val pinned = conversationId in group.pinnedConversationIds
+        val bottom = conversationId in group.bottomConversationIds
+        val labels = arrayListOf(
+            "移出分组",
+            "移至其他分组",
+            if (pinned) "取消置顶" else "置顶聊天",
+            if (bottom) "取消置底" else "置底聊天"
+        )
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("分组快捷设置")
+            .setItems(labels.toTypedArray()) { _, index ->
+                when (index) {
+                    0 -> {
+                        val success = ConversationGroupStore.setConversationGroup(activity, conversationId, null)
+                        HLog.i("$TAG 长按菜单: action=REMOVE ok=" + success + " id=" + conversationId)
+                        Toast.makeText(activity, if (success) "已移出当前分组" else "移出会话失败", Toast.LENGTH_SHORT).show()
+                        if (success) refreshGroupOverlay(activity, groupTalker)
+                    }
+                    1 -> ConversationGroupQuickDialog.show(
+                        activity = activity,
+                        talker = conversationId,
+                        onChanged = { refreshGroupOverlay(activity, groupTalker) }
+                    )
+                    2 -> {
+                        val success = ConversationGroupStore.setConversationPinned(
+                            activity, groupId, conversationId, !pinned
+                        )
+                        HLog.i("$TAG 长按菜单: action=" + (if (pinned) "UNPIN" else "PIN") + " ok=" + success)
+                        Toast.makeText(
+                            activity,
+                            when {
+                                !success -> "更新分组置顶失败"
+                                !pinned -> "已在当前分组置顶"
+                                else -> "已取消当前分组置顶"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (success) refreshGroupOverlay(activity, groupTalker)
+                    }
+                    else -> {
+                        val success = ConversationGroupStore.setConversationBottom(
+                            activity, groupId, conversationId, !bottom
+                        )
+                        HLog.i("$TAG 长按菜单: action=" + (if (bottom) "UNBOTTOM" else "BOTTOM") + " ok=" + success)
+                        Toast.makeText(
+                            activity,
+                            when {
+                                !success -> "更新分组置底失败"
+                                !bottom -> "已在当前分组置底"
+                                else -> "已取消当前分组置底"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (success) refreshGroupOverlay(activity, groupTalker)
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun refreshGroupOverlay(activity: Activity, groupTalker: String) {
+        showGroupPageOverlay(activity, groupTalker, refresh = true)
+        runCatching { ConversationGroupHomeProjection.refresh() }
+    }
+
     private fun showGroupPageOverlay(
         activity: Activity,
         talker: String,
@@ -587,9 +658,17 @@ internal object ConversationGroupClickBridge {
         }.getOrDefault(emptyMap())
         // 分组内按会话最新消息时间倒序，和微信首页一致。
         val rows = group.conversationIds
-            .sortedWith(compareByDescending { id ->
-                (details[id]?.get("conversationTime") as? Number)?.toLong() ?: 0L
-            })
+            .sortedWith(
+                compareBy<String> { id ->
+                    when {
+                        id in group.pinnedConversationIds -> 0
+                        id in group.bottomConversationIds -> 2
+                        else -> 1
+                    }
+                }.thenByDescending { id ->
+                    (details[id]?.get("conversationTime") as? Number)?.toLong() ?: 0L
+                }
+            )
             .map { id ->
                 id to (contacts?.getDisplayName(id)?.takeIf { it.isNotBlank() } ?: id)
             }
@@ -645,6 +724,11 @@ internal object ConversationGroupClickBridge {
                     setPadding(dp(16), dp(10), dp(16), dp(10))
                     minimumHeight = dp(68)
                     isClickable = true
+                    setOnLongClickListener {
+                        HLog.i("$TAG 长按分组行: id=$id group=" + group.id)
+                        showGroupRowMenu(activity, talker, group.id, id)
+                        true
+                    }
                     setOnClickListener {
                         HLog.i("$TAG 点击分组行: id=$id")
                         // 保持分组页在底下，等目标聊天 Activity 盖上来；
