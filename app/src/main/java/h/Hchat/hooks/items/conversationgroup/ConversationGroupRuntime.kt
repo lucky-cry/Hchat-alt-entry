@@ -1563,6 +1563,13 @@ object ConversationGroupRuntime {
                 put("hasTrunc", 0)
             }
             val conversationResult = ConversationGroupRowWriter.upsertRow(database, "rconversation", talker, conversationValues)
+            HLog.d(
+                "$TAG 虚拟行写入: group=" + group.id + " pinned=" + group.pinned + " order=" + group.order +
+                    " talker=" + talker.takeLast(8) +
+                    " time=" + conversationValues.getAsLong("conversationTime") +
+                    " flag=" + conversationValues.getAsLong("flag") +
+                    " changed=" + conversationResult.changed
+            )
             if (conversationResult.success) {
                 ready.add(group.id)
                 if (conversationResult.changed) groupChanged = true

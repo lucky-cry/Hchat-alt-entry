@@ -381,17 +381,21 @@ internal object ConversationGroupClickBridge {
 
     /** 返回首页后刷新原生会话列表适配器，触发重新分页/排序。 */
     private fun refreshHomeListAdapter(activity: Activity) {
-        val recycler = installedViews
-            .filter { it.isAttachedToWindow && it.context === activity }
-            .maxByOrNull { it.childCount }
-        val adapter = recycler?.adapter
-        HLog.d(
-            "$TAG 首页适配器刷新: recycler=" + (recycler?.javaClass?.name ?: "null") +
-                " adapter=" + (adapter?.javaClass?.name ?: "null") +
-                " children=" + (recycler?.childCount ?: 0)
-        )
-        if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
-            HLog.d("$TAG 首页适配器刷新完成")
+        val candidates = installedViews.filter { view ->
+            findActivity(view.context) === activity && view.isAttachedToWindow && view.adapter != null
+        }.sortedByDescending { it.childCount }
+        HLog.d("$TAG 首页适配器候选: total=" + installedViews.size + " matched=" + candidates.size)
+        candidates.forEach { recycler ->
+            val adapter = recycler.adapter
+            HLog.d(
+                "$TAG 首页适配器刷新: recycler=" + recycler.javaClass.name +
+                    " adapter=" + (adapter?.javaClass?.name ?: "null") +
+                    " children=" + recycler.childCount
+            )
+            if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
+                HLog.d("$TAG 首页适配器刷新完成")
+                return
+            }
         }
     }
 

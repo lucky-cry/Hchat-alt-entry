@@ -254,6 +254,18 @@ internal object ConversationGroupHomeProjection {
                     try {
                     if (!isActive(installation)) return
                     if (param.hasThrowable) return
+                    runCatching {
+                        val result = param.result ?: return@runCatching
+                        val rows = KavaReflector.readField(listField, result) as? List<*> ?: return@runCatching
+                        HLog.d("$TAG 首页列表顺序: " + rows.take(10).joinToString(",") { row ->
+                            val name = username(row) ?: "?"
+                            val values = KavaReflector.readField(conversation, row)?.let {
+                                KavaReflector.invokeMethod(it, "convertTo") as? android.content.ContentValues
+                            }
+                            name.takeLast(12) + "@" + (values?.getAsLong("conversationTime") ?: 0L) +
+                                "/f" + (values?.getAsLong("flag") ?: 0L)
+                        })
+                    }
                     updates.firstOrNull { it.declaringClass.isInstance(param.thisObject) }
                         ?.let { captureRefresh(installation, param.thisObject ?: return, Refresh(it)) }
                     val hidden = if (hasTabFilterInQuery()) emptySet() else hiddenIds()
