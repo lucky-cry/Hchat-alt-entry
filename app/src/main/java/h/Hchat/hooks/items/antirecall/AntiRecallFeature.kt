@@ -89,7 +89,10 @@ class AntiRecallFeature : BaseFeature() {
                     "$TAG 聊天页事件: enter=" + event.isEnter() +
                         " talker=" + event.talker + " generation=" + generation
                 )
-                uiHandler.post { clearAllRowStylesForChatSwitch() }
+                // 不再在 enter/exit 时清空所有行标记：微信会因为暂停/弹窗/切页发出
+                // 成对的 exit+enter（日志里出现 enter=false 后立刻 enter=true），
+                // 清空后重放时行往往还没绑定（bound=0），徽标就"时有时无"。
+                // 行复用由 onMessageBound 里的显式清理负责，这里只做重放。
                 if (event.isEnter()) {
                     // 进入聊天页时先清旧行，再补重放：首屏绑定可能早于 enter 事件，
                     // 或 enter 清理晚于延迟标记，必须在清完后重新套用已撤回标记。
@@ -543,19 +546,13 @@ class AntiRecallFeature : BaseFeature() {
             if (previous !== row) clearRowStyle(previous)
         }
         clearRowStyle(row)
-        content.alpha = 0.4f
+        content.alpha = RECALL_ALPHA
         val selfSent = (KavaReflector.readField(message, "field_isSend")
             ?: KavaReflector.readField(message, "isSend")) as? Number
         attachRecallBadge(row, content, selfSent?.toInt() == 1)
         styledMessageRows[key] = row
     }
 
-    private fun clearAllRowStylesForChatSwitch() {
-        val rows = synchronized(styledRows) { styledRows.keys.toList() }
-        rows.forEach { clearRowStyle(it) }
-        boundMessageRows.clear()
-        bindVersions.clear()
-    }
 
     private fun clearRowStyle(row: View) {
         val style = styledRows.remove(row) ?: return
@@ -612,6 +609,19 @@ class AntiRecallFeature : BaseFeature() {
         badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
         (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
         val preDraw = ViewTreeObserver.OnPreDrawListener {
+            // 微信滚动/复用时可能重建行的 overlay，把徽标吞掉；每帧自检并补挂，
+            // 顺带确保半透明没有被其它功能重置。这是"标记时有时无"的最后一道保险。
+            if (badge.parent == null) {
+                val readded = runCatching {
+                    (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
+                }.isSuccess
+                h.Hchat.utils.HLog.wRateLimited(
+                    "antiRecall.badge",
+                    "$TAG 徽标重新挂载: row=" + row.hashCode() + " ok=" + readded,
+                    null
+                )
+            }
+            if (content.alpha != RECALL_ALPHA) content.alpha = RECALL_ALPHA
             positionRecallBadge(row, content, badge, selfSent)
             true
         }
@@ -1391,6 +1401,7 @@ class AntiRecallFeature : BaseFeature() {
     companion object {
         const val ID = "anti_recall"
         private const val TAG = "[Hchat:AntiRecall]"
+        private const val RECALL_ALPHA = 0.4f
         private const val MAX_CACHED_MESSAGES = 1000
         private const val SELF_REVOKE_SENDER = "你"
         private const val RECALLED_MESSAGE_TYPE = 268445456
