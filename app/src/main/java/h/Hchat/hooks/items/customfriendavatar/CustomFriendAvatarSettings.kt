@@ -20,8 +20,15 @@ object CustomFriendAvatarSettings {
     const val KEY_CONFIGURED_FRIENDS = "configured_friends"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_SCOPE = false
-    const val DEFAULT_MENU = false
+
+    /**
+     * 应用范围/快捷入口的默认值必须与设置页开关的初始展示保持一致。
+     *
+     * 设置页用 SwitchRow(..., true) 展示，之前这里默认 false：用户从未手动拨动开关时
+     * UI 显示"已开启"，运行时却读到 false，导致自定义头像设置后不生效。
+     */
+    const val DEFAULT_SCOPE = true
+    const val DEFAULT_MENU = true
 
     fun enabled(context: Context): Boolean = preferences(context).getBoolean(KEY_ENABLE, DEFAULT_ENABLE)
 

@@ -459,7 +459,14 @@ private class CustomFriendAvatarRuntime(
         val key = wxid + "|" + surface
         if (!skipLogged.add(key)) return
         if (skipLogged.size > 200) skipLogged.clear()
-        HLog.d("$TAG 头像跳过(应用范围关闭): wxid=" + wxid + " surface=" + surface)
+        val prefs = CustomFriendAvatarSettings.preferences(context.hostContext())
+        HLog.d(
+            "$TAG 头像跳过(应用范围关闭): wxid=" + wxid + " surface=" + surface +
+                " enabled=" + CustomFriendAvatarSettings.enabled(context.hostContext()) +
+                " chat=" + prefs.getBoolean(CustomFriendAvatarSettings.KEY_CHAT, CustomFriendAvatarSettings.DEFAULT_SCOPE) +
+                " conversation=" + prefs.getBoolean(CustomFriendAvatarSettings.KEY_CONVERSATION, CustomFriendAvatarSettings.DEFAULT_SCOPE) +
+                " otherUi=" + prefs.getBoolean(CustomFriendAvatarSettings.KEY_OTHER_UI, CustomFriendAvatarSettings.DEFAULT_SCOPE)
+        )
     }
 
     private fun avatarScopeEnabled(wxid: String, surface: AvatarSurface): Boolean {
