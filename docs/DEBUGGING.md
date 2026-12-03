@@ -93,7 +93,8 @@
 | 消息自动转发 | `跳过: talker=... type=... 无匹配规则` | 消息未命中任何规则 |
 | 消息自动转发 | `发送结果: target=... type=... ok=...` | 每个目标发送的成功/失败 |
 | 消息自动转发 | `源消息已撤回，取消待转发: ...` | 源消息撤回导致转发取消 |
-| QQ点歌 | `QQ点歌语音截取: duration=...ms 超过上限 60000ms` | 歌曲超过微信 60 秒上限，自动截取前 60 秒再转 silk |
+| QQ点歌 | `QQ点歌整首语音: duration=...ms 已转 silk，开始发送` | 整首 silk 发送（>60 秒由发送层走 CDN 长语音链路） |
+| QQ点歌 | `QQ点歌语音跳过: 无法读取音频时长` | 音频无有效时长，放弃语音 |
 | QQ点歌 | `QQ点歌语音转换失败: code=...` | mp3→silk 转换失败（不会直接交给微信发送） |
 | QQ点歌 | `QQ点歌处理异常` | 点歌流程异常，附堆栈 |
 
@@ -248,8 +249,8 @@
 - 现象：点歌"发送语音"时微信闪退，卡片正常；Hchat 日志到菜单点击即中断，无 Java 堆栈。
 - 捕获到的 Native 报告：`SIGABRT`、`thread=RenderThread`、寄存器内 ASCII 为 "corrupted frame pointer (likely due to memory corruption)"。
 - 根因：旧实现把下载的 **mp3 直接交给微信语音发送接口**，微信语音链路只接受 silk，原生媒体管线被非法格式触发 abort。
-- 修复：`QQMusicOrderRuntime.sendTrackAsVoice` 先读时长（>60 秒截取前 60 秒），必要时解码 PCM 截断后转 silk；≤60 秒直接 `AudioTransformBridge.autoToSilk` 后台转换，最后带 duration 发送；转换失败只记日志并回退提示。
-- 回归要点：超长歌曲不应闪退，应截取前 60 秒发送；日志出现 `QQ点歌语音截取/转换失败` 属预期。
+- 修复：`QQMusicOrderRuntime.sendTrackAsVoice` 先下载 mp3，再用 `AudioTransformBridge.autoToSilk` 在后台转成 silk（原先直接把 mp3 交给微信是崩溃根因），读取完整时长后带 duration 发送，>60 秒交给微信发送层的 CDN 长语音链路；转换/时长读取失败只记日志并回退提示。
+- 回归要点：任意长度歌曲都不应闪退；日志出现 `QQ点歌整首语音`、`QQ点歌语音转换失败` 属预期。
 
 ## 七、修复完成的标准
 
