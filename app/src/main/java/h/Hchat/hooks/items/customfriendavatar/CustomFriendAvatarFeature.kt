@@ -34,6 +34,7 @@ import h.Hchat.hooks.items.quickcontactedit.ConversationMenuLocator
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupRuntime
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
@@ -97,6 +98,9 @@ private class CustomFriendAvatarRuntime(
     private val conversationBindings = Collections.synchronizedMap(
         WeakHashMap<MenuItem, ConversationBinding>()
     )
+    /** 每个 wxid+surface 只记录一次跳过原因，避免刷屏。 */
+    private val skipLogged = Collections.synchronizedSet(HashSet<String>())
+    private val replaceLogged = Collections.synchronizedSet(HashSet<String>())
     private val conversationGroupAvatarCache = Collections.synchronizedMap(
         object : LinkedHashMap<String, CachedGroupAvatar>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedGroupAvatar>): Boolean {
@@ -189,10 +193,13 @@ private class CustomFriendAvatarRuntime(
                 val wxid = param.getObjectExtra(ORIGINAL_GROUP_WXID) as? String
                     ?: param.args.getOrNull(1) as? String
                     ?: return
-                if (!avatarScopeEnabled(wxid, AvatarSurfaceClassifier.forView(image))) {
+                val surface = AvatarSurfaceClassifier.forView(image)
+                if (!avatarScopeEnabled(wxid, surface)) {
+                    logSkipOnce(wxid, surface)
                     return
                 }
                 val bitmap = CustomFriendAvatarStore.loadBitmap(context.hostContext(), wxid) ?: return
+                logReplaceOnce(wxid, surface, "Legacy")
                 val nativeRadius = (param.args.getOrNull(2) as? Number)?.toFloat()
                 image.setImageBitmap(processBitmap(bitmap, nativeRadius))
                 param.result = null
@@ -211,10 +218,12 @@ private class CustomFriendAvatarRuntime(
                 val wxid = param.getObjectExtra(ORIGINAL_GROUP_WXID) as? String
                     ?: param.args.getOrNull(1) as? String
                     ?: return
-                if (wxid.isNotBlank()) {
-                    drawableWxids[param.thisObject] = wxid
+                val managed = managedWxidFromArgs(param.args, 1) ?: wxid.takeIf { hasCustomAvatar(it) }
+                if (!managed.isNullOrBlank()) {
+                    drawableWxids[param.thisObject] = managed
                     drawableSurfaces[param.thisObject] = AvatarSurfaceClassifier.forObject(param.args.getOrNull(0))
                     drawableRadiusFactors[param.thisObject] = effectiveRadiusFactor(param.args, 2, 5)
+                    HLog.d("$TAG 绑定头像 Drawable(ctor): wxid=" + managed)
                 }
             }
         })
@@ -231,10 +240,12 @@ private class CustomFriendAvatarRuntime(
                     val wxid = param.getObjectExtra(ORIGINAL_GROUP_WXID) as? String
                         ?: param.args.getOrNull(2) as? String
                         ?: return
-                    if (wxid.isNotBlank()) {
-                        drawableWxids[target] = wxid
+                    val managed = managedWxidFromArgs(param.args, 2) ?: wxid.takeIf { hasCustomAvatar(it) }
+                    if (!managed.isNullOrBlank()) {
+                        drawableWxids[target] = managed
                         drawableSurfaces[target] = AvatarSurfaceClassifier.forObject(param.args.getOrNull(1))
                         drawableRadiusFactors[target] = effectiveRadiusFactor(param.args, 3, 6)
+                        HLog.d("$TAG 绑定头像 Drawable(modify): wxid=" + managed)
                     }
                 }
             })
@@ -245,11 +256,13 @@ private class CustomFriendAvatarRuntime(
                 if (wxid.isBlank()) return
                 val surface = drawableSurfaces[param.thisObject] ?: AvatarSurface.OTHER
                 if (!avatarScopeEnabled(wxid, surface)) {
+                    logSkipOnce(wxid, surface)
                     return
                 }
                 val bitmap = CustomFriendAvatarStore.loadBitmap(context.hostContext(), wxid) ?: return
                 val canvas = param.args.getOrNull(0) as? Canvas ?: return
                 val drawable = param.thisObject as? Drawable ?: return
+                logReplaceOnce(wxid, surface, "Draw")
                 canvas.drawBitmap(
                     processBitmap(bitmap, drawableRadiusFactors[param.thisObject]),
                     null,
@@ -260,6 +273,12 @@ private class CustomFriendAvatarRuntime(
             }
         })
         if (legacy && constructor && modify && draw) installed = true
+        HLog.d(
+            "$TAG 头像 Hook 安装: legacy=" + legacy + " ctor=" + constructor + " modify=" + modify +
+                " draw=" + draw + " worker=" + avatarMembers.workerConstructor.declaringClass.name +
+                " legacyMethod=" + avatarMembers.legacyLoad.name +
+                " drawMethod=" + avatarMembers.draw.name
+        )
         installConversationMenu()
         return installed
     }
@@ -414,6 +433,35 @@ private class CustomFriendAvatarRuntime(
         }
     }
 
+    /** 8.0.80 不同入口的 String 参数下标可能变化：优先按下标，其次扫描所有字符串参数找已设置头像的 wxid。 */
+    private fun managedWxidFromArgs(args: Array<Any?>, preferredIndex: Int): String? {
+        val preferred = (args.getOrNull(preferredIndex) as? String)?.trim()
+        if (!preferred.isNullOrEmpty() && hasCustomAvatar(preferred)) return preferred
+        return args.asSequence()
+            .filterIsInstance<String>()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .firstOrNull { hasCustomAvatar(it) }
+    }
+
+    private fun hasCustomAvatar(wxid: String): Boolean {
+        return CustomFriendAvatarStore.hasAvatar(context.hostContext(), wxid)
+    }
+
+    private fun logReplaceOnce(wxid: String, surface: AvatarSurface, stage: String) {
+        val key = wxid + "|" + surface
+        if (!replaceLogged.add(key)) return
+        if (replaceLogged.size > 200) replaceLogged.clear()
+        HLog.d("$TAG 替换头像(" + stage + "): wxid=" + wxid + " surface=" + surface)
+    }
+
+    private fun logSkipOnce(wxid: String, surface: AvatarSurface) {
+        val key = wxid + "|" + surface
+        if (!skipLogged.add(key)) return
+        if (skipLogged.size > 200) skipLogged.clear()
+        HLog.d("$TAG 头像跳过(应用范围关闭): wxid=" + wxid + " surface=" + surface)
+    }
+
     private fun avatarScopeEnabled(wxid: String, surface: AvatarSurface): Boolean {
         if (ConversationGroupRuntime.isVirtualTalker(wxid)) {
             return conversationGroupAvatar(wxid)?.avatarPath?.isNotBlank() == true
@@ -479,6 +527,7 @@ private class CustomFriendAvatarRuntime(
     private companion object {
         const val CONVERSATION_MENU_ID = 0x7A1001
         const val MENU_TITLE = "设置自定义头像"
+        const val TAG = "[Hchat:CustomAvatar]"
         const val CACHE_PREFS = "Hchat_custom_friend_avatar_method_cache"
         const val CACHE_SCHEMA = "custom_friend_avatar_v1"
         const val CACHE_LEGACY = "legacy_load"

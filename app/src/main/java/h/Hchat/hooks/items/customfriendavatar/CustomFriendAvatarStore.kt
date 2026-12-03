@@ -138,6 +138,7 @@ object CustomFriendAvatarStore {
                     .apply()
             }
             removeCached(id)
+            HLog.d("$TAG 保存自定义头像: wxid=" + id + " path=" + target.absolutePath + " size=" + target.length())
             true
         }.getOrElse {
             HLog.e("$TAG 保存自定义头像失败: wxid=$id, error=${it.message}", it)
