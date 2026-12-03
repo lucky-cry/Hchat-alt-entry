@@ -344,8 +344,11 @@ class AntiRecallFeature : BaseFeature() {
                     isAdapterBind: Boolean,
                     adapterClass: Class<*>?
                 ) {
+                    // 只用 item 绑定（adapter=false）：它参数里直接带原生消息、行根与消息一一对应。
+                    // adapter 绑定只有 position/payload，解析出的"行根"可能是列表容器，
+                    // 会把 A 消息的撤回 key 贴到 B 行上（误标），这里直接忽略。
+                    if (isAdapterBind) return
                     val args = param.args ?: return
-                    // 复用 HchatExtra 的绑定解析：item/holder/adapter 三种参数形态都能拿到行根与原生消息。
                     val pair = HchatExtraMessageResolver.bindHolderAndRoot(
                         args,
                         MessageDetailsHolderLocator::findRootView
@@ -537,8 +540,17 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     private fun styleRow(row: View, message: Any?) {
+        if (!row.isAttachedToWindow) return
         val key = messageRecallKey(message) ?: return
         if (!recalledKeys.contains(key)) {
+            clearRowStyle(row)
+            return
+        }
+        val messageTalker = key.substringBefore(':')
+        val currentTalker = runCatching {
+            h.Hchat.hooks.api.core.WeChatApis.chatPage()?.currentTalker().orEmpty()
+        }.getOrDefault("")
+        if (currentTalker.isNotEmpty() && currentTalker != messageTalker) {
             clearRowStyle(row)
             return
         }
@@ -627,6 +639,10 @@ class AntiRecallFeature : BaseFeature() {
         val preDraw = ViewTreeObserver.OnPreDrawListener {
             // 微信滚动/复用时可能重建行的 overlay，把徽标吞掉；每帧自检并补挂，
             // 顺带确保半透明没有被其它功能重置。这是"标记时有时无"的最后一道保险。
+            if (!content.isAttachedToWindow || row.parent == null) {
+                clearRowStyle(row)
+                return@OnPreDrawListener true
+            }
             if (badge.parent == null) {
                 val readded = runCatching {
                     (row.overlay as? android.view.ViewGroupOverlay)?.add(badge)
