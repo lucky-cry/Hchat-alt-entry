@@ -124,6 +124,15 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 
 每次改 Hook/定位/设置页后按 [SMOKE_TEST.md](SMOKE_TEST.md) 做设备冒烟；核心是通用检查（安装日志、locate.miss）+ 7 个头部功能。
 
+### Gradle 单测覆盖（近期新增）
+
+- 标签过滤与 SQL 重写（`ConversationTabFilterTest`）、标签配置归一化；
+- 转账消息解析（`TransferMessageParserTest`）、红包解析（`RedPacketParserTest`）；
+- 自动回复：规则匹配（`AutoReplyRuleMatcherTest`）、编解码（`AutoReplySettingsCodecTest`）、限流（`AutoReplyReplyLimiterTest`）；
+- 会话分组：快照汇总（`ConversationGroupSnapshotSupportTest`）、首页可见性（`ConversationGroupHomeVisibilityTest`）、父级规划（`ConversationGroupParentPolicyTest`）；
+- 朋友圈记录解析（`MomentsPostRecordTest`）；
+- 定位器：发文本（`SendTextLocatorSupportTest`）、SNS 视频唯一性（`SnsVideoLocatorSupportTest`）、SNS 参数兼容（`SnsVideoRequestArgumentsTest`）、语音校验器（`DexFinderPredicatesVoiceTest`）。
+
 ### 源码切片测试（当前 3 个，只减不增）
 
 | 脚本 | 实际覆盖 | 迁到 Gradle 的前置条件 |

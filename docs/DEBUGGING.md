@@ -214,6 +214,19 @@
 
 为什么不用微信原生分组页：原生分组页返回时会露出"非好友"页/闪屏，这是已记录未解决问题（`docs/KNOWN_ISSUE_GROUP_PAGE_NONFRIEND.md`，6.6.60-test 至 6.6.82-test 均复现），因此当前采用自绘浮层规避；行交互（点击/长按）都在浮层内自行实现。
 
+### 4.7 标签分组布局类问题（整页下移 / 残留空白）
+
+标签栏是盖在首页内容层上的自绘视图，通过列表 `topMargin` 预留高度；坐标跟随原生标题/下拉位移。
+
+排查日志（测试版开日志）：
+
+- `[Hchat:ConversationTabs] 标签切换: 抑制几何调整 ...`：切换标签后 400ms 内暂时不再改列表 `topMargin`（避免刷新期间整页下移再回弹）；
+- `[Hchat:ConversationTabs] 几何调整被抑制: current=... desired=...`：本该改间距但被抑制，属正常；
+- `[Hchat:ConversationTabs] 更新标签栏坐标失败`：几何计算异常，会临时关闭标签栏；
+- `[Hchat:ConversationTabs] publish: selected=...`：确认当前选中的标签。
+
+已修复语义：列表间距 = **原生 base + 标签栏高度**；原生主动改 `topMargin` 时把它当作新 base；关闭功能时恢复最近一次原生 base。若仍然出现残留空白，先确认是否走了 `restoreListGeometry`（`baseTopMargin` 为 null 时不会恢复）。
+
 ### 4.5 视图标记类问题（时有时无 / 贴错行）
 
 症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
@@ -244,11 +257,17 @@
 
 ## 六、测试与验证入口
 
-| 目的 | 命令 |
-| --- | --- |
-| 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` |
-| 会话分组父级运行时测试 | `node scripts/run_conversation_group_parent_runtime_tests.cjs <maven缓存目录>` |
-| 设备冒烟 | 按 [SMOKE_TEST.md](SMOKE_TEST.md) 的四步法执行并记录 |
+| 目的 | 命令 | 期望输出 |
+| --- | --- | --- |
+| 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` | 末尾 `架构门禁通过` |
+| 模块索引最新 | `node scripts/gen_module_map.cjs --check` | `模块索引已是最新` |
+| Gradle 单测（新测试都放这里） | `gradle :app:testDebugUnitTest` | `BUILD SUCCESSFUL` |
+| 会话分组父级运行时切片 | `node scripts/run_conversation_group_parent_runtime_tests.cjs` | `92 assertions passed` |
+| 标签生命周期切片 | `node scripts/run_conversation_tabs_lifecycle_tests.cjs` | `23 scenarios, 156 checks, 0 failures` |
+| SNS 视频定位切片 | `node scripts/run_sns_video_locator_runtime_tests.cjs` | 全部 `PASS` |
+| 设备冒烟 | 按 [SMOKE_TEST.md](SMOKE_TEST.md) 的四步法执行并记录 | 记录测试包版本与结果 |
+
+切片脚本依赖本机 Gradle 缓存的 Kotlin 编译器（脚本会自动匹配已装版本）。**新增测试一律写成 Gradle 单测；切片脚本只允许减少。** 语音切片已删除，其 DexFinder 校验器由 `DexFinderPredicatesVoiceTest` 覆盖。
 
 门禁只对**硬规则**失败：DexKit 直调越界、hooks 反向依赖 UI 入口、测试脚本硬编码 Kotlin 版本、新增源码切片测试。
 **没有任何文件行数限制**：不要为了数字拆文件，也不要为了数字保留不合理的拆分。
@@ -268,6 +287,13 @@
 5. **adapter 绑定不能用来打标**：position/payload 解析出的行根可能是列表容器，会把 A 的 key 贴到 B 行。
 
 关键日志：`总线绑定`、`打标: key=... text=... source=`、`切换会话清理标记`、`重放撤回标记: bound/styled`。
+
+### 标签分组点击后首页下移回弹 / 关闭后残留空白（2026-12）
+
+- 现象：点标签后微信首页整体下移再回弹，像"下拉小程序只拉一半又松开"；或关闭标签栏后列表顶部留白。
+- 根因：切换标签触发列表重建/刷新，几何逻辑在刷新期间重复应用 `topMargin`；`baseTopMargin` 只写 null、恢复路径失效。
+- 修复：切换后 400ms 抑制几何重排；间距改为"原生 base + 标签栏高度"，原生改 margin 时更新 base，关闭时恢复 base。
+- 回归：`scripts/run_conversation_tabs_lifecycle_tests.cjs`（23 场景 156 断言）+ 设备冒烟。
 
 ### 点歌语音导致微信 Native 闪退（2026-12）
 
