@@ -684,4 +684,3 @@ private class HchatExtraHooker(
         )
     }
 }
-
