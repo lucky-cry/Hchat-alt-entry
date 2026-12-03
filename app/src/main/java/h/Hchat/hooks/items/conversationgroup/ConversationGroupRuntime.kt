@@ -1008,6 +1008,7 @@ object ConversationGroupRuntime {
         if (target.talker.isBlank() || isVirtualTalker(target.talker)) return
         val menu = param.args?.getOrNull(0) as? ContextMenu ?: return
         val activity = target.activity.get() ?: return
+        if (!ConversationGroupStore.isEnabled(activity)) return
         val group = ConversationGroupStore.load(activity)
             .firstOrNull { it.id == target.groupId }
             ?: return
@@ -1070,6 +1071,7 @@ object ConversationGroupRuntime {
             val activity = target.activity.get() ?: return@post
             val fragment = target.fragment.get() ?: return@post
             if (activity.isFinishing || activity.isDestroyed) return@post
+            if (!ConversationGroupStore.isEnabled(activity)) return@post
             HLog.d("$TAG menu.action: action=" + binding.action.name + " talker=" + target.talker + " groupId=" + target.groupId)
             when (binding.action) {
                 NativeGroupMenuAction.REMOVE -> {
