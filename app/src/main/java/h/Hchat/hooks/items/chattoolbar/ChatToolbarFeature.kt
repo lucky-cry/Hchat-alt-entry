@@ -17,7 +17,7 @@ class ChatToolbarFeature : BaseFeature() {
     }
 
     override fun onFeatureInstall(context: FeatureContext) {
-        runtime = ChatToolbarRuntime(context, ::logFeatureError)
+        runtime = ChatToolbarRuntime(context)
         scheduleInstall()
         subscribe(Events.DexReady::class.java) { scheduleInstall() }
     }
@@ -29,10 +29,6 @@ class ChatToolbarFeature : BaseFeature() {
 
     private fun scheduleInstall() {
         DexInstallScheduler.schedule(ID, name()) { runtime?.install() == true }
-    }
-
-    private fun logFeatureError(message: String, throwable: Throwable?) {
-        logError(message, throwable)
     }
 
     companion object {

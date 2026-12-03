@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -49,8 +50,7 @@ import java.util.WeakHashMap
  * - footer / 注入视图之间只用弱引用，功能关闭立即移除已注入工具条。
  */
 class ChatToolbarRuntime(
-    private val context: FeatureContext,
-    private val log: (String, Throwable?) -> Unit
+    private val context: FeatureContext
 ) {
     private val hostContext: Context = context.hostContext()
     private val classLoader: ClassLoader = context.hostClassLoader()
@@ -366,8 +366,11 @@ class ChatToolbarRuntime(
         val scroll = HorizontalScrollView(context)
         scroll.isHorizontalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
-        // 需求约定：白色背景、44dp 高度。
-        scroll.setBackgroundColor(Color.WHITE)
+        // 白色背景 + 底部细分隔线，让工具条与消息区有清晰边界。
+        scroll.background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            setStroke(dp(context, 1), 0xFFEDEDED.toInt())
+        }
         scroll.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(context, TOOLBAR_HEIGHT_DP)
@@ -375,7 +378,7 @@ class ChatToolbarRuntime(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+            setPadding(dp(context, 10), 0, dp(context, 10), 0)
         }
         scroll.addView(
             row,
@@ -398,12 +401,16 @@ class ChatToolbarRuntime(
         val item = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+            setPadding(dp(context, 12), 0, dp(context, 12), 0)
             isClickable = true
             isFocusable = true
             contentDescription = tool.label
-            background = selectableItemBackground(context)
+            background = pillBackground(context)
             setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(context, 32)
+            ).apply { marginEnd = dp(context, 8) }
         }
         if (displayMode != ChatToolbarDisplayMode.TEXT_ONLY) {
             val iconView: View = if (icon != null) {
@@ -418,14 +425,15 @@ class ChatToolbarRuntime(
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 }
             }
-            val size = dp(context, 22)
+            val size = dp(context, 18)
             item.addView(iconView, LinearLayout.LayoutParams(size, size))
         }
         if (displayMode != ChatToolbarDisplayMode.ICON_ONLY) {
             val label = TextView(context).apply {
                 text = tool.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(TOOLBAR_TEXT_COLOR)
+                includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -434,26 +442,24 @@ class ChatToolbarRuntime(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             if (displayMode == ChatToolbarDisplayMode.ICON_AND_TEXT) {
-                params.marginStart = dp(context, 4)
+                params.marginStart = dp(context, 5)
             }
             item.addView(label, params)
         }
         return item
     }
 
-    private fun selectableItemBackground(context: Context): Drawable? = runCatching {
-        val value = TypedValue()
-        if (context.theme.resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless,
-                value,
-                true
-            ) && value.resourceId != 0
-        ) {
-            context.getDrawable(value.resourceId)
-        } else {
-            null
+    /** 每个工具使用独立圆角胶囊背景，避免所有工具连成一片。 */
+    private fun pillBackground(context: Context): Drawable {
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(context, 16).toFloat()
+            setColor(0xFFF5F6F7.toInt())
         }
-    }.getOrNull()
+        return runCatching {
+            android.content.res.ColorStateList.valueOf(0x1A000000)
+                .let { ripple -> android.graphics.drawable.RippleDrawable(ripple, shape, null) }
+        }.getOrDefault(shape)
+    }
 
     private fun removeToolbarView(binding: FooterBinding) {
         val toolbar = binding.toolbar ?: return
@@ -1024,7 +1030,7 @@ class ChatToolbarRuntime(
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
         private const val ALBUM_TOOL_ID = "album"
         private const val TOOLBAR_VIEW_TAG = "HchatChatToolbarView"
-        private const val TOOLBAR_HEIGHT_DP = 44
+        private const val TOOLBAR_HEIGHT_DP = 46
         private val TOOLBAR_TEXT_COLOR = 0xFF333333.toInt()
         private const val MEASURE_REFRESH_INTERVAL_MS = 500L
         private const val INSTALL_RETRY_DELAY_MS = 1500L
