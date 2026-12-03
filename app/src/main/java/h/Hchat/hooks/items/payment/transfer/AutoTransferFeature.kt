@@ -292,11 +292,6 @@ class AutoTransferFeature : BaseFeature() {
         append(info.payerUsername)
     }
 
-    private fun idInList(id: String?, value: String): Boolean {
-        if (id.isNullOrBlank()) return false
-        return value.split("|", ",", "，", "\n", "\r")
-            .any { it.trim() == id }
-    }
 
     companion object {
         private const val TAG = "[Hchat:AutoTransfer]"
