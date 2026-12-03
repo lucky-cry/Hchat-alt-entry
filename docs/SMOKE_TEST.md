@@ -67,6 +67,7 @@
 - 日志：`收到撤回事件` → `独立绑定: adapter=false/true ... hasMessage=true` → `绑定后标记撤回`；
   重进应看到 `重放撤回标记: source=enter-450 bound>0 styled>0`
 - 失败排查：见 DEBUGGING.md "防撤回（WeKit 方案）"；定位失效看 `locate.miss: domain=AntiRecallLocators`
+- 误标/记录陈旧：设置页 → 防撤回 → "清除撤回标记记录"，徽标应立即消失
 
 ### 1.7 脚本 Agent
 

@@ -619,6 +619,24 @@ internal fun AntiRecallMiuixPage(
                     )
                 }
             }
+            item {
+                SettingsCard {
+                    ActionRow(
+                        title = "清除撤回标记记录",
+                        summary = "清空已记录的被撤回消息；出现误标或想重新开始时使用"
+                    ) {
+                        val cleared = sp.edit()
+                            .remove(AntiRecallSettings.KEY_RECALLED_KEYS)
+                            .putLong(AntiRecallSettings.KEY_CLEAR_MARKERS, System.currentTimeMillis())
+                            .commit()
+                        Toast.makeText(
+                            context,
+                            if (cleared) "已清除撤回标记记录" else "清除失败",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package h.Hchat.hooks.items.antirecall
 
 import android.content.ContentValues
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -62,6 +63,8 @@ class AntiRecallFeature : BaseFeature() {
     private val styledMessageRows = ConcurrentHashMap<String, View>()
     @Volatile private var chatPageGeneration = 0L
     private var chatPageSubscription: h.Hchat.hooks.api.ui.WeChatChatPageApi.Subscription? = null
+    private var clearMarkersListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var antiRecallPrefs: SharedPreferences? = null
 
     override fun featureId(): String = ID
 
@@ -74,12 +77,23 @@ class AntiRecallFeature : BaseFeature() {
     override fun onFeatureInstall(context: FeatureContext) {
         featureContext = context
         methodCachePrefs = DexMethodCache.prefs(context.hostContext(), "Hchat_anti_recall_method_cache")
+        val prefs = HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
+        antiRecallPrefs = prefs
         recalledKeys.addAll(
-            HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
-                .getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet())
-                ?: emptySet()
+            prefs.getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet()) ?: emptySet()
         )
         h.Hchat.utils.HLog.i("$TAG 载入撤回记录: count=" + recalledKeys.size)
+        clearMarkersListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key != AntiRecallSettings.KEY_CLEAR_MARKERS) return@OnSharedPreferenceChangeListener
+            recalledKeys.clear()
+            prefs.edit().remove(AntiRecallSettings.KEY_RECALLED_KEYS).apply()
+            uiHandler.post {
+                val rows = synchronized(styledRows) { styledRows.keys.toList() }
+                rows.forEach { clearRowStyle(it) }
+            }
+            h.Hchat.utils.HLog.i("$TAG 已清除撤回标记记录")
+        }
+        prefs.registerOnSharedPreferenceChangeListener(clearMarkersListener)
         messageBindSubscription = MessageRowBindBus.addListener(::onMessageBound)
         installIndependentBindHook(context)
         chatPageSubscription = WeChatApis.chatPage()?.subscribe { event ->
@@ -112,6 +126,11 @@ class AntiRecallFeature : BaseFeature() {
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {
+        clearMarkersListener?.let { listener ->
+            antiRecallPrefs?.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+        clearMarkersListener = null
+        antiRecallPrefs = null
         messageBindSubscription?.close()
         messageBindSubscription = null
         chatPageSubscription?.unsubscribe()
