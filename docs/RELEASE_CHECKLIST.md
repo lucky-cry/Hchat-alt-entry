@@ -4,6 +4,11 @@
 
 ## 0. 前置条件
 
+- [ ] 若本次改过 `.github/workflows/*.yml`：做一次工作流语法自检
+  - YAML 可解析：`python -c "import yaml; yaml.safe_load(open('.github/workflows/android-single.yml', encoding='utf-8'))"`
+  - 所有 `run:` 脚本通过 `bash -n`（例如用 Git Bash 提取后逐个检查）；
+  - 注意：这只是语法校验，标签触发的版本/说明逻辑要等真正发版才会执行。
+
 - [ ] 目标 commit 已在 `feat/libxposed-102` 上，工作区干净（`git status --short` 为空）；
 - [ ] 本地静态门禁通过：`node scripts/verify_all.cjs --static`（10 项左右，含架构/DexKit/模块索引/文档/脚本/测试清单/功能注册/设置入口）；
 - [ ] 单元测试通过（用户要求构建时）：`node scripts/verify_all.cjs --gradle`；
