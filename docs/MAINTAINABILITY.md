@@ -96,7 +96,7 @@ node scripts/verify_all.cjs
 | `check_architecture.cjs` | DexKit 直调越界、UI 反向依赖、切片脚本增加、功能未继承 `BaseFeature` |
 | `gen_module_map.cjs --check` | 模块地图过期（新增/删除源码目录后忘记更新） |
 | `check_doc_logs.cjs` | DEBUGGING 中列出的功能级日志关键字在源码里不存在 |
-| `check_doc_links.cjs` | README/AGENTS/docs 的相对 Markdown 链接指向不存在的文件 |
+| `check_doc_links.cjs` | README/AGENTS/docs 的相对 Markdown 链接指向不存在的文件；文档引用的 `scripts/*` 脚本必须存在 |
 | `check_release_workflow.cjs` | 正式版工作流退回分支触发、README/AGENTS 发布说明缺失 |
 | `check_help_texts.cjs` | 使用/反馈说明引用了调试页不存在的按钮，或首次帮助不再只弹一次 |
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |

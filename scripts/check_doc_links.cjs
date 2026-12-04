@@ -24,6 +24,16 @@ for (const rel of files) {
         if (!fs.existsSync(path.resolve(path.dirname(full), target))) failures.push(rel + ' -> ' + link);
     }
 }
+// 文档里 direct 引用的 scripts/xxx 必须真实存在（历史脚本请去掉 scripts/ 前缀并注明已删除）。
+for (const rel of files) {
+    const raw = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const match of raw.matchAll(/scripts\/([A-Za-z0-9_.\/-]+\.(?:cjs|py|sh))/g)) {
+        if (!fs.existsSync(path.join(root, 'scripts', match[1]))) {
+            failures.push(rel + ' 引用不存在的脚本: scripts/' + match[1]);
+        }
+    }
+}
+
 if (failures.length > 0) {
     console.error('文档相对链接检查失败：');
     for (const failure of failures) console.error('  - ' + failure);

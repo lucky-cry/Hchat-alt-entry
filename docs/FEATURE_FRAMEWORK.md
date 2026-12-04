@@ -2132,13 +2132,13 @@ DexClub 横向核验如下，表内混淆名称仅作 APK 证据，运行时代�
 
 - 分组文档导入导出及发送文件选择器使用 `ConversationGroupFileRequest`，等待选择、后台执行、排队与待主线程交付合计最多九项，后台只有一个执行线程。文件读写和文件名查询仅持有 ApplicationContext，页面销毁或功能销毁会清空页面回调、结果和待执行工作。功能销毁接入 `cancelPendingDocuments()` 与 `ConversationGroupSendPicker.cancelAll()`；正常选中与取消保持一次交付，备用文件选择器仍使用原来的 `*/*`。
 - 标签图片选择也复用该请求池，和分组文件操作合计最多九项，不再单独建立无界队列。页面销毁会释放回调并移除排队读取；标签运行时销毁调用 `ConversationTabsIconPicker.cancelAll()`，同时取消等待选择、读取中及待交付的请求并卸载选择结果 Hook。无法中断的文件提供者仍可能读到返回，但返回后的图标文件和取消时尚未交付的文件都会删除；正常交付的图标保留。请求的 `onDiscard` 负责未交付结果的资源清理，仅捕获 ApplicationContext 和业务数据。
-- 图标选择回归：`node scripts/run_conversation_tabs_icon_memory_tests.cjs`，覆盖十二个场景，包括页面回收、取消后文件清理、正常交付、异常恢复、千次请求容量限制和重复销毁重装。`TABS_ICON_MUTATION=retain-callback` 与 `TABS_ICON_MUTATION=drop-discard` 分别在临时副本中恢复持页和漏删文件问题，应被回归拒绝。标签运行时的销毁接线由 `run_conversation_tabs_lifecycle_tests.cjs` 覆盖；这些是 JVM 接缝检查，不替代 Android 文件提供者、图片解码或设备堆分析。
+- 图标选择回归：历史回归脚本 `run_conversation_tabs_icon_memory_tests.cjs`（已随测试迁移删除），覆盖十二个场景，包括页面回收、取消后文件清理、正常交付、异常恢复、千次请求容量限制和重复销毁重装。`TABS_ICON_MUTATION=retain-callback` 与 `TABS_ICON_MUTATION=drop-discard` 分别在临时副本中恢复持页和漏删文件问题，应被回归拒绝。标签运行时的销毁接线由 `run_conversation_tabs_lifecycle_tests.cjs` 覆盖；这些是 JVM 接缝检查，不替代 Android 文件提供者、图片解码或设备堆分析。
 - 实名尾字的 `RealNameTailFeature.onFeatureDestroy` 会销毁查询调度器，清理消息队列、等待主线程执行的任务、延迟重试和超时任务，并释放调度器的完成与日志回调。初始化尚未成功的循环不再吞掉中断；超时检查使用可取消的延迟任务，不再为每次查询单开睡眠线程。任务键按调度器实例隔离，旧实例销毁不影响新实例；任务 API 未就绪时不启动查询或裸线程。晚到查询结果不会保存或恢复旧队列，正常查询仍保存并清理超时任务。
-- 实名尾字回归：`node scripts/run_real_name_tail_lifecycle_tests.cjs`，编译真实 Feature 和 Scheduler，覆盖八组生命周期场景。不可中断的底层初始化或查询仍可能持续至返回，但不阻塞调度器销毁；本轮未修改 `BeforeTransferNameQuery` 的 Hook/定位，查询对象自身在调用期间仍可能持有 context/logger，因此不代表整个功能已无长期引用，也不替代设备验证。
+- 实名尾字回归：历史回归脚本 `run_real_name_tail_lifecycle_tests.cjs`（已随测试迁移删除），编译真实 Feature 和 Scheduler，覆盖八组生命周期场景。不可中断的底层初始化或查询仍可能持续至返回，但不阻塞调度器销毁；本轮未修改 `BeforeTransferNameQuery` 的 Hook/定位，查询对象自身在调用期间仍可能持有 context/logger，因此不代表整个功能已无长期引用，也不替代设备验证。
 - 导入保留 8 MB 限制及原有双参数接口，另外记录选择文件时的账号，在解析前与保存前复查账号和取消状态，防止选择过程中切换账号后写入错误账号。底层已开始的同步读写不能强杀；阻塞读取在取消后返回时不再进入业务提交，已经开始的同步保存不作强制回滚。
 - `DexInstallScheduler` 在安装成功、取消或本轮重试耗尽后释放安装闭包，销毁时移除排队任务与延时重试。同键新安装使用独立状态，旧任务结束不能修改新状态。`runDexKitTask` 与普通调度任务均在执行前绑定 Hook 注册代次；`HookRegistry` 在全量卸载时使旧代失效，旧任务不能通过 `hook/add` 重新挂钩。
 - 首页共享投影仅在 `FeatureManager.destroyAll` 的全量卸载中复位，不能因单独关闭聊天分组而破坏标签栏。安装去重索引、提供器、刷新对象及排队刷新一并清理，旧查询回调和旧刷新不能污染新代。全量销毁不额外等待 DexKit 全局串行门，但功能自身仍保留已有同步边界。
-- 新增回归：`node scripts/run_conversation_group_file_memory_tests.cjs`、`node scripts/run_dex_scheduler_lifecycle_tests.cjs`、`node scripts/run_hook_projection_lifecycle_tests.cjs`。使用真实生产类/方法与 Android、Xposed、DexKit 边界桩；实际 Runtime 销毁接线另由同步生命周期回归验证。这些检查不替代完整 APK 构建和实机堆分析。当前没有新增对外全量热重载入口，也不表示所有功能都已具备完整热重载能力；注册代次租约不自动覆盖功能另起的异步线程。
+- 新增回归：历史回归脚本 `run_conversation_group_file_memory_tests.cjs`（已随测试迁移删除）、历史回归脚本 `run_dex_scheduler_lifecycle_tests.cjs`（已随测试迁移删除）、历史回归脚本 `run_hook_projection_lifecycle_tests.cjs`（已随测试迁移删除）。使用真实生产类/方法与 Android、Xposed、DexKit 边界桩；实际 Runtime 销毁接线另由同步生命周期回归验证。这些检查不替代完整 APK 构建和实机堆分析。当前没有新增对外全量热重载入口，也不表示所有功能都已具备完整热重载能力；注册代次租约不自动覆盖功能另起的异步线程。
 
 
 ## DexKit 按需驻留与空闲回收

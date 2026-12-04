@@ -16,7 +16,7 @@
 | `scripts/check_architecture.cjs` | 架构门禁：DexKit 直调、UI 反向依赖、切片脚本数量、功能基类 |
 | `scripts/gen_module_map.cjs` | 生成/校验模块地图（`--check`） |
 | `scripts/check_doc_logs.cjs` | 校验 DEBUGGING 功能级日志关键字仍存在于源码 |
-| `scripts/check_doc_links.cjs` | 校验 README/AGENTS/docs 里的相对 Markdown 链接都指向真实文件 |
+| `scripts/check_doc_links.cjs` | 校验 README/AGENTS/docs 里的相对 Markdown 链接与 `scripts/*` 引用都指向真实文件 |
 | `scripts/check_release_workflow.cjs` | 校验正式版工作流只允许标签触发，文档同步 |
 | `scripts/check_help_texts.cjs` | 校验使用/反馈说明与调试页入口一致 |
 | `scripts/check_feature_registration.cjs` | 校验每个 `*Feature` 类都注册且无重复/悬空 |
