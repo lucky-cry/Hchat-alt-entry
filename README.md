@@ -47,7 +47,8 @@ git status --short --branch
 3. `docs/FEATURE_FRAMEWORK.md`
 4. `docs/DEBUGGING.md`（功能日志与排查路径）
 5. `docs/MAINTAINABILITY.md`（可维护性契约、门禁与回归）
-6. `docs/WECHAT_APIS.md` 或 `docs/SCRIPT_PLUGIN_API.md`
+6. `docs/KNOWN_ISSUES.md`（当前未完成/待验证事项）
+7. `docs/WECHAT_APIS.md` 或 `docs/SCRIPT_PLUGIN_API.md`
 
 ## 工作流约定（维护者）
 

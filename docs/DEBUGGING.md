@@ -337,7 +337,7 @@
 
 ### 4.10 语音播放倒计时（待继续修复）
 
-目标：播放聊天语音时在输入框上方显示「剩余 N″」。当前实现文件：
+目标：播放聊天语音时在输入框上方显示「剩余 N″」。当前状态见 `docs/KNOWN_ISSUES.md`。当前实现文件：
 
 - 运行时：`app/src/main/java/h/Hchat/hooks/items/voicecountdown/VoiceCountdownRuntime.kt`
 - 定位器：`app/src/main/java/h/Hchat/dexkit/locators/VoiceCountdownLocators.kt`
