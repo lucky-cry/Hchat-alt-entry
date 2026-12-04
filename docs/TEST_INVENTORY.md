@@ -4,7 +4,7 @@
 
 统计口径：`app/src/test` 下的 `.kt`/`.java` 文件数与 `@Test` 文本出现次数（不执行测试）。
 
-总计：93 个测试文件，474 个 `@Test`。
+总计：94 个测试文件，477 个 `@Test`。
 
 | 包路径 | 文件数 | @Test |
 | --- | ---: | ---: |
@@ -19,7 +19,7 @@
 | `h.Hchat.hooks.items.conversationpriority` | 1 | 3 |
 | `h.Hchat.hooks.items.conversationtabs` | 1 | 14 |
 | `h.Hchat.hooks.items.customfriendavatar` | 1 | 3 |
-| `h.Hchat.hooks.items.groupleave` | 1 | 3 |
+| `h.Hchat.hooks.items.groupleave` | 2 | 6 |
 | `h.Hchat.hooks.items.hchatextra` | 3 | 13 |
 | `h.Hchat.hooks.items.inputhint` | 1 | 5 |
 | `h.Hchat.hooks.items.keywordnotify` | 1 | 5 |
