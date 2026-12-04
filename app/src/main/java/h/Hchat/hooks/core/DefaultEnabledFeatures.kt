@@ -40,11 +40,16 @@ object DefaultEnabledFeatures {
      */
     fun hasOwnSwitchOn(context: FeatureContext, featureId: String): Boolean = runCatching {
         val cached = ownSwitchCache ?: scanOwnSwitches(context).also { ownSwitchCache = it }
-        featureId in cached
+        if (featureId in cached) return true
+        val exact = FeatureEnableKeys.keyOf(featureId)
+        return exact != null && ownSwitchKeys?.contains(exact) == true
     }.getOrDefault(false)
+
+    private var ownSwitchKeys: Set<String>? = null
 
     private fun scanOwnSwitches(context: FeatureContext): Set<String> {
         val result = HashSet<String>()
+        val trueKeys = HashSet<String>()
         val hostContext = context.hostContext()
         // 模块配置用的是 FastKV（kva/kvb/kvc），不在 shared_prefs 里，必须扫存储目录。
         val dir = h.Hchat.preferences.HchatStorage.storageDir(hostContext)
@@ -61,12 +66,14 @@ object DefaultEnabledFeatures {
                 val sp = h.Hchat.preferences.HchatStorage.preferences(hostContext, name)
                 sp.all.forEach { (key, value) ->
                     if (value != true) return@forEach
+                    trueKeys.add(key)
                     if (!key.endsWith("_enable") && !key.endsWith("_enabled")) return@forEach
                     val id = key.removeSuffix("_enabled").removeSuffix("_enable")
                     if (id.isNotBlank()) result.add(id)
                 }
             }
         }
+        ownSwitchKeys = trueKeys
         HLog.i("$TAG 用户已开功能开关: " + result.size + " 个 " + result.joinToString(","))
         return result
     }
