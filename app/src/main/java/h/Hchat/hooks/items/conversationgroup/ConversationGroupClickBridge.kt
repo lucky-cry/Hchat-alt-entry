@@ -385,6 +385,7 @@ internal object ConversationGroupClickBridge {
             findActivity(view.context) === activity && view.isAttachedToWindow && view.adapter != null
         }.sortedByDescending { it.childCount }
         HLog.d("$TAG 首页适配器候选: total=" + installedViews.size + " matched=" + candidates.size)
+        var refreshed = false
         candidates.forEach { recycler ->
             val adapter = recycler.adapter
             HLog.d(
@@ -394,6 +395,34 @@ internal object ConversationGroupClickBridge {
             )
             if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
                 HLog.d("$TAG 首页适配器刷新完成")
+                refreshed = true
+                return@forEach
+            }
+        }
+        if (refreshed) return
+        // 宿主 ClassLoader 下的 RecyclerView 与模块内的 androidx 类不是同一个类，
+        // 早期 Hook 里的 as RecyclerView 在部分机型会失败，installedViews 可能为空。
+        // 这里按类名遍历宿主 View 树，直接拿 adapter 刷新。
+        val recyclerClass = KavaReflector.loadClass(
+            "androidx.recyclerview.widget.RecyclerView",
+            activity.classLoader
+        )
+        val found = arrayListOf<Pair<String, Any>>()
+        fun walk(view: View) {
+            if (recyclerClass != null && recyclerClass.isInstance(view)) {
+                val adapter = runCatching { KavaReflector.invokeMethod(view, "getAdapter") }.getOrNull()
+                if (adapter != null) found += view.javaClass.name to adapter
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) walk(view.getChildAt(index))
+            }
+        }
+        runCatching { walk(activity.window.decorView) }
+        HLog.d("$TAG 首页适配器反射候选: " + found.size)
+        found.forEach { (name, adapter) ->
+            HLog.d("$TAG 首页适配器反射刷新: recycler=" + name + " adapter=" + adapter.javaClass.name)
+            if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
+                HLog.d("$TAG 首页适配器反射刷新完成")
                 return
             }
         }
