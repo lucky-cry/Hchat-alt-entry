@@ -202,7 +202,6 @@ class GroupLeaveMonitorRuntime(
         }
         runCatching {
             localMessages.ensureReady()
-            insertTimeNotice(localMessages, groupId, now)
             val content = buildLeaveNoticeText(groupId, memberDisplay(groupId, memberId))
             val result = localMessages.insertSystemMessage(groupId, content, now)
             if (result <= 0L) {
@@ -341,7 +340,6 @@ class GroupLeaveMonitorRuntime(
         }
         runCatching {
             localMessages.ensureReady()
-            insertTimeNotice(localMessages, groupId, now)
             val content = buildInviteDetailNoticeText(
                 groupId,
                 memberDisplay(groupId, inviter.wxid),
@@ -494,20 +492,6 @@ class GroupLeaveMonitorRuntime(
     /** 时间行与模板 %time% 共用的格式，避免多处各写一份。 */
     private fun noticeTime(now: Long = System.currentTimeMillis()): String =
         GroupLeaveNoticeTime.format(now)
-
-    /** 在提示前插入一条“时间”系统消息，复刻微信聊天里的时间标签样式。 */
-    private fun insertTimeNotice(
-        localMessages: h.Hchat.hooks.api.message.WeChatLocalMessageApi,
-        groupId: String,
-        now: Long
-    ) {
-        val timeText = noticeTime(now)
-        runCatching {
-            localMessages.insertSystemMessage(groupId, timeText, now)
-        }.onFailure {
-            logger("进退群时间提示插入失败", it)
-        }
-    }
 
     private fun applySystemTemplate(
         template: String,
