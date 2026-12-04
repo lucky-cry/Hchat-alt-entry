@@ -15,7 +15,7 @@
 | 聊天工具栏 | 待真机验证 | 工具条注入/面板抓取/点击转发已实现；需验证工具为空时点一次微信“+”后恢复、快捷回复发送、深色模式可读性 | `docs/DEBUGGING.md` §4.11 |
 | 模块更新提示 | 依赖服务端 | 设置页打开会检查更新并弹窗，设置页常驻“发现新版本”入口；需服务端 `/v1/module/update` 返回更高 versionCode 才能看到 | `docs/DEBUGGING.md` §4.9 |
 | 首次使用说明/反馈弹窗 | 待设备确认 | 同意协议后首次进设置弹一次；关于页可重新打开；需确认老用户升级后弹窗时机可接受 | `docs/DEBUGGING.md` §4.9 |
-| 本地第 101–120 轮改动 | 已验证编译/单测 | 第 120 轮批量点：本地 `testDebugUnitTest` BUILD SUCCESSFUL（95 文件 / 486 用例），推送 `18d4754` 后 CI test.288 success（含新增时间/模板/归一化单测、renderNotice 重构）；设备行为仍需按下表逐项验证 | `docs/MAINTAINABILITY.md` 批量推送流程 |
+| 本地第 121–140 轮改动 | 已验证编译/单测 | 第 140 轮批量点：本地 `testDebugUnitTest` BUILD SUCCESSFUL（96 文件 / 490 用例），推送 `8b0c816` 后 CI test.294 success（含发布流程统一、日志分析记录、发布门禁增强）；设备行为仍需按下表逐项验证 | `docs/MAINTAINABILITY.md` 批量推送流程 |
 | 正式版发布 | 当前 6.6.8，之后本地改动未发布 | 未经用户明确同意不得打 tag/发布；下次发布走 `git push origin vX.Y.Z` 标签触发 | `README.md`、`AGENTS.md` |
 
 ## 6.6.8 日志分析发现（2026-12-04，未改代码）
