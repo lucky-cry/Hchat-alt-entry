@@ -35,7 +35,7 @@
 node scripts/check_architecture.cjs
   源码文件: 893，总行数: 267966（仅统计，不作门禁）
   DexKit 直调: 0
-  源码切片测试: 3
+  UI 入口反向依赖: 2，版本硬编码脚本: 11，源码切片测试: 3
   功能注册: 96，可解析 featureId: 95，未继承 BaseFeature: 2
   架构门禁通过
 
@@ -43,7 +43,7 @@ node scripts/gen_module_map.cjs --check
   模块索引已是最新: docs/MODULE_MAP.md
 
 node scripts/check_doc_logs.cjs
-  文档日志关键字检查通过（50 行）
+  文档日志关键字检查通过（63 行）
 
 node scripts/check_release_workflow.cjs
   正式版工作流检查通过（标签触发、无 release/* 分支）
@@ -60,8 +60,8 @@ node scripts/check_settings_entry.cjs
 node scripts/check_scripts_documented.cjs
   脚本清单检查通过（40 个文件均已记录）
 
-node scripts/check_settings_entry.cjs
-  设置入口检查通过（94 个 SettingsProvider 均已分组）
+node scripts/gen_test_inventory.cjs --check
+  测试清单已是最新: docs/TEST_INVENTORY.md（92 文件 / 471 用例）
 
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
@@ -82,7 +82,7 @@ node scripts/verify_all.cjs
   全部回归通过（13 项）
 ```
 
-最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。第 80 轮只做了本地静态回归（verify_all --static 8 项通过），未编译 Gradle、未 push。
+最近一次远端 CI 为 test.285（b931fd9）success；之后按“每约 20 轮批量推送”规则，本地提交积累到下一次批量点（约第 103 轮）再推送/编译。本地静态回归 `verify_all --static` 已通过 10 项；本机不跑 Gradle，Kotlin 改动的编译验证由批量推送时的 CI 完成。
 
 残留风险（明确记录，不隐藏）：3 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
 
