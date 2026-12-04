@@ -323,7 +323,8 @@ internal object ConversationGroupClickBridge {
                     // 原生首页列表在内存里更新内容但不会重排；返回首页后主动刷新适配器，
                     // 复刻滑动触发的重新分页，否则分组顺序会停留在旧位置。
                     val decor = activity.window?.decorView
-                    decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
+                    ConversationGroupRuntime.syncNativeUnpinned(activity)
+        decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
                         activeGroupTalkers[activity]?.let { talker ->
@@ -421,16 +422,6 @@ internal object ConversationGroupClickBridge {
         HLog.d("$TAG 首页适配器反射候选: " + found.size)
         found.forEach { (name, adapter) ->
             HLog.d("$TAG 首页适配器反射刷新: recycler=" + name + " adapter=" + adapter.javaClass.name)
-            runCatching {
-                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return@runCatching
-                val virtualPositions = data.mapIndexedNotNull { index, item ->
-                    virtualTalker(item)?.let { index to it.takeLast(6) }
-                }
-                HLog.d(
-                    "$TAG 首页适配器数据: count=" + data.size +
-                        " virtual=" + virtualPositions.joinToString(",") { it.first.toString() + ":" + it.second }
-                )
-            }
             if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
                 HLog.d("$TAG 首页适配器反射刷新完成")
                 return

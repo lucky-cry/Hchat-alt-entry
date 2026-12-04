@@ -1583,7 +1583,6 @@ object ConversationGroupRuntime {
             }
             if (groupChanged) changed.add(group.id)
         }
-        enforceNativeUnpinned(groups, generation)
         return VirtualRowsResult(
             readyGroupIds = ready,
             changedGroupIds = changed
@@ -1624,18 +1623,21 @@ object ConversationGroupRuntime {
      * 取消置顶后同步调用微信原生 unSetPlacedTop，清掉原生会话对象里的置顶状态；
      * 只依赖数据库 flag 无法清除原生内存中的置顶标记，进入分组页再返回会复现。
      */
-    private fun enforceNativeUnpinned(
-        groups: List<Pair<ConversationGroup, GroupSnapshot>>,
-        generation: Long
-    ) {
+    /** 返回首页时调用一次：清掉微信原生会话对象里残留的置顶状态。 */
+    @JvmStatic
+    fun syncNativeUnpinned(context: Context) {
+        if (!ConversationGroupStore.isEnabled(context)) return
+        val groups = runCatching { ConversationGroupStore.load(context) }.getOrNull() ?: return
+        enforceNativeUnpinned(groups.filter { !it.pinned })
+    }
+
+    private fun enforceNativeUnpinned(groups: List<ConversationGroup>) {
         val method = nativeUnsetPinnedMethod ?: return
-        val targets = groups.map { it.first }.filter { !it.pinned }
-        if (targets.isEmpty()) return
+        if (groups.isEmpty()) return
         val receiver = conversationStorage?.takeIf { method.declaringClass.isInstance(it) }
             ?: WeChatApis.database()?.storageObjectForMethod(method)
             ?: return
-        if (!isRuntimeGenerationActive(generation)) return
-        targets.forEach { group ->
+        groups.forEach { group ->
             runCatching {
                 KavaReflector.invokeOrThrow(method, receiver, virtualTalker(group.id))
                 HLog.d("$TAG 原生置顶同步: talker=" + virtualTalker(group.id).takeLast(8) + " pinned=false")
