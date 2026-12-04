@@ -461,7 +461,7 @@
 
 | 目的 | 命令 | 期望输出 |
 | --- | --- | --- |
-| 一键回归（推荐） | `node scripts/verify_all.cjs` | `全部回归通过（15 项）`；`--static` 只跑不编译的 12 项；加 `--gradle` 连单测 |
+| 一键回归（推荐） | `node scripts/verify_all.cjs` | `全部回归通过（16 项）`；`--static` 只跑不编译的 13 项；加 `--gradle` 连单测 |
 | 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` | 末尾 `架构门禁通过` |
 | 模块索引最新 | `node scripts/gen_module_map.cjs --check` | `模块索引已是最新` |
 | 日志关键字与文档一致 | `node scripts/check_doc_logs.cjs` | `文档日志关键字检查通过` |
