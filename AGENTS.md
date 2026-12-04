@@ -78,6 +78,7 @@
 - 除这个批量推送节点外，未经用户明确命令不要 `git push`、不要触发/等待 GitHub Actions、不要打包 APK；需要本地编译或测试时也先确认（或仅在用户要求时执行）。
 - 用户说“推送”“出测试包”“出正式版”时，才执行对应的 push / CI / 打包流程。
 
+- 正式版发布检查清单：`docs/RELEASE_CHECKLIST.md`。
 - 正式包统一走 GitHub Actions：`.github/workflows/android-single.yml`。
 - 触发方式：**推送正式版标签** `git push origin vX.Y.Z`；不要为每次发布新建或推送 `release/*` 分支。
 - 工作流使用标签里的版本号（`vX.Y.Z`）构建签名 APK、创建同名 GitHub Release，并可选推送 Telegram；`workflow_dispatch` 仍保留为手动兜底（会自动递增版本）。

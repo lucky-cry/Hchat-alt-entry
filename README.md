@@ -60,7 +60,7 @@ git status --short --branch
 
 仓库当前使用 Gradle Wrapper 9.7.1、Android Gradle Plugin 9.4.1、Kotlin 2.4.20、Compose 1.12.0、JDK 21 编译源码；当前 `compileSdk` 和 `targetSdk` 是 37，`minSdk` 是 27。
 
-正式 Release 默认开启 R8 和资源压缩。新贡献者没有项目签名证书时，应先做编译检查或使用自己的测试签名；更换证书生成的 APK 不能保证覆盖安装维护者发布的版本。
+正式版发布流程见 `docs/RELEASE_CHECKLIST.md`（标签触发、发布前后检查）。正式 Release 默认开启 R8 和资源压缩。新贡献者没有项目签名证书时，应先做编译检查或使用自己的测试签名；更换证书生成的 APK 不能保证覆盖安装维护者发布的版本。
 
 构建命令、无 R8 测试、签名和 GitHub Actions 说明全部写在 [AI Coding 完整教程](docs/AI_CODING_TUTORIAL.md) 中。
 
