@@ -142,7 +142,7 @@ object ConversationGroupRuntime {
     @Volatile private var nativeGroupRefreshMethod: Method? = null
     @Volatile private var nativeSetPinnedMethod: Method? = null
     @Volatile private var nativeUnsetPinnedMethod: Method? = null
-    private val nativeUnpinPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var suppressSyncUntil = 0L
     @Volatile private var conversationStorage: Any? = null
 
     @JvmStatic
@@ -512,6 +512,7 @@ object ConversationGroupRuntime {
     }
 
     fun syncAsync(context: Context) {
+        if (System.currentTimeMillis() < suppressSyncUntil) return
         val appContext = context.applicationContext
         val generation = synchronized(lifecycleLock) {
             if (!runtimeActive) return
@@ -1447,7 +1448,6 @@ object ConversationGroupRuntime {
         groups: List<Pair<ConversationGroup, GroupSnapshot>>,
         generation: Long
     ): VirtualRowsResult {
-        val unpinAfterSync = nativeUnpinPending.compareAndSet(true, false)
         val ready = linkedSetOf<String>()
         val changed = linkedSetOf<String>()
         val currentTalkers = groups.mapTo(hashSetOf()) { virtualTalker(it.first.id) }
@@ -1585,9 +1585,7 @@ object ConversationGroupRuntime {
             }
             if (groupChanged) changed.add(group.id)
         }
-        if (unpinAfterSync) {
-            enforceNativeUnpinned(groups.map { it.first }.filter { !it.pinned && it.parentId == null })
-        }
+        enforceNativeUnpinned(groups.map { it.first }.filter { !it.pinned && it.parentId == null })
         return VirtualRowsResult(
             readyGroupIds = ready,
             changedGroupIds = changed
@@ -1628,15 +1626,11 @@ object ConversationGroupRuntime {
      * 取消置顶后同步调用微信原生 unSetPlacedTop，清掉原生会话对象里的置顶状态；
      * 只依赖数据库 flag 无法清除原生内存中的置顶标记，进入分组页再返回会复现。
      */
-    /** 进入虚拟分组页时标记：下一次返回首页需要清一次原生置顶残留。 */
-    @JvmStatic
-    fun markNativeUnpinPending() {
-        nativeUnpinPending.set(true)
-    }
-
     private fun enforceNativeUnpinned(groups: List<ConversationGroup>) {
         val method = nativeUnsetPinnedMethod ?: return
         if (groups.isEmpty()) return
+        // 原生取消置顶会触发会话变更 → 同步 → 重写虚拟行；短暂抑制这次回声，避免死循环。
+        suppressSyncUntil = System.currentTimeMillis() + 1_500L
         val receiver = conversationStorage?.takeIf { method.declaringClass.isInstance(it) }
             ?: WeChatApis.database()?.storageObjectForMethod(method)
             ?: return

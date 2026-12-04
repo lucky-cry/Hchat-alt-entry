@@ -482,7 +482,6 @@ internal object ConversationGroupClickBridge {
                 ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
                 ?: return
             HLog.d("$TAG ChattingUIProxy 命中虚拟分组: talker=$talker")
-            ConversationGroupRuntime.markNativeUnpinPending()
             pendingUserTalkers.add(talker)
             if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
                 HLog.d("$TAG 原生分组页内跳过自绘浮层: proxy talker=$talker")
