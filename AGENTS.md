@@ -110,6 +110,8 @@
 git status --short
 git diff --check
 git diff --stat
+node scripts/check_architecture.cjs
+node scripts/check_release_workflow.cjs
 ```
 
 能运行测试时再运行对应测试，例如：

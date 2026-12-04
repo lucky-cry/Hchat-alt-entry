@@ -20,7 +20,7 @@
 | 功能生命周期 | 后台异步 Hook 必须自检功能开关；进入场景时清理视图标记；Hook 归属表见 FEATURE_FRAMEWORK |
 | 日志与诊断 | 防撤回/朋友圈防撤回/消息自动转发/自动收款/点歌等关键路径日志；崩溃捕获测试版默认开启 + 崩溃记录单独导出；日志关键字见 DEBUGGING |
 | 文档 | MODULE_MAP 自动生成并在 CI 校验；DEBUGGING 含四步排查法、故障路径、案例库；SMOKE_TEST 覆盖主要功能 |
-| CI | 每次 push 绿：门禁 + 模块索引 + assembleRelease |
+| CI | 每次 push 绿：门禁 + 模块索引 + 文档检查 + 正式版工作流检查 + assembleRelease |
 
 
 ### 本地优先工作流
@@ -45,6 +45,9 @@ node scripts/gen_module_map.cjs --check
 node scripts/check_doc_logs.cjs
   文档日志关键字检查通过（50 行）
 
+node scripts/check_release_workflow.cjs
+  正式版工作流检查通过（标签触发、无 release/* 分支）
+
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
 
@@ -61,12 +64,12 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（7 项）
+  全部回归通过（8 项）
 ```
 
-CI 对应 run 47069132995（test.220）为 success；正式版未发布、未打 tag。
+最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。
 
-残留风险（明确记录，不隐藏）：4 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位、语音兼容），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
+残留风险（明确记录，不隐藏）：3 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
 
 # Hchat 可维护性契约
 
