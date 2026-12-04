@@ -606,7 +606,7 @@ class GroupLeaveMonitorRuntime(
                     gender = memberGenderText(memberId),
                     region = memberRegionText(memberId),
                     groupName = groupDisplayName(groupId),
-                    time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                    time = noticeTime()
                 )
                 executeReplyChain(type, groupId, variables, template)
             }.onFailure {
