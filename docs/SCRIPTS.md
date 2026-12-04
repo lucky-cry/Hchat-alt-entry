@@ -15,13 +15,13 @@
 | `scripts/verify_all.cjs` | 一键回归；`--static` 只跑静态门禁，`--gradle` 连 Gradle 单测 |
 | `scripts/check_architecture.cjs` | 架构门禁：DexKit 直调、UI 反向依赖、切片脚本数量、功能基类 |
 | `scripts/gen_module_map.cjs` | 生成/校验模块地图（`--check`） |
-| `scripts/check_doc_logs.cjs` | 校验 DEBUGGING 功能级日志关键字仍存在于源码 |
+| `scripts/check_doc_logs.cjs` | 校验 DEBUGGING 功能级日志关键字仍存在于源码，且 §4 章节编号从 4.1 连续 |
 | `scripts/check_doc_links.cjs` | 校验 README/AGENTS/docs 里的相对 Markdown 链接与 `scripts/*` 引用都指向真实文件 |
-| `scripts/check_release_workflow.cjs` | 校验正式版工作流只允许标签触发，文档同步 |
+| `scripts/check_release_workflow.cjs` | 校验正式版工作流只允许标签触发、发布说明存在，且 `docs/RELEASE_CHECKLIST.md` 被 AGENTS 引用 |
 | `scripts/check_help_texts.cjs` | 校验使用/反馈说明与调试页入口一致 |
 | `scripts/check_feature_registration.cjs` | 校验每个 `*Feature` 类都注册且无重复/悬空 |
 | `scripts/check_settings_entry.cjs` | 校验每个 SettingsProvider 都有设置入口 |
-| `scripts/check_scripts_documented.cjs` | 校验本文件覆盖 scripts/ 下全部文件 |
+| `scripts/check_scripts_documented.cjs` | 校验本文件覆盖 scripts/ 下全部文件（`scripts/*` 通配占位不算具体脚本） |
 | `scripts/gen_test_inventory.cjs` | 生成/校验 `docs/TEST_INVENTORY.md`（测试文件与 @Test 统计，并校验测试文件包名与目录一致） |
 | `scripts/check_maintainability_baseline.cjs` | 校验 `docs/MAINTAINABILITY.md` 的源码/功能/测试数字与当前状态一致 |
 | `scripts/audit_dead_code.cjs` | 提示未使用的 private 声明（人工确认后清理） |
