@@ -88,7 +88,7 @@ node scripts/verify_all.cjs
   全部回归通过（15 项）
 ```
 
-第 100 轮批量点（距上次约 20 轮）：本地 `:app:testDebugUnitTest` **BUILD SUCCESSFUL**（94 个测试文件 / 479 用例），随后推送 `5af117e`（共 21 个本地提交），CI `安卓测试构建（无 R8）` **success**，run `47261373602`（test.286）。下一次批量点约第 120 轮。
+第 100 轮批量点（距上次约 20 轮）：本地 `:app:testDebugUnitTest` **BUILD SUCCESSFUL**（94 个测试文件 / 479 用例），随后推送 `5af117e`（共 21 个本地提交），CI `安卓测试构建（无 R8）` **success**，run `47261373602`（test.286）。第 112 轮补做本地编译验证：`:app:compileDebugKotlin` BUILD SUCCESSFUL（含 renderNotice 重构、isModuleUpdateIgnored、时间测试等本地改动）；下一次批量点约第 120 轮，届时跑完整单测再推送。
 
 另有 bugfix 单独推送：`c5c140e`（进退群提示改为单条系统消息，时间行交给微信原生渲染），CI test.287 success（run `47262325429`），测试包已交付待用户设备验证。
 
