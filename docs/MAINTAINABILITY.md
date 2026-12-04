@@ -27,9 +27,9 @@
 
 默认只在本地修改并本地提交：不自动 `git push`、不自动触发 CI、不自动打包 APK。只有用户明确要求推送/测试包/正式版时才执行，且 push 前必须本地通过门禁与测试；push 后仍需确认 CI 全绿。
 
-## 最近一次整体验收（2026-12-03，回归基线）
+## 最近一次整体验收（2026-12-04，第 80 轮本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（7 项），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（8 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
 
 ```
 node scripts/check_architecture.cjs
@@ -57,6 +57,9 @@ node scripts/check_feature_registration.cjs
 node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
 
+node scripts/check_settings_entry.cjs
+  设置入口检查通过（94 个 SettingsProvider 均已分组）
+
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
 
@@ -76,7 +79,7 @@ node scripts/verify_all.cjs
   全部回归通过（11 项）
 ```
 
-最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。
+最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。第 80 轮只做了本地静态回归（verify_all --static 8 项通过），未编译 Gradle、未 push。
 
 残留风险（明确记录，不隐藏）：3 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
 
