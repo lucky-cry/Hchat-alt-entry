@@ -367,6 +367,25 @@
 5. 只有 `头像跳过(应用范围关闭): wxid=... surface=... enabled=... chat=... conversation=... otherUi=...` → 对应范围开关是关的（或旧配置默认值不一致），到设置里重新打开并保存；
 6. 设置页显示"已设置头像"但聊天不生效：确认微信进程里读到的设置目录是 `/data/user/0/com.tencent.mm/Hchat`，且头像文件存在、可解码。
 
+### 4.13 会话分组排序与预览排查
+
+功能位置：首页聊天分组（虚拟分组行）。日志 TAG：`[Hchat:ConversationGroup]`、`[Hchat:ConversationGroupHome]`。
+
+已确认的关键机制：
+
+- 分组虚拟行写入 `rconversation` 表；**置顶分组的 flag = TOP 位 + 最新会话时间**（组间按时间倒序），非置顶 flag = 0（交给微信按 conversationTime 与普通会话混排）；
+- 首页列表实际由微信内存中的会话列表渲染，SQL 游标重排（`分组排序` 日志）并不总会执行；
+- 返回首页时需要主动刷新原生列表适配器（`Launcher onResume 刷新首页分组顺序` → `首页适配器候选/首页适配器刷新`），否则顺序会停留在返回前的旧位置，滑动后才恢复；
+- 分组行预览优先解析 `rconversation.content`，退化时回退 `digest`/`digestUser`（图片等非文本消息不会显示成 "[消息]"）。
+
+排查顺序：
+
+1. 顺序不对：搜 `虚拟行写入: group=... pinned=... time=... flag=...` 确认置顶与时间；搜 `首页列表顺序:` 看微信原生返回的真实顺序；搜 `首页投影刷新: refreshers=`、`首页适配器刷新` 确认刷新是否触发；
+2. 返回首页后顺序异常、滑动后正常：重点看 `Launcher onResume` 是否出现、`首页适配器候选 matched=` 是否为 0（RecyclerView 未找到时不会刷新）；
+3. 置顶分组之间顺序不对：确认 flag 是否写成 `TOP 位 + 时间`，而不是 `Long.MAX_VALUE - order`；
+4. 预览显示 "[消息]"：搜 `分组行摘要: id=... msgType=... digest=... digestUser=... content=... -> ...`，确认 digest 是否为空、msgType 是否为图片/语音/视频类型；
+5. 分组行数量/成员异常：搜 `父级计划`、`父级应用完成`、`虚拟行清理: existing=... removed=...`。
+
 ### 4.5 视图标记类问题（时有时无 / 贴错行）
 
 症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
