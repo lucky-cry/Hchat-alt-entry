@@ -9,7 +9,11 @@ interface Feature {
     fun name(): String = featureId()
 
     fun isEnabled(context: FeatureContext): Boolean {
-        return context.configStore().getGlobalBoolean(featureId() + "_enabled", true)
+        // 默认只开启白名单内的功能，避免"装上即全量安装 Hook"拖慢微信。
+        return context.configStore().getGlobalBoolean(
+            featureId() + "_enabled",
+            DefaultEnabledFeatures.isDefaultEnabled(featureId())
+        )
     }
 
     @Throws(Throwable::class)

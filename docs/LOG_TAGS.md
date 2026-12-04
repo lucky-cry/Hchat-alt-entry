@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 193 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 194 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -53,6 +53,7 @@
 | `Hchat:CustomFriendAvatar` | 1 | app/src/main/java/h/Hchat/hooks/items/customfriendavatar/CustomFriendAvatarStore.kt |
 | `Hchat:CustomNotification` | 2 | app/src/main/java/h/Hchat/hooks/items/customnotify/CustomNotificationFeature.kt<br>app/src/main/java/h/Hchat/hooks/items/customnotify/CustomNotificationRuntime.kt |
 | `Hchat:DBDiag` | 1 | app/src/main/java/h/Hchat/hooks/api/runtime/WeChatDatabaseListenerApi.java |
+| `Hchat:Defaults` | 1 | app/src/main/java/h/Hchat/hooks/core/DefaultEnabledFeatures.kt |
 | `Hchat:DexBridgeHolder` | 1 | app/src/main/java/h/Hchat/dexkit/DexBridgeHolder.java |
 | `Hchat:DexFinder` | 6 | app/src/main/java/h/Hchat/dexkit/DexCacheGroups.java<br>app/src/main/java/h/Hchat/dexkit/DexCacheSerializer.java<br>app/src/main/java/h/Hchat/dexkit/DexFinder.java … |
 | `Hchat:DexInstall` | 1 | app/src/main/java/h/Hchat/hooks/core/DexInstallScheduler.kt |
