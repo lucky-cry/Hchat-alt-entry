@@ -29,6 +29,40 @@ object DefaultEnabledFeatures {
 
     fun isDefaultEnabled(featureId: String): Boolean = featureId in IDS
 
+    private var ownSwitchCache: Set<String>? = null
+
+    /**
+     * 扫描模块自己的 prefs 文件，找出"用户已经把某个功能的开关打开"的功能 id。
+     *
+     * 背景：功能的设置页开关写在自己的 prefs 里（如 `round_avatar_enable`），
+     * 而安装判断看全局 `<id>_enabled`。不打通就会出现"开关打开但功能没安装"。
+     * 这里按 key 前缀匹配 featureId，一次扫描、整轮缓存。
+     */
+    fun hasOwnSwitchOn(context: FeatureContext, featureId: String): Boolean = runCatching {
+        val cached = ownSwitchCache ?: scanOwnSwitches(context).also { ownSwitchCache = it }
+        featureId in cached
+    }.getOrDefault(false)
+
+    private fun scanOwnSwitches(context: FeatureContext): Set<String> {
+        val result = HashSet<String>()
+        val hostContext = context.hostContext()
+        val dir = java.io.File(hostContext.applicationInfo.dataDir, "shared_prefs")
+        val files = dir.listFiles() ?: return result
+        files.filter { it.name.startsWith("Hchat") && it.name.endsWith(".xml") }.forEach { file ->
+            runCatching {
+                val sp = hostContext.getSharedPreferences(file.name.removeSuffix(".xml"), 0)
+                sp.all.forEach { (key, value) ->
+                    if (value != true) return@forEach
+                    if (!key.endsWith("_enable") && !key.endsWith("_enabled")) return@forEach
+                    val id = key.removeSuffix("_enabled").removeSuffix("_enable")
+                    if (id.isNotBlank()) result.add(id)
+                }
+            }
+        }
+        HLog.i("$TAG 用户已开功能开关: " + result.size + " 个")
+        return result
+    }
+
     /**
      * 把新默认值物化到配置里，只执行一次。
      *
