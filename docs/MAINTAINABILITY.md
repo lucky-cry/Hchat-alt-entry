@@ -61,7 +61,7 @@ node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
 
 node scripts/check_scripts_documented.cjs
-  脚本清单检查通过（40 个文件均已记录）
+  脚本清单检查通过（41 个文件均已记录）
 
 node scripts/gen_test_inventory.cjs --check
   测试清单已是最新: docs/TEST_INVENTORY.md（93 文件 / 474 用例）
