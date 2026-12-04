@@ -130,7 +130,7 @@ internal fun UpdateEntryCard(context: Context) {
     val prefs = remember { HchatStorage.preferences(context, MODULE_UPDATE_PREFS) }
     val cached = remember { readCachedModuleUpdate(prefs) }
     var showDialog by remember { mutableStateOf(false) }
-    if (cached == null || prefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) == cached.versionCode) return
+    if (cached == null || isModuleUpdateIgnored(prefs, cached.versionCode)) return
     SettingsCard {
         ActionRow(
             title = "发现新版本 " + cached.versionName,
@@ -147,6 +147,10 @@ internal fun UpdateEntryCard(context: Context) {
         )
     }
 }
+
+/** 用户是否已忽略该版本（设置“忽略此版本”后不再提示）。 */
+internal fun isModuleUpdateIgnored(prefs: android.content.SharedPreferences, versionCode: Int): Boolean =
+    prefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) == versionCode
 
 /** 读取上次检查更新缓存（仅当版本号高于当前安装版本时返回）。 */
 internal fun readCachedModuleUpdate(prefs: android.content.SharedPreferences): ModuleUpdateInfo? {

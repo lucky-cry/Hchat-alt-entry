@@ -3,7 +3,9 @@ package h.Hchat.ui.miuix
 import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +61,13 @@ class ModuleUpdateCacheTest {
         )
         cacheModuleUpdate(prefs, newer)
         assertEquals(newer, readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun ignoredVersionIsReported() {
+        prefs.edit().putInt(MODULE_UPDATE_IGNORED_CODE, 42).commit()
+        assertTrue(isModuleUpdateIgnored(prefs, 42))
+        assertFalse(isModuleUpdateIgnored(prefs, 41))
     }
 
     @Test
