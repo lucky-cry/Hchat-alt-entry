@@ -290,6 +290,43 @@
 - 「关于」下方会根据缓存显示常驻「发现新版本」入口；忽略版本记录在 `ignored_version_code`；
 - 检查失败时在「关于 → 版本」点击可重试，日志搜 `检查更新失败`。
 
+### 4.10 语音播放倒计时（待继续修复）
+
+目标：播放聊天语音时在输入框上方显示「剩余 N″」。当前实现文件：
+
+- 运行时：`app/src/main/java/h/Hchat/hooks/items/voicecountdown/VoiceCountdownRuntime.kt`
+- 定位器：`app/src/main/java/h/Hchat/dexkit/locators/VoiceCountdownLocators.kt`
+- 设置页：`app/src/main/java/h/Hchat/ui/miuix/VoiceCountdownMiuixPage.kt`
+- 日志 TAG：`[Hchat:VoiceCountdown]`
+
+已确认的关键事实（微信 8.0.80 / 3220）：
+
+1. 聊天语音**不走**系统 `android.media.MediaPlayer`，Hook 系统播放器等不到事件；
+2. 真实播放入口是 `MicroMsg.SceneVoicePlayer`（混淆类 `am.x`）：
+   - `t(Ljava/lang/String;ZZI)Z`：播放，日志字符串 "start file name:[%s] speakerOn:[%b], isFullPath: %s, type: %s, userType: %s"；
+   - `stop(Z)V`、`a(Z)Z`（暂停）、`resume()Z`；
+   - DexKit 用上述 start 日志字符串定位，运行时不直接调 DexKit；
+3. 播放事件能捕获到完整语音路径（`/data/user/0/com.tencent.mm/MicroMsg/<account>/voice2/**/msg_amr_*.amr`）；
+4. 时长解析兜底链：微信语音库 `WeChatApis.media().voices().storedDurationMillis(fileName)` → AMR 帧头解析 → 系统解码器 → 按码率估算（日志会写 `时长来源=voiceStore/amrHeader/fileDecoder/estimate`）；
+5. 语音库按文件名查不到时长（已尝试带路径/带扩展名/去 `msg_amr_` 前缀等形式）；
+6. 浮层需要当前 Activity：`WeChatApis.currentActivity()` 可能为空，已加 `ActivityThread.mActivities` 反射兜底；
+7. 播放倍速会影响倒计时准确度，后续需要读取倍速或按播放进度计算。
+
+排查关键字：
+
+```text
+[Hchat:VoiceCountdown] 安装: start=... stop=... pause=... resume=... player=...
+[Hchat:VoiceCountdown] 定位语音播放器失败
+[Hchat:VoiceCountdown] 开始倒计时: file=... duration=...
+[Hchat:VoiceCountdown] 时长来源=... duration=...
+[Hchat:VoiceCountdown] 时长库未命中: candidates=...
+[Hchat:VoiceCountdown] 忽略播放（无法确定语音时长）
+[Hchat:VoiceCountdown] 当前没有可用 Activity，跳过浮层
+[Hchat:VoiceCountdown] 停止倒计时: reason=...
+```
+
+后续方向：优先按"播放进度"驱动倒计时（如果 SceneVoicePlayer 暴露 `getNowProgress/isPlaying`），避免依赖文件时长；同时确认浮层挂载位置与可见性。
+
 ### 4.5 视图标记类问题（时有时无 / 贴错行）
 
 症状：徽标、角标、水印时有时无，或出现在错误的消息/行上。
