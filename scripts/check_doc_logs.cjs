@@ -59,6 +59,23 @@ for (const line of section.split('\n')) {
     }
 }
 
+// 四级章节编号必须从 4.1 连续递增，防止整理文档时把 4.5 放到 4.13 之后。
+const sectionNumbers = [];
+for (const line of doc.split('\n')) {
+    const match = line.match(/^### 4\.(\d+) /);
+    if (match) sectionNumbers.push(Number(match[1]));
+}
+for (let index = 0; index < sectionNumbers.length; index++) {
+    if (sectionNumbers[index] !== index + 1) {
+        missing.push({
+            token: '章节编号顺序',
+            probes: ['期望 4.' + (index + 1) + '，实际 4.' + sectionNumbers[index]],
+            line: 'docs/DEBUGGING.md 四级章节编号必须从 4.1 连续递增'
+        });
+        break;
+    }
+}
+
 if (missing.length > 0) {
     console.error('文档日志关键字在源码中找不到（可能已重命名/删除）：');
     for (const item of missing) {
