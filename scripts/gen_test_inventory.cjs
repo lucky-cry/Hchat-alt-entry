@@ -20,10 +20,16 @@ function walk(dir, result = []) {
 
 const files = walk(testDir).filter((file) => file.endsWith('.kt') || file.endsWith('.java'));
 const groups = new Map();
+const packageMismatch = [];
 let totalTests = 0;
 for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
     const tests = (text.match(/@Test/g) || []).length;
+    const packageMatch = text.match(/^\s*package\s+([A-Za-z0-9_.]+)/m);
+    const expectedPackage = path.relative(testDir, path.dirname(file)).replaceAll(path.sep, '.');
+    if (packageMatch && expectedPackage && packageMatch[1] !== expectedPackage) {
+        packageMismatch.push(path.relative(root, file) + ' package=' + packageMatch[1] + ' expected=' + expectedPackage);
+    }
     totalTests += tests;
     const relDir = path.relative(testDir, path.dirname(file)).replaceAll(path.sep, '.');
     const key = relDir || '(default package)';
@@ -51,6 +57,12 @@ const content = [
     '新增测试请放 `app/src/test`（Gradle JUnit/Robolectric），不要新增读生产源码切片的脚本。',
     ''
 ].join('\n');
+
+if (packageMismatch.length > 0) {
+    console.error('测试文件包名与目录不一致：');
+    for (const item of packageMismatch) console.error('  - ' + item);
+    process.exit(1);
+}
 
 if (check) {
     const current = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, 'utf8') : '';
