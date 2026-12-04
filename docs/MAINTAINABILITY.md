@@ -100,6 +100,9 @@ node scripts/verify_all.cjs
 | `check_release_workflow.cjs` | 正式版工作流退回分支触发、README/AGENTS 发布说明缺失 |
 | `check_help_texts.cjs` | 使用/反馈说明引用了调试页不存在的按钮，或首次帮助不再只弹一次 |
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
+| `check_settings_entry.cjs` | SettingsProvider 未出现在设置分组或隐藏列表里 |
+| `check_scripts_documented.cjs` | `scripts/` 下有脚本未在 `docs/SCRIPTS.md` 登记用途 |
+| `gen_test_inventory.cjs --check` | `docs/TEST_INVENTORY.md` 过期，或测试文件包名与目录不一致 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
 一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（11 项）。
