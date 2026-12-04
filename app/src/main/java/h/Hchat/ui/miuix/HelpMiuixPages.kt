@@ -68,34 +68,7 @@ internal fun FirstUseHelpDialog(context: Context, onClose: () -> Unit) {
             HelpGate.markShown(context)
             onClose()
         },
-        content = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = "使用说明",
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = HELP_USAGE_TEXT,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
-                )
-                Text(
-                    text = "反馈说明",
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = HELP_FEEDBACK_TEXT,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
-        }
+        content = { HelpSections() }
     )
 }
 
@@ -114,34 +87,38 @@ internal fun HelpEntryCard(context: Context) {
             show = true,
             title = "使用说明与反馈",
             onDismissRequest = { showDialog = false },
-            content = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "使用说明",
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = HELP_USAGE_TEXT,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
-                    )
-                    Text(
-                        text = "反馈说明",
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = HELP_FEEDBACK_TEXT,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-            }
+            content = { HelpSections() }
+        )
+    }
+}
+
+/** 两个帮助弹窗共用的内容（使用说明 + 反馈说明）。 */
+@Composable
+private fun HelpSections() {
+    Column(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())
+    ) {
+        Text(
+            text = "使用说明",
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text(
+            text = HELP_USAGE_TEXT,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
+        )
+        Text(
+            text = "反馈说明",
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text(
+            text = HELP_FEEDBACK_TEXT,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp)
         )
     }
 }
