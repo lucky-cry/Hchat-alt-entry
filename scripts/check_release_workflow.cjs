@@ -25,8 +25,7 @@ requireContains('按标签触发', 'tags:');
 requireContains('标签版本规则', "v[0-9]+.[0-9]+.[0-9]+");
 requireContains('标签触发时版本号直接取标签', 'GITHUB_REF_TYPE');
 requireContains('标签触发时版本号直接取标签', 'GITHUB_REF_NAME');
-requireContains('更新内容只保留功能层面提交', '[功能]');
-requireContains('更新内容只保留功能层面提交', '[修复]');
+requireContains('更新内容只保留功能层面提交', '(功能|修复|优化|体验)');
 requireContains('发布目标指向本次提交', '--target "${GITHUB_SHA}"');
 requireNotContains('不要用 release/* 分支触发', 'release/**');
 
