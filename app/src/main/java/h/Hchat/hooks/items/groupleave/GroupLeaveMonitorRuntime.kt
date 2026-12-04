@@ -361,12 +361,9 @@ class GroupLeaveMonitorRuntime(
         invitee: MemberDisplay,
         count: Int
     ): String {
-        val template = prefs.getString(
+        val rendered = renderNotice(
             GroupLeaveMonitorSettings.KEY_INVITE_NOTICE_TEXT,
-            GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
-        ) ?: GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
-        val rendered = applySystemTemplate(
-            template,
+            GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT,
             values = mapOf(
                 "%inviterName%" to inviter.inviteDetailName(),
                 "%inviterGroupNickname%" to inviter.groupNick,
@@ -469,13 +466,10 @@ class GroupLeaveMonitorRuntime(
                 append('[').append(display.remarkName).append(']')
             }
         }
-        val template = prefs.getString(
-            GroupLeaveMonitorSettings.KEY_LEAVE_NOTICE_TEXT,
-            GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
-        ) ?: GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
         val timeText = noticeTime()
-        val rendered = applySystemTemplate(
-            template,
+        val rendered = renderNotice(
+            GroupLeaveMonitorSettings.KEY_LEAVE_NOTICE_TEXT,
+            GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT,
             values = mapOf(
                 "%displayName%" to displayName,
                 "%groupNickname%" to display.groupNick,
@@ -492,6 +486,17 @@ class GroupLeaveMonitorRuntime(
     /** 时间行与模板 %time% 共用的格式，避免多处各写一份。 */
     private fun noticeTime(now: Long = System.currentTimeMillis()): String =
         GroupLeaveNoticeTime.format(now)
+
+    /** 读取模板配置并渲染，缺省时用内置默认模板。 */
+    private fun renderNotice(
+        key: String,
+        defaultTemplate: String,
+        values: Map<String, String>,
+        links: Map<String, String>
+    ): String {
+        val template = prefs.getString(key, defaultTemplate) ?: defaultTemplate
+        return applySystemTemplate(template, values, links)
+    }
 
     private fun applySystemTemplate(
         template: String,
