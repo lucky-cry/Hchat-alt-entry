@@ -2,6 +2,8 @@
 
 ## 协作与发布规则
 
+> **现状（2026-12，以 `AGENTS.md` 为准）**：本仓库当前只有 `feat/libxposed-102` 开发分支，不再维护 `main`/`alt-entry` 双频道；正式版由推送 `vX.Y.Z` 标签触发（`.github/workflows/android-single.yml`），不再依赖手动 dispatch；当前 `compileSdk/targetSdk 37`、`minSdk 27`。下文关于双频道同步、每次推送后立即构建、手动触发、`compileSdk 34` 等描述属于历史约定，仅作参考；本地提交/批量推送/正式发布流程以 `AGENTS.md`、`README.md`、`docs/RELEASE_CHECKLIST.md` 为准。
+
 - 提交信息、推送说明、Release notes 和工作流说明统一使用中文。
 - 本地默认只负责修改代码、文档和配置；除非明确允许，否则一律不在本地执行 Gradle。
 - 明确允许“本地编译”或“编译检查”时，可以执行 `:app:compileReleaseKotlin` / `:app:compileReleaseJavaWithJavac` 这类只编译不出包的任务。
