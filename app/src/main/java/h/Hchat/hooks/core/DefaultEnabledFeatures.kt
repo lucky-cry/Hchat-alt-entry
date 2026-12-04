@@ -46,13 +46,19 @@ object DefaultEnabledFeatures {
     private fun scanOwnSwitches(context: FeatureContext): Set<String> {
         val result = HashSet<String>()
         val hostContext = context.hostContext()
-        val dir = java.io.File(hostContext.applicationInfo.dataDir, "shared_prefs")
+        // 模块配置用的是 FastKV（kva/kvb/kvc），不在 shared_prefs 里，必须扫存储目录。
+        val dir = h.Hchat.preferences.HchatStorage.storageDir(hostContext)
         val files = dir.listFiles()
         HLog.i("$TAG 扫描目录=" + dir.absolutePath + " files=" + (files?.size ?: -1))
         if (files == null) return result
-        files.filter { it.name.startsWith("Hchat") && it.name.endsWith(".xml") }.forEach { file ->
+        val names = files.map { it.name }
+            .map { name -> name.substringBeforeLast('.') }
+            .filter { it.startsWith("Hchat") }
+            .distinct()
+        HLog.i("$TAG 候选配置: " + names.size)
+        names.forEach { name ->
             runCatching {
-                val sp = hostContext.getSharedPreferences(file.name.removeSuffix(".xml"), 0)
+                val sp = h.Hchat.preferences.HchatStorage.preferences(hostContext, name)
                 sp.all.forEach { (key, value) ->
                     if (value != true) return@forEach
                     if (!key.endsWith("_enable") && !key.endsWith("_enabled")) return@forEach
