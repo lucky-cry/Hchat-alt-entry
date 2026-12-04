@@ -79,6 +79,7 @@
 | `scripts/build_crash_native.sh` | 构建崩溃捕获 native 库 |
 | `scripts/build_dexkit_memory_aar.py` | 构建 DexKit 内存 AAR |
 | `scripts/download_release_apk.sh` | 下载 Release APK 到 `dist/` |
+| `scripts/preview_release_notes.cjs` | 预览下一次正式版的更新内容（只保留功能层面提交） |
 
 ## 变更规则
 
