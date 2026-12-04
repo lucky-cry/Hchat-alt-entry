@@ -1,6 +1,6 @@
 # Hchat alt-entry
 
-Hchat 是面向已解锁 Android 设备、LSPosed 和微信的功能扩展模块。本仓库是只保留 `alt-entry` 频道的公开源码快照，适合社区继续修复功能、开发新功能和维护脚本插件运行时。
+Hchat 是面向已解锁 Android 设备、LSPosed 和微信的功能扩展模块。当前主线适配微信 8.0.80（versionCode 3220，arm64-v8a），开发分支为 `feat/libxposed-102`。
 
 ## 给新贡献者
 
@@ -34,8 +34,8 @@ server/plugin-market/        在线插件市场后端
 ## 快速开始
 
 ```sh
-git clone --branch alt-entry --single-branch \
-  https://github.com/ljh520134/Hchat-alt-entry.git
+git clone --branch feat/libxposed-102 --single-branch \
+  https://github.com/lucky-cry/Hchat-alt-entry.git
 cd Hchat-alt-entry
 git status --short --branch
 ```
@@ -45,11 +45,19 @@ git status --short --branch
 1. `AGENTS.md`
 2. `docs/AI_CODING_TUTORIAL.md`
 3. `docs/FEATURE_FRAMEWORK.md`
-4. `docs/WECHAT_APIS.md` 或 `docs/SCRIPT_PLUGIN_API.md`
+4. `docs/DEBUGGING.md`（功能日志与排查路径）
+5. `docs/MAINTAINABILITY.md`（可维护性契约、门禁与回归）
+6. `docs/WECHAT_APIS.md` 或 `docs/SCRIPT_PLUGIN_API.md`
+
+## 工作流约定（维护者）
+
+- **本地优先**：默认只在本地修改并本地提交，不自动 push、不自动触发 GitHub Actions、不自动打包；需要推送/打包时由维护者明确发起。
+- 推送前本地至少通过：`node scripts/check_architecture.cjs`、`node scripts/audit_dead_code.cjs`、`node scripts/gen_module_map.cjs --check`、`node scripts/check_doc_logs.cjs`，以及对应 Gradle 单测。
+- 正式版通过 **推送标签** 触发：在确认的提交上 `git tag vX.Y.Z && git push origin vX.Y.Z`，工作流用标签版本号构建并创建同名 Release；不要为每次发布新建 `release/*` 分支。
 
 ## 构建
 
-仓库当前使用 Gradle Wrapper 9.5.1、Android Gradle Plugin 9.1.0、JDK 17 编译源码，GitHub Actions 使用 JDK 21；当前 `compileSdk` 和 `targetSdk` 是 37，`minSdk` 是 27。
+仓库当前使用 Gradle Wrapper 9.7.1、Android Gradle Plugin 9.4.1、Kotlin 2.4.20、Compose 1.12.0、JDK 21 编译源码；当前 `compileSdk` 和 `targetSdk` 是 37，`minSdk` 是 27。
 
 正式 Release 默认开启 R8 和资源压缩。新贡献者没有项目签名证书时，应先做编译检查或使用自己的测试签名；更换证书生成的 APK 不能保证覆盖安装维护者发布的版本。
 
@@ -63,6 +71,18 @@ git status --short --branch
 - `app/src/main/assets/script_plugin_agent_guide.md`
 
 脚本插件默认不要自动启用；需要 Hook 微信混淆类时，必须先获得当前版本的逆向证据。
+
+## 使用说明与反馈
+
+- 模块内：设置 → 关于 → 「使用说明与反馈」；首次同意使用协议后也会自动弹出一次。
+- **从其他 Hchat 模块切换过来**：先关闭旧模块注入的功能（或卸载旧模块）并重启微信；如果出现卡顿、界面错乱、功能重复或设置不生效，到「设置 → 调试 → 清理模块配置」清理后重启微信（会删除 Hchat 配置、缓存和日志，不可恢复）。
+- **反馈问题**：
+  1. 设置 → 调试 → 打开「输出模块调试日志」；
+  2. 重启微信；
+  3. 按原步骤复现问题；
+  4. 回到 设置 → 调试 →「导出并分享 Hchat 日志」；
+  5. 把日志和复现步骤、期望结果、实际结果、微信版本、Hchat 版本一起提供。
+- 日志排查入口见 `docs/DEBUGGING.md`；开启日志后可用 `adb` 或应用内导出查看 `[Hchat:*]` 关键字。
 
 ## 安全提醒
 
