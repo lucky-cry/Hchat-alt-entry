@@ -6,7 +6,7 @@
 
 | 事项 | 状态 | 说明 / 下一步 | 相关文档 |
 | --- | --- | --- | --- |
-| 语音播放倒计时 | 未完成（按用户要求最后单独修） | 微信聊天语音走 `MicroMsg.SceneVoicePlayer`（`am.x`），已能捕获播放/停止并解析时长，但浮层显示仍待修复；优先改为按播放进度驱动，并处理倍速播放 | `docs/DEBUGGING.md` §4.10 |
+| 语音播放倒计时 | 已改气泡方案，待设备验证 | 放弃浮窗：播放时直接改语音气泡上的时长文本（找播放动画行 → 改 `N″` → 停止恢复）；需验证能稳定找到当前播放气泡、停止后恢复、滚动/切换会话不串行 | `docs/DEBUGGING.md` §4.10 |
 | 聊天分组页返回“非好友”页 | 已知未解决 | 原生分组页关闭后 LauncherUI 会恢复虚拟分组 ChattingUIFragment；不要继续只在“事后 remove Fragment”方向打补丁，优先拦截 `startChatting`/`ChattingUIProxy.onInit` | `docs/KNOWN_ISSUE_GROUP_PAGE_NONFRIEND.md` |
 | 首页分组排序（置顶组按时间） | 待设备确认 | 已改为置顶分组 `flag = TOP 位 + conversationTime`、非置顶 `flag=0`，并加返回首页刷新；需验证置顶组之间按最新消息时间倒序、返回首页不依赖滑动 | `docs/DEBUGGING.md` §4.13 |
 | 分组页预览显示 `[消息]` | 待设备确认 | 摘要退化时回退原生 `digest/digestUser`，需看图/语音/视频消息预览是否为 `[图片]/[语音]/[视频]` | `docs/DEBUGGING.md` §4.13 |

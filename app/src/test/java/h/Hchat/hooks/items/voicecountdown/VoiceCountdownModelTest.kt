@@ -34,6 +34,13 @@ class VoiceCountdownModelTest {
     }
 
     @Test
+    fun bubbleTextRoundsUpAndKeepsSymbol() {
+        assertEquals("12″", VoiceCountdownModel.formatBubbleRemaining(12_000))
+        assertEquals("2″", VoiceCountdownModel.formatBubbleRemaining(1_001))
+        assertEquals("0″", VoiceCountdownModel.formatBubbleRemaining(0))
+    }
+
+    @Test
     fun amrDurationParsesFrames() {
         val header = "#!AMR\n".toByteArray(Charsets.US_ASCII)
         // 3 帧 mode 7（每帧 31 字节，含 1 字节帧头）

@@ -63,6 +63,12 @@ internal object VoiceCountdownModel {
     }
 
     /** 倒计时文案：剩余 0 秒时显示 0″，其余向上取整，避免出现比实际少的错觉。 */
+    /** 直接替换语音气泡上的时长文本，不带“剩余”前缀。 */
+    fun formatBubbleRemaining(remainingMillis: Long): String {
+        val seconds = if (remainingMillis <= 0L) 0L else (remainingMillis + 999L) / 1000L
+        return seconds.toString() + "″"
+    }
+
     fun formatRemaining(remainingMillis: Long): String {
         val seconds = if (remainingMillis <= 0L) 0L else (remainingMillis + 999L) / 1000L
         return "剩余 " + seconds + "″"
