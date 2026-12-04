@@ -38,6 +38,25 @@ for (const file of walk(sourceDir)) {
     }
 }
 
+// 每个已注册 Feature 的 ID 都必须能在索引里按 `Hchat:<id>` 查到，避免动态 TAG 漏登记。
+const registryPath = path.join(root, 'app', 'src', 'main', 'java', 'h', 'Hchat', 'hooks', 'core', 'FeatureRegistry.kt');
+const registryText = fs.existsSync(registryPath) ? fs.readFileSync(registryPath, 'utf8') : '';
+const registeredNames = [...registryText.matchAll(/\.register\(\s*([A-Za-z0-9_]+)\(/g)].map((match) => match[1]);
+const allSourceFiles = walk(sourceDir);
+const missingFeatureTags = [];
+for (const name of new Set(registeredNames)) {
+    const file = allSourceFiles.find((candidate) => path.basename(candidate) === name + '.kt' || path.basename(candidate) === name + '.java');
+    if (!file) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    const id = text.match(/const val ID = "([a-z0-9_]+)"/)?.[1];
+    if (id && !tags.has('Hchat:' + id)) missingFeatureTags.push(name + ' -> Hchat:' + id);
+}
+if (missingFeatureTags.length > 0) {
+    console.error('以下已注册功能的日志 TAG 未进入索引：');
+    for (const item of missingFeatureTags) console.error('  - ' + item);
+    process.exit(1);
+}
+
 const rows = [...tags.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([tag, files]) => '| `' + tag + '` | ' + files.size + ' | ' + [...files].sort().slice(0, 3).join('<br>') + (files.size > 3 ? ' …' : '') + ' |');

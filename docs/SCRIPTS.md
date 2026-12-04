@@ -24,7 +24,7 @@
 | `scripts/check_scripts_documented.cjs` | 校验本文件覆盖 scripts/ 下全部文件（`scripts/*` 通配占位不算具体脚本） |
 | `scripts/gen_test_inventory.cjs` | 生成/校验 `docs/TEST_INVENTORY.md`（测试文件与 @Test 统计，并校验测试文件包名与目录一致） |
 | `scripts/check_maintainability_baseline.cjs` | 校验 `docs/MAINTAINABILITY.md` 的源码/功能/测试数字与当前状态一致 |
-| `scripts/gen_log_tags.cjs` | 生成/校验 `docs/LOG_TAGS.md`（`[Hchat:*]` 字面量 + Feature `const val ID` 动态 TAG → 源码文件索引） |
+| `scripts/gen_log_tags.cjs` | 生成/校验 `docs/LOG_TAGS.md`（`[Hchat:*]` 字面量 + Feature `const val ID` 动态 TAG → 源码文件索引；并校验每个已注册 Feature 的 ID 已收录） |
 | `scripts/audit_dead_code.cjs` | 提示未使用的 private 声明（人工确认后清理） |
 | `scripts/architecture-baseline.json` | 上述门禁的基线数据（基线变更必须人工审查） |
 

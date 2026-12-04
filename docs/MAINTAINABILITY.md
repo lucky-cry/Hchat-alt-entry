@@ -109,7 +109,7 @@ node scripts/verify_all.cjs
 | `check_scripts_documented.cjs` | `scripts/` 下有脚本未在 `docs/SCRIPTS.md` 登记用途 |
 | `gen_test_inventory.cjs --check` | `docs/TEST_INVENTORY.md` 过期，或测试文件包名与目录不一致 |
 | `check_maintainability_baseline.cjs` | MAINTAINABILITY 里手写的源码文件数/功能数/测试数/脚本清单数过期 |
-| `gen_log_tags.cjs --check` | `docs/LOG_TAGS.md` 与源码里的 `[Hchat:*]` TAG 不一致 |
+| `gen_log_tags.cjs --check` | `docs/LOG_TAGS.md` 与源码里的 `[Hchat:*]` TAG 不一致；已注册 Feature 的 ID 未收录 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
 一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（13 项）。
