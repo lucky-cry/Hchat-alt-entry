@@ -15,6 +15,7 @@ for (const name of files) {
 
 const documented = [...doc.matchAll(/`scripts\/([^`]+)`/g)].map((match) => match[1]);
 for (const name of documented) {
+    if (name.includes('*') || name.includes('<')) continue; // 通配/占位写法不算具体脚本
     if (!files.includes(name)) failures.push('docs/SCRIPTS.md 记录了不存在的脚本: ' + name);
 }
 
