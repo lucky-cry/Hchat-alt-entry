@@ -483,7 +483,7 @@ class GroupLeaveMonitorRuntime(
         return rendered
     }
 
-    /** 时间行与模板 %time% 共用的格式，避免多处各写一份。 */
+    /** 提示模板 %time% 使用的时间格式，统一从这里取。 */
     private fun noticeTime(now: Long = System.currentTimeMillis()): String =
         GroupLeaveNoticeTime.format(now)
 
