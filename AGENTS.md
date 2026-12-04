@@ -120,6 +120,7 @@ node scripts/check_feature_registration.cjs
 node scripts/check_settings_entry.cjs
 node scripts/check_scripts_documented.cjs
 node scripts/gen_test_inventory.cjs --check
+node scripts/check_maintainability_baseline.cjs
 ```
 
 能运行测试时再运行对应测试，例如：
