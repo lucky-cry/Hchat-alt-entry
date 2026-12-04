@@ -767,7 +767,7 @@ internal fun FeatureSettingsPage(
             provider = provider,
             key = RemoveSubscribeAdsFeature.KEY_ENABLE,
             defaultValue = RemoveSubscribeAdsFeature.DEFAULT_ENABLE,
-            summary = "仅支持微信 8.0.80；屏蔽公众号信息流广告，默认关闭。",
+            summary = "开启后，公众号和订阅号信息流中的广告卡片不再显示，正常文章、置顶和推荐内容不受影响。仅适配微信 8.0.80；如遇信息流显示异常，关闭此开关即可恢复。",
             onBack = onBack,
             useFeaturePrefs = true
         )
@@ -776,7 +776,7 @@ internal fun FeatureSettingsPage(
             provider = provider,
             key = RemoveArticleAdsFeature.KEY_ENABLE,
             defaultValue = RemoveArticleAdsFeature.DEFAULT_ENABLE,
-            summary = "仅支持微信 8.0.80；拦截公众号文章页中已识别的广告，默认关闭。",
+            summary = "开启后，公众号文章页中已识别的正文广告、文末广告和评论区广告会被隐藏，正文与正常评论保留。仅适配微信 8.0.80；如页面显示异常，关闭此开关即可恢复。",
             onBack = onBack,
             useFeaturePrefs = true
         )

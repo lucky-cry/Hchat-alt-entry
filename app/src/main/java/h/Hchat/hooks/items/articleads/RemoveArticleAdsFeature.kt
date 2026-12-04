@@ -31,7 +31,7 @@ class RemoveArticleAdsFeature : BaseFeature() {
 
     override fun onFeatureInit(context: FeatureContext) {
         registerSettingsProvider(object : SimpleFeatureSettingsProvider(
-            ID, name(), "仅适配微信 8.0.80；拦截公众号文章页中已识别的广告，保留正文和正常评论",
+            ID, name(), "屏蔽公众号文章正文、文末和评论区的广告，保留正文与评论；仅 8.0.80，默认关闭",
             FeatureSettingsProvider.CATEGORY_PRACTICAL
         ) {})
     }

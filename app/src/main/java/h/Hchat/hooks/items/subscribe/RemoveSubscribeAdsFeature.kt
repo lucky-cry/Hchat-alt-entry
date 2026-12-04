@@ -116,7 +116,7 @@ class RemoveSubscribeAdsFeature : BaseFeature() {
             object : SimpleFeatureSettingsProvider(
                 ID,
                 name(),
-                "拦截公众号 feeds 广告的拉取参数与下发事件，广告卡不再产生",
+                "屏蔽公众号/订阅号信息流的广告卡片，正常内容不受影响；仅 8.0.80，默认关闭",
                 FeatureSettingsProvider.CATEGORY_PRACTICAL
             ) {}
         )
