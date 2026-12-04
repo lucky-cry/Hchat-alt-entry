@@ -140,6 +140,8 @@ object ConversationGroupRuntime {
     @Volatile private var messageSubscription: h.Hchat.event.EventBus.Subscription? = null
     @Volatile private var parentUpdateMethod: Method? = null
     @Volatile private var nativeGroupRefreshMethod: Method? = null
+    @Volatile private var nativeSetPinnedMethod: Method? = null
+    @Volatile private var nativeUnsetPinnedMethod: Method? = null
     @Volatile private var conversationStorage: Any? = null
 
     @JvmStatic
@@ -274,6 +276,8 @@ object ConversationGroupRuntime {
         val conversationMenu: Method? = null
         parentUpdateMethod = parentUpdate
         nativeGroupRefreshMethod = nativeGroupRefresh
+        nativeSetPinnedMethod = nativeSetPinned
+        nativeUnsetPinnedMethod = nativeUnsetPinned
         // 首页投影的 DexKit 定位在 8.0.80 上可能很慢，不能阻塞核心 Hook；
         // 放到后台安装，安装完成后 refresh() 才能真正通知原生首页适配器。
         val homeProjectionInstalled = true
@@ -561,6 +565,8 @@ object ConversationGroupRuntime {
         conversationStorage = null
         parentUpdateMethod = null
         nativeGroupRefreshMethod = null
+        nativeSetPinnedMethod = null
+        nativeUnsetPinnedMethod = null
         ConversationGroupHooks.clear()
         synchronized(menuBindings) { menuBindings.clear() }
         synchronized(nativeGroupMenuBindings) { nativeGroupMenuBindings.clear() }
@@ -1577,6 +1583,7 @@ object ConversationGroupRuntime {
             }
             if (groupChanged) changed.add(group.id)
         }
+        enforceNativeUnpinned(groups, generation)
         return VirtualRowsResult(
             readyGroupIds = ready,
             changedGroupIds = changed
@@ -1611,6 +1618,31 @@ object ConversationGroupRuntime {
         BOTTOM,
         UNBOTTOM,
         EXTENSION
+    }
+
+    /**
+     * 取消置顶后同步调用微信原生 unSetPlacedTop，清掉原生会话对象里的置顶状态；
+     * 只依赖数据库 flag 无法清除原生内存中的置顶标记，进入分组页再返回会复现。
+     */
+    private fun enforceNativeUnpinned(
+        groups: List<Pair<ConversationGroup, GroupSnapshot>>,
+        generation: Long
+    ) {
+        val method = nativeUnsetPinnedMethod ?: return
+        val targets = groups.map { it.first }.filter { !it.pinned }
+        if (targets.isEmpty()) return
+        val receiver = conversationStorage?.takeIf { method.declaringClass.isInstance(it) }
+            ?: WeChatApis.database()?.storageObjectForMethod(method)
+            ?: return
+        if (!isRuntimeGenerationActive(generation)) return
+        targets.forEach { group ->
+            runCatching {
+                KavaReflector.invokeOrThrow(method, receiver, virtualTalker(group.id))
+                HLog.d("$TAG 原生置顶同步: talker=" + virtualTalker(group.id).takeLast(8) + " pinned=false")
+            }.onFailure {
+                HLog.e("$TAG 原生取消置顶失败: talker=" + virtualTalker(group.id).takeLast(8), it)
+            }
+        }
     }
 
     private data class VirtualRowsResult(
