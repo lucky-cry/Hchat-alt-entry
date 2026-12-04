@@ -451,10 +451,18 @@
 
 | 目的 | 命令 | 期望输出 |
 | --- | --- | --- |
-| 一键回归（推荐） | `node scripts/verify_all.cjs` | `全部回归通过（7 项）`；加 `--gradle` 连单测 |
+| 一键回归（推荐） | `node scripts/verify_all.cjs` | `全部回归通过（15 项）`；`--static` 只跑不编译的 12 项；加 `--gradle` 连单测 |
 | 架构门禁（提交前必跑） | `node scripts/check_architecture.cjs` | 末尾 `架构门禁通过` |
 | 模块索引最新 | `node scripts/gen_module_map.cjs --check` | `模块索引已是最新` |
 | 日志关键字与文档一致 | `node scripts/check_doc_logs.cjs` | `文档日志关键字检查通过` |
+| 文档相对链接 | `node scripts/check_doc_links.cjs` | `文档相对链接检查通过` |
+| 正式版工作流 | `node scripts/check_release_workflow.cjs` | `正式版工作流检查通过` |
+| 帮助/反馈文案 | `node scripts/check_help_texts.cjs` | `帮助/反馈文案检查通过` |
+| 功能注册边界 | `node scripts/check_feature_registration.cjs` | `功能注册检查通过` |
+| 设置入口分组 | `node scripts/check_settings_entry.cjs` | `设置入口检查通过` |
+| 脚本清单 | `node scripts/check_scripts_documented.cjs` | `脚本清单检查通过` |
+| 测试清单/包名 | `node scripts/gen_test_inventory.cjs --check` | `测试清单已是最新` |
+| 基线数字一致 | `node scripts/check_maintainability_baseline.cjs` | `可维护性基线数字一致` |
 | Gradle 单测（新测试都放这里） | `gradle :app:testDebugUnitTest` | `BUILD SUCCESSFUL` |
 | 会话分组父级运行时切片 | `node scripts/run_conversation_group_parent_runtime_tests.cjs` | `92 assertions passed` |
 | 标签生命周期切片 | `node scripts/run_conversation_tabs_lifecycle_tests.cjs` | `23 scenarios, 156 checks, 0 failures` |
