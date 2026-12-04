@@ -29,7 +29,7 @@
 
 ## 最近一次整体验收（2026-12-04，第 80 轮本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（11 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 94 个（91 kt + 3 java）、`@Test` 478 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（11 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 94 个（91 kt + 3 java）、`@Test` 479 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
 
 ```
 node scripts/check_architecture.cjs
@@ -64,7 +64,7 @@ node scripts/check_scripts_documented.cjs
   脚本清单检查通过（41 个文件均已记录）
 
 node scripts/gen_test_inventory.cjs --check
-  测试清单已是最新: docs/TEST_INVENTORY.md（94 文件 / 478 用例）
+  测试清单已是最新: docs/TEST_INVENTORY.md（94 文件 / 479 用例）
 
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明

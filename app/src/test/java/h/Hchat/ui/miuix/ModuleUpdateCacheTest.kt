@@ -71,6 +71,11 @@ class ModuleUpdateCacheTest {
     }
 
     @Test
+    fun unsetIgnoreMatchesNothing() {
+        assertFalse(isModuleUpdateIgnored(prefs, BuildConfig.VERSION_CODE + 1))
+    }
+
+    @Test
     fun blankVersionNameIsIgnored() {
         cacheModuleUpdate(
             prefs,
