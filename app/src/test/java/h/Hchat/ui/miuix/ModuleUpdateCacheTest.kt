@@ -1,0 +1,77 @@
+package h.Hchat.ui.miuix
+
+import android.content.Context
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import h.Hchat.BuildConfig
+import h.Hchat.preferences.HchatStorage
+
+/** 检查更新缓存：只在新版本号高于当前安装版本时提示。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ModuleUpdateCacheTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = HchatStorage.preferences(context, MODULE_UPDATE_PREFS)
+
+    @Before
+    fun setUp() {
+        prefs.edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        prefs.edit().clear().commit()
+    }
+
+    @Test
+    fun emptyCacheReturnsNull() {
+        assertNull(readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun currentVersionIsNotReportedAsUpdate() {
+        cacheModuleUpdate(
+            prefs,
+            ModuleUpdateInfo(
+                versionName = BuildConfig.VERSION_NAME,
+                versionCode = BuildConfig.VERSION_CODE,
+                releaseNotes = "same",
+                downloadUrl = "https://example.com/a.apk"
+            )
+        )
+        assertNull(readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun newerVersionRoundTrips() {
+        val newer = ModuleUpdateInfo(
+            versionName = "99.0.0",
+            versionCode = BuildConfig.VERSION_CODE + 1,
+            releaseNotes = "修复与优化",
+            downloadUrl = "https://example.com/new.apk"
+        )
+        cacheModuleUpdate(prefs, newer)
+        assertEquals(newer, readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun blankVersionNameIsIgnored() {
+        cacheModuleUpdate(
+            prefs,
+            ModuleUpdateInfo(
+                versionName = "",
+                versionCode = BuildConfig.VERSION_CODE + 5,
+                releaseNotes = "",
+                downloadUrl = ""
+            )
+        )
+        assertNull(readCachedModuleUpdate(prefs))
+    }
+}

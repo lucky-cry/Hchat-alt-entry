@@ -151,18 +151,7 @@ internal fun HelpEntryCard(context: Context) {
 internal fun UpdateEntryCard(context: Context) {
     val activity = context as? Activity
     val prefs = remember { HchatStorage.preferences(context, MODULE_UPDATE_PREFS) }
-    val cached = remember {
-        val code = prefs.getInt(MODULE_UPDATE_CACHE_VERSION_CODE, 0)
-        val name = prefs.getString(MODULE_UPDATE_CACHE_VERSION_NAME, "").orEmpty()
-        if (code > BuildConfig.VERSION_CODE && name.isNotBlank()) {
-            ModuleUpdateInfo(
-                versionName = name,
-                versionCode = code,
-                releaseNotes = prefs.getString(MODULE_UPDATE_CACHE_NOTES, "").orEmpty(),
-                downloadUrl = prefs.getString(MODULE_UPDATE_CACHE_DOWNLOAD, "").orEmpty()
-            )
-        } else null
-    }
+    val cached = remember { readCachedModuleUpdate(prefs) }
     var showDialog by remember { mutableStateOf(false) }
     if (cached == null || prefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) == cached.versionCode) return
     SettingsCard {
@@ -180,6 +169,19 @@ internal fun UpdateEntryCard(context: Context) {
             onDismiss = { showDialog = false }
         )
     }
+}
+
+/** 读取上次检查更新缓存（仅当版本号高于当前安装版本时返回）。 */
+internal fun readCachedModuleUpdate(prefs: android.content.SharedPreferences): ModuleUpdateInfo? {
+    val code = prefs.getInt(MODULE_UPDATE_CACHE_VERSION_CODE, 0)
+    val name = prefs.getString(MODULE_UPDATE_CACHE_VERSION_NAME, "").orEmpty()
+    if (code <= BuildConfig.VERSION_CODE || name.isBlank()) return null
+    return ModuleUpdateInfo(
+        versionName = name,
+        versionCode = code,
+        releaseNotes = prefs.getString(MODULE_UPDATE_CACHE_NOTES, "").orEmpty(),
+        downloadUrl = prefs.getString(MODULE_UPDATE_CACHE_DOWNLOAD, "").orEmpty()
+    )
 }
 
 internal fun cacheModuleUpdate(prefs: android.content.SharedPreferences, info: ModuleUpdateInfo) {
