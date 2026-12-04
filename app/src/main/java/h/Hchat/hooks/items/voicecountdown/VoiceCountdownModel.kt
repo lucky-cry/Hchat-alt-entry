@@ -74,9 +74,9 @@ internal object VoiceCountdownModel {
         return false
     }
 
-    /** 直接替换语音气泡上的时长文本，不带“剩余”前缀。 */
+    /** 会话标题上显示的剩余秒数；向下取整，保证开始时与微信消息上显示的 N″ 一致。 */
     fun formatBubbleRemaining(remainingMillis: Long): String {
-        val seconds = if (remainingMillis <= 0L) 0L else (remainingMillis + 999L) / 1000L
+        val seconds = remainingMillis.coerceAtLeast(0L) / 1000L
         return seconds.toString() + "″"
     }
 

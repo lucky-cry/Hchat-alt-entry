@@ -57,7 +57,7 @@ internal fun VoiceCountdownMiuixPage(
                     SwitchRow(
                         checked = enabled,
                         title = "显示播放倒计时",
-                        summary = "播放语音消息时，在聊天页显示“剩余 N″”；暂停、停止或播放结束自动消失",
+                        summary = "播放语音消息时，在会话标题（昵称）后面追加剩余秒数；暂停、停止或播放结束自动恢复",
                         onCheckedChange = {
                             enabled = it
                             VoiceCountdownSettings.setEnabled(context, it)
@@ -75,7 +75,7 @@ internal fun VoiceCountdownMiuixPage(
                     )
                     InfoRow(
                         title = "显示位置",
-                        value = "聊天页底部、输入框上方的深色小浮层"
+                        value = "聊天页标题栏，昵称后面（不改语音气泡，也不弹浮窗）"
                     )
                 }
             }

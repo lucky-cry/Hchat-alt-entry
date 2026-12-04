@@ -354,7 +354,8 @@
 3. 播放事件能捕获到完整语音路径（`/data/user/0/com.tencent.mm/MicroMsg/<account>/voice2/**/msg_amr_*.amr`）；
 4. 时长解析兜底链：微信语音库 `WeChatApis.media().voices().storedDurationMillis(fileName)` → AMR 帧头解析 → 系统解码器 → 按码率估算（日志会写 `时长来源=voiceStore/amrHeader/fileDecoder/estimate`）；
 5. 语音库按文件名查不到时长（已尝试带路径/带扩展名/去 `msg_amr_` 前缀等形式）；
-6. 浮层需要当前 Activity：`WeChatApis.currentActivity()` 可能为空，已加 `ActivityThread.mActivities` 反射兜底；
+6. 标题查找需要当前 Activity：`WeChatApis.currentActivity()` 可能为空，已加 `ActivityThread.mActivities` 反射兜底；
+7. 显示秒数向下取整，避免比语音消息上写的 N″ 多 1（时长估算可能略大于真实值）；
 7. 播放倍速会影响倒计时准确度，后续需要读取倍速或按播放进度计算。
 
 排查关键字：
@@ -366,7 +367,7 @@
 [Hchat:VoiceCountdown] 时长来源=... duration=...
 [Hchat:VoiceCountdown] 时长库未命中: candidates=...
 [Hchat:VoiceCountdown] 忽略播放（无法确定语音时长）
-[Hchat:VoiceCountdown] 当前没有可用 Activity，跳过浮层
+[Hchat:VoiceCountdown] 找不到 Activity，无法定位会话标题
 [Hchat:VoiceCountdown] 已接管会话标题: view=... original=... duration=...
 [Hchat:VoiceCountdown] 未找到会话标题，无法显示倒计时
 [Hchat:VoiceCountdown] 会话标题探测: talker=... expected=... candidates=... texts=...

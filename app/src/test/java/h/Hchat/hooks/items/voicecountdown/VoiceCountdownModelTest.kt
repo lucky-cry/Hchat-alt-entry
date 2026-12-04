@@ -44,9 +44,10 @@ class VoiceCountdownModelTest {
     }
 
     @Test
-    fun bubbleTextRoundsUpAndKeepsSymbol() {
+    fun bubbleTextFloorsSeconds() {
+        assertEquals("22″", VoiceCountdownModel.formatBubbleRemaining(22_896))
         assertEquals("12″", VoiceCountdownModel.formatBubbleRemaining(12_000))
-        assertEquals("2″", VoiceCountdownModel.formatBubbleRemaining(1_001))
+        assertEquals("1″", VoiceCountdownModel.formatBubbleRemaining(1_001))
         assertEquals("0″", VoiceCountdownModel.formatBubbleRemaining(0))
     }
 
