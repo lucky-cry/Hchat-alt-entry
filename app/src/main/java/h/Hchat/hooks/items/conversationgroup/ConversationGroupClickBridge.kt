@@ -1216,9 +1216,9 @@ internal object ConversationGroupClickBridge {
 
     /** 类 -> 声明字段缓存：反射扫描时避免反复 getDeclaredFields。 */
     private val declaredFieldsCache =
-        java.util.concurrent.ConcurrentHashMap<Class<*>, Array<java.lang.reflect.Field>>()
+        java.util.concurrent.ConcurrentHashMap<Class<*>, List<java.lang.reflect.Field>>()
 
-    private fun fieldsOf(clazz: Class<*>): Array<java.lang.reflect.Field> =
+    private fun fieldsOf(clazz: Class<*>): List<java.lang.reflect.Field> =
         declaredFieldsCache.getOrPut(clazz) { KavaReflector.declaredFields(clazz) }
 
     /** 框架类不可能持有微信的虚拟会话 talker，深度扫描时直接跳过。 */
