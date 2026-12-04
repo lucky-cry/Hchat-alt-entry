@@ -41,6 +41,11 @@ class AntiRecallFeature : BaseFeature() {
     private val selfRecallMsgIds = Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
     private val rawMessageRows = ConcurrentHashMap<Long, Map<String, Any>>()
     private val recalledKeys = ConcurrentHashMap.newKeySet<String>()
+    /** recalledKeys 的 talker 索引：行绑定时 O(1) 判断该会话是否存在撤回记录。 */
+    private val recalledTalkers = ConcurrentHashMap.newKeySet<String>()
+    /** 反射字段缓存：避免每条消息都走类继承链 + getDeclaredField。 */
+    private val recallFieldCache = java.util.concurrent.ConcurrentHashMap<String, java.lang.reflect.Field>()
+    private val recallFieldMisses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val boundMessageRows = Collections.synchronizedMap(WeakHashMap<View, Any?>())
     private val styledRows = Collections.synchronizedMap(WeakHashMap<View, StyledRow>())
     private val bindVersions = Collections.synchronizedMap(WeakHashMap<View, Long>())
@@ -80,12 +85,15 @@ class AntiRecallFeature : BaseFeature() {
         recalledKeys.addAll(
             prefs.getStringSet(AntiRecallSettings.KEY_RECALLED_KEYS, emptySet()) ?: emptySet()
         )
+        recalledTalkers.clear()
+        recalledKeys.forEach { recalledTalkers.add(it.substringBefore(':')) }
         persistedRecallKeys.clear()
         persistedRecallKeys.addAll(recalledKeys)
         h.Hchat.utils.HLog.i("$TAG 载入撤回记录: count=" + recalledKeys.size)
         clearMarkersListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             if (key != AntiRecallSettings.KEY_CLEAR_MARKERS) return@OnSharedPreferenceChangeListener
             recalledKeys.clear()
+            recalledTalkers.clear()
             prefs.edit().remove(AntiRecallSettings.KEY_RECALLED_KEYS).apply()
             uiHandler.post {
                 val rows = synchronized(styledRows) { styledRows.keys.toList() }
@@ -290,6 +298,7 @@ class AntiRecallFeature : BaseFeature() {
             info?.newMsgId ?: 0L
         )
         recalledKeys.addAll(keys)
+        keys.forEach { recalledTalkers.add(it.substringBefore(':')) }
         trimRecalledKeys()
         HchatStorage.preferences(context.hostContext(), AntiRecallSettings.PREFS_NAME)
             .edit()
@@ -303,6 +312,8 @@ class AntiRecallFeature : BaseFeature() {
         if (recalledKeys.size <= MAX_CACHED_MESSAGES) return
         recalledKeys.take((recalledKeys.size - MAX_CACHED_MESSAGES).coerceAtLeast(0))
             .forEach { recalledKeys.remove(it) }
+        recalledTalkers.clear()
+        recalledKeys.forEach { recalledTalkers.add(it.substringBefore(':')) }
     }
 
     /** 对当前已绑定的行重新套用"已撤回"标记；聊天页进入/收到撤回事件后都走这里。 */
@@ -424,9 +435,6 @@ class AntiRecallFeature : BaseFeature() {
 
     private fun onMessageBound(root: View, message: Any?) {
         if (featureContext == null) return
-        h.Hchat.utils.HLog.d(
-            "$TAG 总线绑定: root=" + root.javaClass.simpleName + " hasMessage=" + (message != null)
-        )
         val key = messageRecallKey(message)
         if (key == null) {
             // 绑定事件会重复派发：Adapter payload / 外层绑定 / 非消息对象都会走到这里。
@@ -434,12 +442,24 @@ class AntiRecallFeature : BaseFeature() {
             // “已撤回”徽标抹掉，表现就是标记时有时无。行复用由下面的显式清理负责。
             return
         }
+        // 快路径：该会话没有任何撤回记录时，绝大多数行都不需要任何处理。
+        val talkerOfKey = key.substringBefore(':')
+        if (!recalledTalkers.contains(talkerOfKey)) {
+            boundMessageRows.remove(root)
+            bindVersions.remove(root)
+            if (styledRows.containsKey(root)) {
+                // 行被复用：只在确实打过标时清理一次。
+                clearRowStyle(root)
+            }
+            return
+        }
         boundMessageRows[root] = message
         val version = System.nanoTime()
         bindVersions[root] = version
         if (!recalledKeys.contains(key)) {
             // 行被复用给一条未撤回消息：先立即摘掉上一轮的徽标，避免滚动时错位。
-            clearRowStyle(root)
+            if (styledRows.containsKey(root)) clearRowStyle(root)
+            return
         }
         val messageTalker = key.substringBefore(':')
         val generation = chatPageGeneration
@@ -478,12 +498,39 @@ class AntiRecallFeature : BaseFeature() {
 
     private fun messageRecallKey(message: Any?): String? {
         if (message == null) return null
-        val talker = (KavaReflector.readField(message, "field_talker")
-            ?: KavaReflector.readField(message, "talker")) as? String
-        val svrId = (KavaReflector.readField(message, "field_msgSvrId")
-            ?: KavaReflector.readField(message, "msgSvrId")) as? Number
+        val talker = cachedFieldValue(message, "field_talker", "talker") as? String
+        val svrId = cachedFieldValue(message, "field_msgSvrId", "msgSvrId") as? Number
         if (talker.isNullOrBlank() || svrId == null || svrId.toLong() <= 0L) return null
         return "$talker:${svrId.toLong()}"
+    }
+
+    /** 按「类名#字段名」缓存 Field，命中后直接 get，避免每行都做继承链查找。 */
+    private fun cachedFieldValue(receiver: Any, vararg names: String): Any? {
+        val className = receiver.javaClass.name
+        for (name in names) {
+            val key = className + "#" + name
+            if (recallFieldMisses.contains(key)) continue
+            val field = recallFieldCache[key] ?: run {
+                var current: Class<*>? = receiver.javaClass
+                var found: java.lang.reflect.Field? = null
+                while (current != null && current != Any::class.java) {
+                    found = runCatching { current.getDeclaredField(name) }.getOrNull()
+                    if (found != null) break
+                    current = current.superclass
+                }
+                if (found == null) {
+                    recallFieldMisses.add(key)
+                    null
+                } else {
+                    runCatching { found.isAccessible = true }
+                    recallFieldCache[key] = found
+                    found
+                }
+            } ?: continue
+            val value = runCatching { field.get(receiver) }.getOrNull()
+            if (value != null) return value
+        }
+        return null
     }
 
     private fun styleRow(row: View, message: Any?) {

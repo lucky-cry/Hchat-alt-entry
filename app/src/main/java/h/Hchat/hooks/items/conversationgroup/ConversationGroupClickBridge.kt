@@ -470,7 +470,12 @@ internal object ConversationGroupClickBridge {
         fun show(proxy: Any) {
             // 分组未启用时不要在每次进聊天都做深度字段扫描。
             if (!ConversationGroupRuntime.isActive()) return
-            val startedAt = android.os.SystemClock.uptimeMillis()
+            // onInit/onEnterBegin/onEnterEnd 会对同一个 proxy 连续回调，1.5s 内只扫一次。
+            val now = android.os.SystemClock.uptimeMillis()
+            val last = proxyScanMemo[proxy]
+            if (last != null && now - last < 1_500L) return
+            proxyScanMemo[proxy] = now
+            val startedAt = now
             val talker = findVirtualFieldDeep(proxy) ?: run {
                 logSlow("ChattingProxy扫描", startedAt, proxy.javaClass.name)
                 return
@@ -1206,6 +1211,9 @@ internal object ConversationGroupClickBridge {
             HLog.e("$TAG 点击桥打开分组失败: ${it.message}", it)
         }
     }
+
+    /** 同一个 ChattingUIProxy 在一次进入里会被多次回调，扫描结果短时间内复用。 */
+    private val proxyScanMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Long>())
 
     /** 只记录超过阈值的耗时，避免日志刷屏；用于定位"打开聊天/回首页"卡顿。 */
     private fun logSlow(event: String, startedAt: Long, detail: String?) {
