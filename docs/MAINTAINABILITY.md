@@ -29,14 +29,14 @@
 
 ## 最近一次整体验收（2026-12-03，回归基线）
 
-一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 82 个（79 kt + 3 java）、`@Test` 419 个（第 60 轮基线）。
+一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
 
 ```
 node scripts/check_architecture.cjs
   源码文件: 893，总行数: 267966（仅统计，不作门禁）
   DexKit 直调: 0
   源码切片测试: 3
-  功能注册: 94，可解析 featureId: 93，未继承 BaseFeature: 2
+  功能注册: 96，可解析 featureId: 95，未继承 BaseFeature: 2
   架构门禁通过
 
 node scripts/gen_module_map.cjs --check
@@ -109,7 +109,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 | `FeatureManager` | `hooks/core/FeatureManager.kt` | 先全部 `onInit`，再按开关 `install`；销毁时 `unhookAll` 后逆序 `onDestroy` |
 | `FeatureRegistry` | `hooks/core/FeatureRegistry.kt` | 唯一注册入口，当前 94 个功能 |
 
-现状：94 个注册功能中 92 个继承 `BaseFeature`，例外只有 `SettingsFeature`（直接实现 `Feature`）和 `WechatApiFeature`（Java），已在门禁白名单里。
+现状：96 个注册功能中 94 个继承 `BaseFeature`，例外只有 `SettingsFeature`（直接实现 `Feature`）和 `WechatApiFeature`（Java），已在门禁白名单里。
 
 硬约定：
 
