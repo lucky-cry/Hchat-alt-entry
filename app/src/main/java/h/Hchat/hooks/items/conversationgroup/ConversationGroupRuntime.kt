@@ -133,6 +133,10 @@ object ConversationGroupRuntime {
     private val main = Handler(Looper.getMainLooper())
     private val lifecycleGeneration = AtomicLong()
     @Volatile private var runtimeActive = false
+
+    /** 供点击桥等常驻 Hook 做零成本开关自检：功能未安装时直接跳过全部处理。 */
+    @JvmStatic
+    fun isActive(): Boolean = runtimeActive
     @Volatile private var preferenceListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var conversationSubscription: WeChatConversationChangeApi.Subscription? = null
     @Volatile private var contactSubscription: WeChatContactChangeApi.Subscription? = null

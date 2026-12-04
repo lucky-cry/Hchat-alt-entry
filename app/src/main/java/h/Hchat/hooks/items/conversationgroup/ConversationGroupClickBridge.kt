@@ -87,6 +87,7 @@ internal object ConversationGroupClickBridge {
                 runCatching {
                     HookRegistry.get().hook(touchMethod, object : HookCallback {
                         override fun before(param: HookParam) {
+                            if (!ConversationGroupRuntime.isActive()) return
                             val rv = param.thisObject as? RecyclerView ?: return
                             val event = param.args?.getOrNull(0) as? MotionEvent ?: return
                             if (event.action != MotionEvent.ACTION_UP) return
@@ -232,12 +233,18 @@ internal object ConversationGroupClickBridge {
         return runCatching {
             HookRegistry.get().hook(onResume, object : HookCallback {
                 override fun after(param: HookParam) {
+                    // 聊天分组未启用时，模块不应在每次 Fragment.onResume 上做任何扫描。
+                    if (!ConversationGroupRuntime.isActive()) return
+                    val startedAt = android.os.SystemClock.uptimeMillis()
                     val fragment = param.thisObject ?: return
                     val fragmentActivity = KavaReflector.invokeMethod(fragment, "getActivity") as? Activity
                     if (fragmentActivity != null && activeOverlays.containsKey(fragmentActivity)) {
                         ensureBackCallback(fragmentActivity)
                     }
-                    val talker = findVirtualField(fragment) ?: return
+                    val talker = findVirtualField(fragment) ?: run {
+                        logSlow("Fragment观察器", startedAt, fragment.javaClass.name)
+                        return
+                    }
                     HLog.d("$TAG Fragment 观察器命中: ${fragment.javaClass.name} talker=$talker")
                     val activity = KavaReflector.invokeMethod(fragment, "getActivity") as? Activity
                         ?: return
@@ -313,6 +320,9 @@ internal object ConversationGroupClickBridge {
             HookRegistry.get().hook(onResume, object : HookCallback {
                 override fun after(param: HookParam) {
                     val activity = param.thisObject as? Activity ?: return
+                    // 分组未启用时，回首页不应触发同步/投影刷新/适配器重排。
+                    if (!ConversationGroupRuntime.isActive()) return
+                    val startedAt = android.os.SystemClock.uptimeMillis()
                     // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
                     // 新消息预览都能立即落到微信首页。
                     ConversationGroupRuntime.syncAsync(activity)
@@ -331,6 +341,7 @@ internal object ConversationGroupClickBridge {
                             showGroupPageOverlay(activity, talker, refresh = true)
                         }
                     }
+                    logSlow("LauncherResume分组刷新", startedAt, activity.javaClass.simpleName)
                 }
             })
         }.isSuccess
@@ -457,7 +468,13 @@ internal object ConversationGroupClickBridge {
         }
         val onExitEnd: java.lang.reflect.Method? = null
         fun show(proxy: Any) {
-            val talker = findVirtualFieldDeep(proxy) ?: return
+            // 分组未启用时不要在每次进聊天都做深度字段扫描。
+            if (!ConversationGroupRuntime.isActive()) return
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            val talker = findVirtualFieldDeep(proxy) ?: run {
+                logSlow("ChattingProxy扫描", startedAt, proxy.javaClass.name)
+                return
+            }
             val activity = findActivityDeep(proxy)
                 ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
                 ?: return
@@ -1190,11 +1207,22 @@ internal object ConversationGroupClickBridge {
         }
     }
 
+    /** 只记录超过阈值的耗时，避免日志刷屏；用于定位"打开聊天/回首页"卡顿。 */
+    private fun logSlow(event: String, startedAt: Long, detail: String?) {
+        val cost = android.os.SystemClock.uptimeMillis() - startedAt
+        if (cost >= 4L) {
+            HLog.e("$TAG 耗时 $event: ${cost}ms" + (detail?.let { " ($it)" } ?: ""))
+        }
+    }
+
     private fun attach(recyclerView: RecyclerView) {
+        // 分组未启用时不要给全 App 的 RecyclerView 都挂监听。
+        if (!ConversationGroupRuntime.isActive()) return
         if (!installedViews.add(recyclerView)) return
         HLog.d("$TAG 点击桥挂载 RecyclerView: ${recyclerView.javaClass.name}")
         recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                if (!ConversationGroupRuntime.isActive()) return false
                 if (e.action != MotionEvent.ACTION_UP) return false
                 val child = rv.findChildViewUnder(e.x, e.y) ?: return false
                 val position = rv.getChildAdapterPosition(child)
