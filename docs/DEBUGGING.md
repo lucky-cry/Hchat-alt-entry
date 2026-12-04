@@ -118,6 +118,19 @@
 | QQ点歌 | `发送结果: talker=... card=... voice=...` | 音乐卡片/语音的实际发送结果（null=未开启） |
 | QQ点歌 | `聊天点歌开关: talker=... allowed=...` | 开启/关闭当前聊天"允许他人点歌" |
 | QQ点歌 | `QQ点歌处理异常` | 点歌流程异常，附堆栈 |
+| 聊天工具栏 | `安装: start=... stop=... pause=... resume=... player=...` | Hook 安装结果（ChatFooter/AppPanel/GridView） |
+| 聊天工具栏 | `抓取失败: AppPanel 未找到` / `抓取失败: MMFlipper 未找到` | 当前聊天"+"面板未就绪/未找到 |
+| 聊天工具栏 | `点击失败: 工具当前不可用` / `点击失败: GridView 已回收` | 工具无法转给原生面板点击 |
+| 语音播放倒计时 | `开始倒计时: file=... duration=...` | 捕获到微信 SceneVoicePlayer 播放 |
+| 语音播放倒计时 | `时长来源=voiceStore/amrHeader/fileDecoder/estimate` | 语音时长解析来源 |
+| 语音播放倒计时 | `忽略播放（无法确定语音时长）` / `当前没有可用 Activity，跳过浮层` | 倒计时未显示的原因 |
+| 自定义头像 | `头像 Hook 安装: legacy=... ctor=... modify=... draw=...` | 头像替换入口安装结果 |
+| 自定义头像 | `替换头像(` / `头像跳过(应用范围关闭)` | 实际替换或范围拦截（stage=Legacy/Draw） |
+| 进退群监控 | `退群系统消息插入失败` / `邀请详情插入失败` | 系统提示插入失败（本地消息 API 未就绪等） |
+| 进退群监控 | `进退群时间提示插入失败` | 时间行插入失败 |
+| 会话分组排序 | `虚拟行写入: group=... pinned=... time=... flag=...` | 虚拟行排序字段 |
+| 会话分组排序 | `分组排序:` / `首页列表顺序:` / `首页适配器刷新` | 原生列表顺序与刷新结果 |
+| 会话分组预览 | `分组行摘要: id=... msgType=... digest=... digestUser=... -> ...` | 分组行预览最终文案 |
 
 | 自定义通知 | `intercept: talker=... msgSvrId=... mode=...` | 原生通知被接管 |
 | 自定义通知 | `skip: reason=disabled/no-rule/rule-disabled/dnd-or-mute/wechat-dnd/rule-suppress/at-all-block` | 未接管的判定原因 |
