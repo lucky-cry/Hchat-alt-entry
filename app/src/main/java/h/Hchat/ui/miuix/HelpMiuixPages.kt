@@ -130,7 +130,7 @@ internal fun UpdateEntryCard(context: Context) {
     val prefs = remember { HchatStorage.preferences(context, MODULE_UPDATE_PREFS) }
     val cached = remember { readCachedModuleUpdate(prefs) }
     var showDialog by remember { mutableStateOf(false) }
-    if (cached == null || isModuleUpdateIgnored(prefs, cached.versionCode)) return
+    if (cached == null || isModuleUpdateIgnored(prefs, cached)) return
     SettingsCard {
         ActionRow(
             title = "发现新版本 " + cached.versionName,
@@ -148,9 +148,32 @@ internal fun UpdateEntryCard(context: Context) {
     }
 }
 
-/** 用户是否已忽略该版本（设置“忽略此版本”后不再提示）。 */
-internal fun isModuleUpdateIgnored(prefs: android.content.SharedPreferences, versionCode: Int): Boolean =
-    prefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) == versionCode
+/** 用户是否已忽略该版本（设置“忽略此版本”后不再提示）。优先按版本名比较，兼容旧的 code 记录。 */
+internal fun isModuleUpdateIgnored(prefs: android.content.SharedPreferences, info: ModuleUpdateInfo): Boolean =
+    isModuleUpdateIgnored(prefs, info.versionName, info.versionCode)
+
+internal fun isModuleUpdateIgnored(
+    prefs: android.content.SharedPreferences,
+    versionName: String,
+    versionCode: Int
+): Boolean {
+    val ignoredName = prefs.getString(MODULE_UPDATE_IGNORED_NAME, "").orEmpty().trim()
+    if (ignoredName.isNotBlank()) {
+        if (ignoredName.equals(versionName.trim(), ignoreCase = true)) return true
+        val ignoredCode = moduleVersionCodeFromName(ignoredName)
+        return ignoredCode != 0 && ignoredCode == moduleVersionCodeFromName(versionName)
+    }
+    return prefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) == versionCode
+}
+
+/** 记录忽略版本；同时写版本名与 code，兼容新旧判断。 */
+internal fun ignoreModuleUpdate(prefs: android.content.SharedPreferences, info: ModuleUpdateInfo) {
+    prefs.edit()
+        .putString(MODULE_UPDATE_IGNORED_NAME, info.versionName)
+        .putInt(MODULE_UPDATE_IGNORED_CODE, info.versionCode)
+        .putBoolean("has_update", false)
+        .apply()
+}
 
 /** 读取上次检查更新缓存（仅当版本号高于当前安装版本时返回）。 */
 internal fun readCachedModuleUpdate(prefs: android.content.SharedPreferences): ModuleUpdateInfo? {

@@ -581,6 +581,7 @@ internal fun StatsCard(sp: SharedPreferences) {
 
 internal const val MODULE_UPDATE_PREFS = "hchat_module_updates"
 internal const val MODULE_UPDATE_IGNORED_CODE = "ignored_version_code"
+internal const val MODULE_UPDATE_IGNORED_NAME = "ignored_version_name"
 
 @Composable
 internal fun AboutCard(context: Context) {
@@ -604,13 +605,18 @@ internal fun AboutCard(context: Context) {
             }
             result.onSuccess { info ->
                 updateInfo = info
-                val hasNewerVersion = info.isNewerThanCurrent()
+                val newer = info.isNewerThanCurrent()
+                val ignored = isModuleUpdateIgnored(updatePrefs, info)
+                val hasNewerVersion = newer && !ignored
                 updatePrefs.edit().putBoolean("has_update", hasNewerVersion).apply()
                 if (hasNewerVersion) {
                     updateError = ""
                     showUpdateDialog = true
                 } else {
-                    updateError = "已是最新版本"
+                    updateError = when {
+                        ignored -> "该版本已忽略"
+                        else -> "已是最新版本"
+                    }
                 }
             }.onFailure {
                 updateError = "检查更新失败：${it.message ?: "网络不可用"}"
@@ -643,7 +649,7 @@ internal fun AboutCard(context: Context) {
         if (updateError.isNotBlank()) {
             Text(updateError, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
-        updateInfo?.takeIf { it.isNewerThanCurrent() }?.let { update ->
+        updateInfo?.takeIf { it.isNewerThanCurrent() && !isModuleUpdateIgnored(updatePrefs, it) }?.let { update ->
             InsetDivider()
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text("发现新版本", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
@@ -659,7 +665,7 @@ internal fun AboutCard(context: Context) {
         }
     }
     if (showUpdateDialog) {
-        updateInfo?.takeIf { it.isNewerThanCurrent() }?.let { update ->
+        updateInfo?.takeIf { it.isNewerThanCurrent() && !isModuleUpdateIgnored(updatePrefs, it) }?.let { update ->
             WindowDialog(
                 show = true,
                 title = "发现新版本 ${update.versionName}",
@@ -669,7 +675,7 @@ internal fun AboutCard(context: Context) {
                         Text(update.releaseNotes.ifBlank { "有新的模块版本可用" }, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp)
                         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton("忽略此版本", onClick = {
-                                updatePrefs.edit().putInt(MODULE_UPDATE_IGNORED_CODE, update.versionCode).putBoolean("has_update", false).apply()
+                                ignoreModuleUpdate(updatePrefs, update)
                                 showUpdateDialog = false
                             }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                             TextButton("下载更新", onClick = {
@@ -806,7 +812,7 @@ internal fun ModuleUpdateDialog(
                 Text(update.releaseNotes.ifBlank { "有新的模块版本可用" }, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp)
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton("忽略此版本", onClick = {
-                        prefs.edit().putInt(MODULE_UPDATE_IGNORED_CODE, update.versionCode).putBoolean("has_update", false).apply()
+                        ignoreModuleUpdate(prefs, update)
                         onDismiss()
                     }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                     TextButton("下载更新", onClick = {

@@ -64,15 +64,40 @@ class ModuleUpdateCacheTest {
     }
 
     @Test
-    fun ignoredVersionIsReported() {
+    fun ignoredVersionIsReportedByCodeForLegacyRecord() {
         prefs.edit().putInt(MODULE_UPDATE_IGNORED_CODE, 42).commit()
-        assertTrue(isModuleUpdateIgnored(prefs, 42))
-        assertFalse(isModuleUpdateIgnored(prefs, 41))
+        assertTrue(isModuleUpdateIgnored(prefs, "6.7.1", 42))
+        assertFalse(isModuleUpdateIgnored(prefs, "6.7.2", 41))
+    }
+
+    @Test
+    fun ignoredVersionUsesNameAcrossDifferentCodeSources() {
+        prefs.edit()
+            .putString(MODULE_UPDATE_IGNORED_NAME, "6.7.1")
+            .putInt(MODULE_UPDATE_IGNORED_CODE, 1033)
+            .commit()
+        // 同一版本从服务端（1033）或 GitHub（合成 6007001）到达时都算已忽略。
+        assertTrue(isModuleUpdateIgnored(prefs, "6.7.1", 1033))
+        assertTrue(isModuleUpdateIgnored(prefs, "6.7.1", 6_007_001))
+        assertFalse(isModuleUpdateIgnored(prefs, "6.7.2", 6_007_002))
+    }
+
+    @Test
+    fun ignoreModuleUpdateWritesNameAndClearsHasUpdate() {
+        prefs.edit().putBoolean("has_update", true).commit()
+        ignoreModuleUpdate(
+            prefs,
+            ModuleUpdateInfo("6.7.1", 6_007_001, "notes", "https://example.com/a.apk")
+        )
+        assertEquals("6.7.1", prefs.getString(MODULE_UPDATE_IGNORED_NAME, ""))
+        assertEquals(6_007_001, prefs.getInt(MODULE_UPDATE_IGNORED_CODE, 0))
+        assertFalse(prefs.getBoolean("has_update", true))
+        assertTrue(isModuleUpdateIgnored(prefs, "6.7.1", 1033))
     }
 
     @Test
     fun unsetIgnoreMatchesNothing() {
-        assertFalse(isModuleUpdateIgnored(prefs, BuildConfig.VERSION_CODE + 1))
+        assertFalse(isModuleUpdateIgnored(prefs, "9.9.9", BuildConfig.VERSION_CODE + 1))
     }
 
     @Test

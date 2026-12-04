@@ -646,9 +646,10 @@ internal fun MainSettingsPage(
         result.onSuccess { info ->
             gateUpdate = info
             cacheModuleUpdate(gatePrefs, info)
-            val hasNewerVersion = info.isNewerThanCurrent()
+            val ignored = isModuleUpdateIgnored(gatePrefs, info)
+            val hasNewerVersion = info.isNewerThanCurrent() && !ignored
             gatePrefs.edit().putBoolean("has_update", hasNewerVersion).apply()
-            if (hasNewerVersion && gatePrefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) != info.versionCode) {
+            if (hasNewerVersion) {
                 showGateUpdate = true
             }
         }
@@ -833,8 +834,10 @@ internal fun MainNavigationBar(
         )
     }
     val selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
-    val updateDot = HchatStorage.preferences(context, MODULE_UPDATE_PREFS).getBoolean("has_update", false) &&
-        HchatStorage.preferences(context, MODULE_UPDATE_PREFS).getInt(MODULE_UPDATE_IGNORED_CODE, -1) != BuildConfig.VERSION_CODE
+    val updatePrefs = HchatStorage.preferences(context, MODULE_UPDATE_PREFS)
+    val cachedUpdate = readCachedModuleUpdate(updatePrefs)
+    val updateDot = updatePrefs.getBoolean("has_update", false) &&
+        cachedUpdate != null && !isModuleUpdateIgnored(updatePrefs, cachedUpdate)
     val contentColor = MiuixTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
