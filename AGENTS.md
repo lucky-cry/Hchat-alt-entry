@@ -114,6 +114,7 @@ node scripts/check_architecture.cjs
 node scripts/check_release_workflow.cjs
 node scripts/check_help_texts.cjs
 node scripts/check_feature_registration.cjs
+node scripts/check_settings_entry.cjs
 ```
 
 能运行测试时再运行对应测试，例如：

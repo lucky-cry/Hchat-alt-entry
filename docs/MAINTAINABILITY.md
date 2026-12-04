@@ -54,6 +54,9 @@ node scripts/check_help_texts.cjs
 node scripts/check_feature_registration.cjs
   功能注册检查通过（95 个 *Feature 类均已注册）
 
+node scripts/check_settings_entry.cjs
+  设置入口检查通过（94 个 SettingsProvider 均已分组）
+
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
 
@@ -70,7 +73,7 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（10 项）
+  全部回归通过（11 项）
 ```
 
 最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。
@@ -89,7 +92,7 @@ node scripts/verify_all.cjs
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
-一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（7 项）。
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（8 项）。
 
 # Hchat 可维护性契约
 

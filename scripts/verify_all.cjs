@@ -1,4 +1,4 @@
-// 一键跑完可维护性回归基线：门禁、模块索引、文档日志、正式版工作流、帮助文案、功能注册、死代码、三个切片脚本；可选 Gradle 单测。
+// 一键跑完可维护性回归基线：门禁、模块索引、文档日志、正式版工作流、帮助文案、功能注册、设置入口、死代码、三个切片脚本；可选 Gradle 单测。
 // 用法：
 //   node scripts/verify_all.cjs             # 快速检查（不含 Gradle）
 //   node scripts/verify_all.cjs --static    # 只跑不编译的静态门禁
@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const withGradle = process.argv.includes('--gradle');
 const staticOnly = process.argv.includes('--static');
 const STATIC_STEP_NAMES = new Set([
-    '架构门禁', '模块索引最新', '文档日志关键字', '正式版工作流', '帮助/反馈文案', '功能注册边界', '死代码审计'
+    '架构门禁', '模块索引最新', '文档日志关键字', '正式版工作流', '帮助/反馈文案', '功能注册边界', '设置入口分组', '死代码审计'
 ]);
 const node = process.execPath;
 
@@ -22,6 +22,7 @@ const steps = [
     ['正式版工作流', node, ['scripts/check_release_workflow.cjs']],
     ['帮助/反馈文案', node, ['scripts/check_help_texts.cjs']],
     ['功能注册边界', node, ['scripts/check_feature_registration.cjs']],
+    ['设置入口分组', node, ['scripts/check_settings_entry.cjs']],
     ['死代码审计', node, ['scripts/audit_dead_code.cjs']],
 ];
 
