@@ -6,7 +6,7 @@
 
 | 事项 | 状态 | 说明 / 下一步 | 相关文档 |
 | --- | --- | --- | --- |
-| 语音播放倒计时 | 已改气泡方案，待设备验证 | 放弃浮窗：播放时直接改语音气泡上的时长文本（找播放动画行 → 改 `N″` → 停止恢复）；需验证能稳定找到当前播放气泡、停止后恢复、滚动/切换会话不串行 | `docs/DEBUGGING.md` §4.10 |
+| 语音播放倒计时 | 已改标题方案，待设备验证 | 放弃浮窗与改气泡：播放时把剩余秒数追加到**会话标题（昵称）后面**，停止/暂停恢复；需验证标题能稳定命中、恢复原文、切换会话不残留 | `docs/DEBUGGING.md` §4.10 |
 | 聊天分组页返回“非好友”页 | 已知未解决 | 原生分组页关闭后 LauncherUI 会恢复虚拟分组 ChattingUIFragment；不要继续只在“事后 remove Fragment”方向打补丁，优先拦截 `startChatting`/`ChattingUIProxy.onInit` | `docs/KNOWN_ISSUE_GROUP_PAGE_NONFRIEND.md` |
 | 首页分组排序（置顶组按时间） | 待设备确认 | 已改为置顶分组 `flag = TOP 位 + conversationTime`、非置顶 `flag=0`，并加返回首页刷新；需验证置顶组之间按最新消息时间倒序、返回首页不依赖滑动 | `docs/DEBUGGING.md` §4.13 |
 | 分组页预览显示 `[消息]` | 待设备确认 | 摘要退化时回退原生 `digest/digestUser`，需看图/语音/视频消息预览是否为 `[图片]/[语音]/[视频]` | `docs/DEBUGGING.md` §4.13 |

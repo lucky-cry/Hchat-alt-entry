@@ -1,13 +1,11 @@
 package h.Hchat.hooks.items.voicecountdown
 
 import android.app.Activity
-import android.graphics.drawable.AnimationDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
 import h.Hchat.dexkit.locators.VoiceCountdownLocators
 import h.Hchat.hooks.api.core.WeChatApis
@@ -29,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * 微信聊天语音并不走系统 MediaPlayer，而是 MicroMsg.SceneVoicePlayer。这里通过 DexKit 定位
  * 其播放/停止/暂停入口（定位逻辑在 dexkit/locators，运行时不直接调用 DexKit），播放时直接
- * 把语音气泡上的时长文本改成剩余秒数，停止/暂停/结束时恢复原始文本。
+ * 把剩余秒数追加到会话标题（昵称）后面，停止/暂停/结束时恢复原标题。
  */
 class VoiceCountdownRuntime(private val context: FeatureContext) {
     @Volatile private var destroyed = false
@@ -38,9 +36,9 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
 
     private val main = Handler(Looper.getMainLooper())
     private val hooked = Collections.newSetFromMap(ConcurrentHashMap<Member, Boolean>())
-    private var bubbleView: WeakReference<TextView>? = null
-    private var bubbleOriginalText: String? = null
-    private var bubbleAppliedText: String? = null
+    private var titleView: WeakReference<TextView>? = null
+    private var titleOriginalText: String? = null
+    private var titleAppliedText: String? = null
     @Volatile private var activeDurationMs: Int = 0
     private var ticker: Runnable? = null
 
@@ -90,7 +88,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         destroyed = true
         installed = false
         synchronized(liveRuntimes) { liveRuntimes.remove(this) }
-        restoreBubble()
+        restoreTitle()
     }
 
     private fun hook(member: Member, onAfter: (HookParam) -> Unit): Boolean {
@@ -134,7 +132,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                 }
                 HLog.d(TAG + " 开始倒计时: file=" + raw + " duration=" + duration)
                 activeDurationMs = duration
-                bindBubble(duration)
+                bindTitle(duration)
                 startTicker(duration)
             }
         }, "Hchat-VoiceCountdown").apply { isDaemon = true }.start()
@@ -144,7 +142,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         if (activeSource == null) return
         HLog.d(TAG + " 停止倒计时: reason=" + reason + " file=" + activeSource)
         activeSource = null
-        restoreBubble()
+        restoreTitle()
     }
 
     private fun onPlayResume() {
@@ -155,7 +153,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                 if (destroyed || activeSource != source || duration <= 0) return@post
                 HLog.d(TAG + " 恢复倒计时: file=" + source + " duration=" + duration)
                 activeDurationMs = duration
-                bindBubble(duration)
+                bindTitle(duration)
                 startTicker(duration)
             }
         }, "Hchat-VoiceCountdown").apply { isDaemon = true }.start()
@@ -234,7 +232,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                 if (destroyed || activeSource == null) return
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
                 val remaining = VoiceCountdownModel.remainingMillis(elapsed, durationMs)
-                updateBubble(remaining)
+                updateTitle(remaining)
                 if (remaining <= 0L) {
                     HLog.d(TAG + " 倒计时结束")
                     onPlayStop("finished")
@@ -252,52 +250,55 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         ticker = null
     }
 
-    /** 找到正在播放的语音气泡里的时长 TextView，接管其文本。 */
-    private fun bindBubble(durationMs: Int) {
+    /** 找到当前聊天标题（昵称），把剩余秒数追加在后面。 */
+    private fun bindTitle(durationMs: Int) {
         main.post {
             val activity = findCurrentActivity()
             if (activity == null || activity.isFinishing || activity.isDestroyed) {
-                HLog.d(TAG + " 找不到 Activity，无法定位语音气泡")
+                HLog.d(TAG + " 找不到 Activity，无法定位会话标题")
                 return@post
             }
-            val target = findPlayingVoiceDurationView(activity)
+            val target = findChatTitleView(activity)
             if (target == null) {
-                HLog.d(TAG + " 未找到正在播放的语音气泡")
+                HLog.d(TAG + " 未找到会话标题，无法显示倒计时")
                 return@post
             }
-            bubbleOriginalText = target.text?.toString()
-            bubbleView = WeakReference(target)
-            bubbleAppliedText = VoiceCountdownModel.formatBubbleRemaining(durationMs.toLong())
-            target.text = bubbleAppliedText
+            titleOriginalText = target.text?.toString()
+            titleView = WeakReference(target)
+            titleAppliedText = titleText(titleOriginalText, durationMs.toLong())
+            target.text = titleAppliedText
             HLog.d(
-                TAG + " 已接管语音气泡时长: view=" + target.javaClass.name +
-                    " original=" + bubbleOriginalText + " duration=" + durationMs
+                TAG + " 已接管会话标题: view=" + target.javaClass.name +
+                    " original=" + titleOriginalText + " duration=" + durationMs
             )
         }
     }
 
-    private fun updateBubble(remainingMs: Long) {
-        val view = bubbleView?.get()
+    private fun updateTitle(remainingMs: Long) {
+        val view = titleView?.get()
         if (view == null || !view.isAttachedToWindow) {
-            bubbleView = null
+            titleView = null
             val duration = activeDurationMs
-            if (activeSource != null && duration > 0) bindBubble(duration)
+            if (activeSource != null && duration > 0) bindTitle(duration)
             return
         }
-        val text = VoiceCountdownModel.formatBubbleRemaining(remainingMs)
+        val text = titleText(titleOriginalText, remainingMs)
         if (view.text?.toString() != text) view.text = text
-        bubbleAppliedText = text
+        titleAppliedText = text
     }
 
-    /** 停止/暂停时恢复气泡原始时长文本，避免复用行残留。 */
-    private fun restoreBubble() {
+    private fun titleText(original: String?, remainingMs: Long): String =
+        original.orEmpty().trimEnd() + " " + VoiceCountdownModel.formatBubbleRemaining(remainingMs)
+
+    /** 停止/暂停时恢复标题原始文本，避免残留倒计时。 */
+    private fun restoreTitle() {
         main.post {
-            val view = bubbleView?.get()
-            val original = bubbleOriginalText
-            val applied = bubbleAppliedText
-            bubbleView = null
-            bubbleOriginalText = null
-            bubbleAppliedText = null
+            val view = titleView?.get()
+            val original = titleOriginalText
+            val applied = titleAppliedText
+            titleView = null
+            titleOriginalText = null
+            titleAppliedText = null
             if (view == null || original == null) return@post
             if (view.isAttachedToWindow && (applied == null || view.text?.toString() == applied)) {
                 view.text = original
@@ -305,75 +306,57 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         }
     }
 
-    /** 遍历聊天页，找到“正在播放”的那一行语音，返回其显示时长的 TextView。 */
-    private fun findPlayingVoiceDurationView(activity: Activity): TextView? {
+    /** 在当前页面顶部找与当前聊天显示名匹配的标题 TextView。 */
+    private fun findChatTitleView(activity: Activity): TextView? {
         val root = activity.window?.decorView as? ViewGroup ?: return null
-        val rows = ArrayList<View>()
-        collectChatRows(root, rows, 0)
-        var durationViews = 0
-        val fallback = ArrayList<TextView>()
-        for (row in rows) {
-            val texts = ArrayList<TextView>()
-            collectDurationTextViews(row, texts, 0)
-            if (texts.isEmpty()) continue
-            durationViews += texts.size
-            if (hasPlayingIndicator(row, 0)) return texts.first()
-            fallback.addAll(texts)
+        val talker = runCatching { WeChatApis.chatPage()?.currentTalker() }.getOrNull().orEmpty()
+        val expected = runCatching { WeChatApis.users()?.displayName(talker) }.getOrNull().orEmpty()
+        val decorLocation = IntArray(2)
+        root.getLocationOnScreen(decorLocation)
+        val maxTitleBottom = decorLocation[1] + (root.height * 0.25f).toInt()
+        val candidates = ArrayList<TextView>()
+        collectTitleCandidates(root, decorLocation[1], maxTitleBottom, candidates, 0)
+        if (expected.isBlank()) {
+            HLog.d(TAG + " 会话标题探测: talker=" + talker + " expected=空 candidates=" + candidates.size)
         }
-        HLog.d(TAG + " 语音气泡探测: rows=" + rows.size + " durationViews=" + durationViews + " playingRows=0")
-        // 只有唯一候选时才接管，避免改到别的语音气泡。
-        return fallback.singleOrNull()
+        val matched = candidates.filter { text ->
+            val value = text.text?.toString().orEmpty()
+            expected.isNotBlank() && (value == expected || value.startsWith(expected))
+        }
+        if (matched.isNotEmpty()) {
+            HLog.d(TAG + " 会话标题命中: expected=" + expected + " text=" + matched.first().text)
+            return matched.first()
+        }
+        HLog.d(
+            TAG + " 会话标题探测: talker=" + talker + " expected=" + expected +
+                " candidates=" + candidates.size +
+                " texts=" + candidates.take(8).joinToString("|") { it.text?.toString().orEmpty() }
+        )
+        return null
     }
 
-    private fun collectChatRows(view: View, rows: MutableList<View>, depth: Int) {
+    private fun collectTitleCandidates(
+        view: View,
+        decorTop: Int,
+        maxTitleBottom: Int,
+        result: MutableList<TextView>,
+        depth: Int
+    ) {
         if (depth > 40) return
-        if (view is ViewGroup) {
-            if (isRecyclerView(view)) {
-                for (index in 0 until view.childCount) rows.add(view.getChildAt(index))
-                return
-            }
-            for (index in 0 until view.childCount) {
-                collectChatRows(view.getChildAt(index), rows, depth + 1)
-            }
-        }
-    }
-
-    private fun isRecyclerView(view: View): Boolean {
-        var type: Class<*>? = view.javaClass
-        while (type != null) {
-            if (type.name.contains("RecyclerView")) return true
-            type = type.superclass
-        }
-        return false
-    }
-
-    private fun collectDurationTextViews(view: View, result: MutableList<TextView>, depth: Int) {
-        if (depth > 20) return
-        if (view is TextView) {
+        if (view is TextView && view.isShown) {
             val text = view.text?.toString().orEmpty()
-            if (DURATION_TEXT.matches(text)) result.add(view)
+            if (text.isNotBlank()) {
+                val location = IntArray(2)
+                view.getLocationOnScreen(location)
+                val bottom = location[1] + view.height
+                if (location[1] >= decorTop && bottom <= maxTitleBottom) result.add(view)
+            }
         }
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) {
-                collectDurationTextViews(view.getChildAt(index), result, depth + 1)
+                collectTitleCandidates(view.getChildAt(index), decorTop, maxTitleBottom, result, depth + 1)
             }
         }
-    }
-
-    private fun hasPlayingIndicator(view: View, depth: Int): Boolean {
-        if (depth > 20) return false
-        if (view.animation != null) return true
-        val drawable = when (view) {
-            is ImageView -> view.drawable
-            else -> view.background
-        }
-        if (drawable is AnimationDrawable && drawable.isRunning) return true
-        if (view is ViewGroup) {
-            for (index in 0 until view.childCount) {
-                if (hasPlayingIndicator(view.getChildAt(index), depth + 1)) return true
-            }
-        }
-        return false
     }
 
     private fun findCurrentActivity(): Activity? {
@@ -405,9 +388,9 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
     private fun onSettingsChanged() {
         if (destroyed) return
         if (!VoiceCountdownSettings.enabled(context.hostContext())) {
-            HLog.d(TAG + " 设置关闭，隐藏浮层")
+            HLog.d(TAG + " 设置关闭，恢复标题")
             activeSource = null
-            restoreBubble()
+            restoreTitle()
             return
         }
         if (!installed) {

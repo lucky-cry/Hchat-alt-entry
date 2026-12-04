@@ -123,8 +123,8 @@
 | 聊天工具栏 | `点击失败: 工具当前不可用` / `点击失败: GridView 已回收` | 工具无法转给原生面板点击 |
 | 语音播放倒计时 | `开始倒计时: file=... duration=...` | 捕获到微信 SceneVoicePlayer 播放 |
 | 语音播放倒计时 | `时长来源=voiceStore/amrHeader/fileDecoder/estimate` | 语音时长解析来源 |
-| 语音播放倒计时 | `忽略播放（无法确定语音时长）` / `未找到正在播放的语音气泡` / `找不到 Activity，无法定位语音气泡` | 倒计时未生效的原因 |
-| 语音播放倒计时 | `已接管语音气泡时长: view=... original=...` / `语音气泡探测: rows=... durationViews=...` | 气泡替换是否成功与探测数量 |
+| 语音播放倒计时 | `忽略播放（无法确定语音时长）` / `未找到会话标题，无法显示倒计时` / `找不到 Activity，无法定位会话标题` | 倒计时未生效的原因 |
+| 语音播放倒计时 | `已接管会话标题: view=... original=...` / `会话标题探测: talker=... expected=... candidates=...` | 标题是否命中与候选数量 |
 | 自定义头像 | `头像 Hook 安装: legacy=... ctor=... modify=... draw=...` | 头像替换入口安装结果 |
 | 自定义头像 | `替换头像(` / `头像跳过(应用范围关闭)` | 实际替换或范围拦截（stage=Legacy/Draw） |
 | 进退群监控 | `退群系统消息插入失败` / `邀请详情插入失败` | 系统提示插入失败（本地消息 API 未就绪等） |
@@ -337,7 +337,7 @@
 
 ### 4.10 语音播放倒计时（待继续修复）
 
-目标：播放聊天语音时，直接把语音气泡上的时长文本改成剩余秒数（不再用浮窗）。当前状态见 `docs/KNOWN_ISSUES.md`。当前实现文件：
+目标：播放聊天语音时，把剩余秒数追加到**会话标题（昵称）后面**（不再用浮窗，也不改语音气泡）。当前状态见 `docs/KNOWN_ISSUES.md`。当前实现文件：
 
 - 运行时：`app/src/main/java/h/Hchat/hooks/items/voicecountdown/VoiceCountdownRuntime.kt`
 - 定位器：`app/src/main/java/h/Hchat/dexkit/locators/VoiceCountdownLocators.kt`
@@ -367,16 +367,16 @@
 [Hchat:VoiceCountdown] 时长库未命中: candidates=...
 [Hchat:VoiceCountdown] 忽略播放（无法确定语音时长）
 [Hchat:VoiceCountdown] 当前没有可用 Activity，跳过浮层
-[Hchat:VoiceCountdown] 已接管语音气泡时长: view=... original=... duration=...
-[Hchat:VoiceCountdown] 未找到正在播放的语音气泡
-[Hchat:VoiceCountdown] 语音气泡探测: rows=... durationViews=... playingRows=...
-[Hchat:VoiceCountdown] 找不到 Activity，无法定位语音气泡
+[Hchat:VoiceCountdown] 已接管会话标题: view=... original=... duration=...
+[Hchat:VoiceCountdown] 未找到会话标题，无法显示倒计时
+[Hchat:VoiceCountdown] 会话标题探测: talker=... expected=... candidates=... texts=...
+[Hchat:VoiceCountdown] 找不到 Activity，无法定位会话标题
 [Hchat:VoiceCountdown] 停止倒计时: reason=...
 ```
 
 后续方向：优先按"播放进度"驱动倒计时（如果 SceneVoicePlayer 暴露 `getNowProgress/isPlaying`），避免依赖文件时长；同时观察气泡行定位是否稳定（播放动画/图标状态）。
 
-气泡定位判读：`语音气泡探测 playingRows=0` 说明没找到播放动画行；`未找到正在播放的语音气泡` 说明候选不唯一或列表未加载；`已接管语音气泡时长` 表示已成功改写，停止后应恢复原文本。
+标题定位判读：`会话标题探测 candidates=0` 说明顶部区域没找到 TextView（可能标题不在 decor 顶部/不是 TextView）；`texts=...` 可对照真实标题文本；`未找到会话标题` 说明 `currentTalker()/displayName()` 拿到的名称与标题不一致；`已接管会话标题` 表示已成功追加，停止后应恢复原标题。
 
 ### 4.11 聊天工具栏排查
 
