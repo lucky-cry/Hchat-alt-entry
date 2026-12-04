@@ -331,7 +331,7 @@
 - 反馈问题标准流程：调试 → 打开「输出模块调试日志」→ 重启微信 → 复现 → 「导出并分享 Hchat 日志」。
 
 **更新提示**
-- 更新检查先查服务端 `/v1/module/update`；服务端没有更高版本时自动回退到 GitHub Releases（按 `vX.Y.Z` 语义化版本比较），避免服务端版本滞后导致检测不到；结果缓存在 `Hchat_module_updates`；
+- 更新检查只读 GitHub Releases（`https://github.com/lucky-cry/Hchat-alt-entry/releases`），按 `vX.Y.Z` 语义化版本比较；不再依赖原作者服务端 `/v1/module/update`；结果缓存在 `Hchat_module_updates`；
 - 「关于」下方会根据缓存显示常驻「发现新版本」入口；忽略版本记录在 `ignored_version_code`；
 - 检查失败时在「关于 → 版本」点击可重试，日志搜 `检查更新失败`。
 

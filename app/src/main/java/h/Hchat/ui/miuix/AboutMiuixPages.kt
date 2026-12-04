@@ -45,8 +45,6 @@ import h.Hchat.crash.CrashReportSettings
 import h.Hchat.crash.CrashReportSettingsProvider
 import h.Hchat.hooks.api.ui.HchatAgentIconDrawable
 import h.Hchat.hooks.items.floatingshortcut.FloatingShortcutFeature
-import h.Hchat.hooks.items.script.market.PluginMarketClient
-import h.Hchat.hooks.items.script.market.PluginMarketSettings
 import h.Hchat.hooks.items.floatingshortcut.FloatingShortcutGlyph
 import h.Hchat.hooks.items.floatingshortcut.FloatingShortcutGlyphDrawable
 import h.Hchat.hooks.items.floatingshortcut.FloatingShortcutGlyphs
@@ -602,7 +600,7 @@ internal fun AboutCard(context: Context) {
         updateError = "正在检查更新…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { fetchModuleUpdateInfo(context).getOrThrow() }
+                runCatching { fetchModuleUpdateInfo().getOrThrow() }
             }
             result.onSuccess { info ->
                 updateInfo = info
@@ -1037,23 +1035,9 @@ internal fun loadGithubLatestModuleUpdate(): ModuleUpdateInfo? {
     )
 }
 
-/** 先查服务端；服务端没有更高版本时，用 GitHub Releases 兜底。 */
-internal fun fetchModuleUpdateInfo(context: Context): Result<ModuleUpdateInfo> = runCatching {
-    var lastError: Throwable? = null
-    val server = runCatching {
-        ModuleUpdateInfo.fromJson(
-            PluginMarketClient.moduleUpdate(context).getOrThrow(),
-            PluginMarketSettings.serviceUrl(context)
-        )
-    }.onFailure { lastError = it }.getOrNull()
-    if (server != null && server.isNewerThanCurrent()) return@runCatching server
-    val github = runCatching { loadGithubLatestModuleUpdate() }.onFailure { lastError = it }.getOrNull()
-    when {
-        github != null && github.isNewerThanCurrent() -> github
-        server != null -> server
-        github != null -> github
-        else -> throw lastError ?: IllegalStateException("网络不可用")
-    }
+/** 更新检测只读 GitHub Releases，不再依赖服务端（服务端为原作者服务器，可能无人维护）。 */
+internal fun fetchModuleUpdateInfo(): Result<ModuleUpdateInfo> = runCatching {
+    loadGithubLatestModuleUpdate() ?: throw IllegalStateException("GitHub Releases 不可用")
 }
 
 internal data class ModuleUpdateInfo(val versionName: String, val versionCode: Int, val releaseNotes: String, val downloadUrl: String) {

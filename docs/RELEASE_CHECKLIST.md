@@ -54,7 +54,7 @@ git push origin vX.Y.Z
 ## 4. 发布后
 
 - [ ] 更新 `docs/KNOWN_ISSUES.md` 中本次修复项状态；
-- [ ] 同步更新模块内更新提示依赖的服务端版本（如 `/v1/module/update` 返回版本/下载地址）；
+- [ ] 确认 GitHub Release 与标签已创建且资产包含 `Hchat-release-signed.apk`（客户端更新检查只读 GitHub Releases，不再依赖服务端）；
 - [ ] 记录本次发布 commit、tag、CI run id 到 `docs/MAINTAINABILITY.md` 的验收记录。
 
 ## 常见问题
@@ -64,4 +64,4 @@ git push origin vX.Y.Z
 | tag 推上去 CI 没触发 | 检查 tag 名是否匹配 `v[0-9]+.[0-9]+.[0-9]+`，以及工作流 `on.push.tags` 是否被改坏（`node scripts/check_release_workflow.cjs`） |
 | 同名 Release 已存在 | 工作流会报错退出；确认是否重复发布，必要时删除旧 Release/tag 后重打 |
 | 正式包安装提示降级 | 测试包 versionCode 更高导致；卸载测试包或提升正式版版本号 |
-| 用户侧收不到更新提示 | 确认服务端 module update 返回更高 versionCode，且用户未点“忽略此版本” |
+| 用户侧收不到更新提示 | 确认 GitHub Release 标签/APK 资产存在、用户网络可访问 GitHub，且未点“忽略此版本” |
