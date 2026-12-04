@@ -39,7 +39,6 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
     private var titleView: WeakReference<TextView>? = null
     private var titleOriginalText: String? = null
     private var titleAppliedText: String? = null
-    @Volatile private var activeDurationMs: Int = 0
     private var ticker: Runnable? = null
 
     init {
@@ -131,7 +130,6 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                     return@post
                 }
                 HLog.d(TAG + " 开始倒计时: file=" + raw + " duration=" + duration)
-                activeDurationMs = duration
                 bindTitle(duration)
                 startTicker(duration)
             }
@@ -152,7 +150,6 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             main.post {
                 if (destroyed || activeSource != source || duration <= 0) return@post
                 HLog.d(TAG + " 恢复倒计时: file=" + source + " duration=" + duration)
-                activeDurationMs = duration
                 bindTitle(duration)
                 startTicker(duration)
             }
@@ -278,8 +275,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
         val view = titleView?.get()
         if (view == null || !view.isAttachedToWindow) {
             titleView = null
-            val duration = activeDurationMs
-            if (activeSource != null && duration > 0) bindTitle(duration)
+            // 标题查找只在每次播放开始时做一次，失败后不要每秒重试刷日志。
             return
         }
         val text = titleText(titleOriginalText, remainingMs)
@@ -320,8 +316,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             HLog.d(TAG + " 会话标题探测: talker=" + talker + " expected=空 candidates=" + candidates.size)
         }
         val matched = candidates.filter { text ->
-            val value = text.text?.toString().orEmpty()
-            expected.isNotBlank() && (value == expected || value.startsWith(expected))
+            VoiceCountdownModel.titleMatches(text.text?.toString(), expected)
         }
         if (matched.isNotEmpty()) {
             HLog.d(TAG + " 会话标题命中: expected=" + expected + " text=" + matched.first().text)

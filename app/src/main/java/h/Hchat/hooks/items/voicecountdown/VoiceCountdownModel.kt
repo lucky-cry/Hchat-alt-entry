@@ -63,6 +63,17 @@ internal object VoiceCountdownModel {
     }
 
     /** 倒计时文案：剩余 0 秒时显示 0″，其余向上取整，避免出现比实际少的错觉。 */
+    /** 会话标题与 contact displayName 的匹配：微信标题常只显示备注，displayName 可能带 "(昵称)" 后缀。 */
+    fun titleMatches(title: String?, expected: String?): Boolean {
+        val actual = title?.trim().orEmpty()
+        val want = expected?.trim().orEmpty()
+        if (actual.isEmpty() || want.isEmpty()) return false
+        if (actual == want) return true
+        if (want.startsWith(actual + " ")) return true
+        if (actual.startsWith(want + " ")) return true
+        return false
+    }
+
     /** 直接替换语音气泡上的时长文本，不带“剩余”前缀。 */
     fun formatBubbleRemaining(remainingMillis: Long): String {
         val seconds = if (remainingMillis <= 0L) 0L else (remainingMillis + 999L) / 1000L
