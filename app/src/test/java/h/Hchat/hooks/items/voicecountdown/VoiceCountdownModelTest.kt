@@ -50,6 +50,17 @@ class VoiceCountdownModelTest {
     }
 
     @Test
+    fun voiceDetectionAcceptsUppercaseAmr() {
+        assertTrue(VoiceCountdownModel.looksLikeVoice(12_000, "/sdcard/voice2/ABC.AMR"))
+    }
+
+    @Test
+    fun remainingTextRoundsPartialSecondUp() {
+        assertEquals("剩余 2″", VoiceCountdownModel.formatRemaining(1_001))
+        assertEquals("剩余 1″", VoiceCountdownModel.formatRemaining(1_000))
+    }
+
+    @Test
     fun estimatedDurationUsesAmrBitrate() {
         assertEquals(12_500, VoiceCountdownModel.estimatedAmrDurationMillis(20_000L))
         assertEquals(1_000, VoiceCountdownModel.estimatedAmrDurationMillis(100L))
