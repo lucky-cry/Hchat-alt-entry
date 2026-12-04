@@ -10,7 +10,7 @@
   - 注意：这只是语法校验，标签触发的版本/说明逻辑要等真正发版才会执行。
 
 - [ ] 目标 commit 已在 `feat/libxposed-102` 上，工作区干净（`git status --short` 为空）；
-- [ ] 本地静态门禁通过：`node scripts/verify_all.cjs --static`（10 项左右，含架构/DexKit/模块索引/文档/脚本/测试清单/功能注册/设置入口）；
+- [ ] 本地静态门禁通过：`node scripts/verify_all.cjs --static`（当前 13 项，含架构/DexKit/模块索引/文档/脚本/测试清单/功能注册/设置入口/发布流程/日志索引）；
 - [ ] 单元测试通过（用户要求构建时）：`node scripts/verify_all.cjs --gradle`；
 - [ ] 若本次改动了微信 Hook：已在目标微信 8.0.80（3220）真机验证核心路径，未验证项写入 `docs/KNOWN_ISSUES.md`；
 - [ ] 版本号已确认：**标签名就是发布版本**（CI 不再自增，同名 Release 存在会失败）；
