@@ -421,6 +421,16 @@ internal object ConversationGroupClickBridge {
         HLog.d("$TAG 首页适配器反射候选: " + found.size)
         found.forEach { (name, adapter) ->
             HLog.d("$TAG 首页适配器反射刷新: recycler=" + name + " adapter=" + adapter.javaClass.name)
+            runCatching {
+                val data = KavaReflector.invokeMethod(adapter, "getData") as? List<*> ?: return@runCatching
+                val virtualPositions = data.mapIndexedNotNull { index, item ->
+                    virtualTalker(item)?.let { index to it.takeLast(6) }
+                }
+                HLog.d(
+                    "$TAG 首页适配器数据: count=" + data.size +
+                        " virtual=" + virtualPositions.joinToString(",") { it.first.toString() + ":" + it.second }
+                )
+            }
             if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
                 HLog.d("$TAG 首页适配器反射刷新完成")
                 return
