@@ -378,14 +378,14 @@ class GroupLeaveMonitorRuntime(
                 "%inviteeGroupNickname%" to invitee.groupNick,
                 "%inviteCount%" to count.coerceAtLeast(1).toString(),
                 "%groupName%" to groupDisplayName(groupId),
-                "%time%" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                "%time%" to noticeTime()
             ),
             links = mapOf(
                 "%inviterWxid%" to inviter.memberId,
                 "%inviteeWxid%" to invitee.memberId
             )
         )
-    return rendered
+        return rendered
     }
 
     private fun rememberInviteMemberName(groupId: String, member: InviteMember) {
@@ -477,8 +477,8 @@ class GroupLeaveMonitorRuntime(
             GroupLeaveMonitorSettings.KEY_LEAVE_NOTICE_TEXT,
             GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
         ) ?: GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
-        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-    val rendered = applySystemTemplate(
+        val timeText = noticeTime()
+        val rendered = applySystemTemplate(
             template,
             values = mapOf(
                 "%displayName%" to displayName,
@@ -490,8 +490,12 @@ class GroupLeaveMonitorRuntime(
             ),
             links = mapOf("%userWxid%" to display.memberId)
         )
-    return rendered
+        return rendered
     }
+
+    /** 时间行与模板 %time% 共用的格式，避免多处各写一份。 */
+    private fun noticeTime(now: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(now))
 
     /** 在提示前插入一条“时间”系统消息，复刻微信聊天里的时间标签样式。 */
     private fun insertTimeNotice(
@@ -499,7 +503,7 @@ class GroupLeaveMonitorRuntime(
         groupId: String,
         now: Long
     ) {
-        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(now))
+        val timeText = noticeTime(now)
         runCatching {
             localMessages.insertSystemMessage(groupId, timeText, now)
         }.onFailure {
