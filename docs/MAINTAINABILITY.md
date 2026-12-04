@@ -29,7 +29,7 @@
 
 ## 最近一次整体验收（2026-12-04，第 80 轮本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（9 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（10 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
 
 ```
 node scripts/check_architecture.cjs
@@ -58,7 +58,7 @@ node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
 
 node scripts/check_scripts_documented.cjs
-  脚本清单检查通过（39 个文件均已记录）
+  脚本清单检查通过（40 个文件均已记录）
 
 node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
@@ -79,7 +79,7 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（12 项）
+  全部回归通过（13 项）
 ```
 
 最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。第 80 轮只做了本地静态回归（verify_all --static 8 项通过），未编译 Gradle、未 push。
@@ -98,7 +98,7 @@ node scripts/verify_all.cjs
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
-一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（9 项）。
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（10 项）。
 
 # Hchat 可维护性契约
 

@@ -44,6 +44,9 @@ jobs:
       - name: 脚本清单与文档一致
         run: node scripts/check_scripts_documented.cjs
 
+      - name: 测试清单最新
+        run: node scripts/gen_test_inventory.cjs --check
+
       - name: 配置 JDK
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:

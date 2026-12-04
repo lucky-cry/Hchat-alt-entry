@@ -116,6 +116,7 @@ node scripts/check_help_texts.cjs
 node scripts/check_feature_registration.cjs
 node scripts/check_settings_entry.cjs
 node scripts/check_scripts_documented.cjs
+node scripts/gen_test_inventory.cjs --check
 ```
 
 能运行测试时再运行对应测试，例如：

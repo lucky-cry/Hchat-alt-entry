@@ -21,6 +21,7 @@
 | `scripts/check_feature_registration.cjs` | 校验每个 `*Feature` 类都注册且无重复/悬空 |
 | `scripts/check_settings_entry.cjs` | 校验每个 SettingsProvider 都有设置入口 |
 | `scripts/check_scripts_documented.cjs` | 校验本文件覆盖 scripts/ 下全部文件 |
+| `scripts/gen_test_inventory.cjs` | 生成/校验 `docs/TEST_INVENTORY.md`（测试文件与 @Test 统计） |
 | `scripts/audit_dead_code.cjs` | 提示未使用的 private 声明（人工确认后清理） |
 | `scripts/architecture-baseline.json` | 上述门禁的基线数据（基线变更必须人工审查） |
 
