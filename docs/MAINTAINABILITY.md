@@ -29,14 +29,14 @@
 
 ## 最近一次整体验收（2026-12-04，第 140 轮批量推送 + 本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（13 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 96 个（93 kt + 3 java）、`@Test` 490 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（13 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 98 个（94 kt + 4 java）、`@Test` 498 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
 
 ```
 node scripts/check_architecture.cjs
-  源码文件: 911，总行数: 270783（仅统计，不作门禁）
+  源码文件: 915，总行数: 272346（仅统计，不作门禁）
   DexKit 直调: 0
   UI 入口反向依赖: 2，版本硬编码脚本: 11，源码切片测试: 3
-  功能注册: 96，可解析 featureId: 95，未继承 BaseFeature: 2
+  功能注册: 98，可解析 featureId: 97，未继承 BaseFeature: 2
   架构门禁通过
 
 node scripts/gen_module_map.cjs --check
@@ -55,7 +55,7 @@ node scripts/check_help_texts.cjs
   帮助/反馈文案检查通过（与调试页入口一致）
 
 node scripts/check_feature_registration.cjs
-  功能注册检查通过（95 个 *Feature 类均已注册）
+  功能注册检查通过（97 个 *Feature 类均已注册）
 
 node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
@@ -64,10 +64,10 @@ node scripts/check_scripts_documented.cjs
   脚本清单检查通过（44 个文件均已记录）
 
 node scripts/gen_test_inventory.cjs --check
-  测试清单已是最新: docs/TEST_INVENTORY.md（96 文件 / 490 用例）
+  测试清单已是最新: docs/TEST_INVENTORY.md（98 文件 / 498 用例）
 
 node scripts/check_maintainability_baseline.cjs
-  可维护性基线数字一致（源码 911 文件 / 功能 96 / 测试 95 文件 / 485 用例）
+  可维护性基线数字一致（源码 915 文件 / 功能 98 / 测试 98 文件 / 498 用例）
 
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明

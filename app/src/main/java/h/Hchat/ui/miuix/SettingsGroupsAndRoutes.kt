@@ -263,6 +263,8 @@ import h.Hchat.hooks.items.customnotify.CustomNotificationSettings
 import h.Hchat.hooks.items.editmsg.EditMessageFeature
 import h.Hchat.hooks.items.editmsg.EditMessageSettings
 import h.Hchat.hooks.items.emojilimit.EmojiCollectionLimitFeature
+import h.Hchat.hooks.items.articleads.RemoveArticleAdsFeature
+import h.Hchat.hooks.items.subscribe.RemoveSubscribeAdsFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveSettings
 import h.Hchat.hooks.items.fakelocation.FakeLocationFeature
@@ -604,6 +606,8 @@ internal fun practicalFeatureGroups(
                 SwipeQuoteFeature.ID,
                 EmojiSaveFeature.ID,
                 EmojiCollectionLimitFeature.ID,
+                RemoveSubscribeAdsFeature.ID,
+                RemoveArticleAdsFeature.ID,
                 CallMediaLimitFeature.ID,
                 CallRingtoneBlockFeature.ID,
                 ConversationPriorityFeature.ID,

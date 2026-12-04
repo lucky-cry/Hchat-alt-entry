@@ -79,8 +79,10 @@
 | `quick_terminate` | 快捷终止 | `QuickTerminateFeature` |  | `QuickTerminateSettingsProvider` |  |  |
 | `quote_delete_clear` | 删除键清引用 | `QuoteDeleteClearFeature` |  | `QuoteDeleteClearSettingsProvider` | `QuoteDeleteClearMiuixPage` |  |
 | `real_name_tail` | 实名尾字 | `RealNameTailFeature` |  | `RealNameTailSettingsProvider` |  |  |
+| `remove_article_ads` | 去除公众号文章内广告 | `RemoveArticleAdsFeature` |  | `RemoveArticleAdsFeature` |  |  |
 | `remove_forward_limit` | 移除转发限制 | `RemoveForwardLimitFeature` |  | `RemoveForwardLimitSettingsProvider` |  |  |
 | `remove_moments_ads` | 去除朋友圈广告 | `RemoveMomentsAdsFeature` | `MomentsAutoCommentFeature`<br>`MomentsAutoForwardFeature`<br>`MomentsAutoLikeFeature`<br>`MomentsAutoRefreshFeature`<br>`MomentsBottomDetailFeature`<br>`MomentsContactFilterFeature`<br>`MomentsKeywordBlockFeature`<br>`MomentsPostNotificationFeature`<br>`MomentsUploadTailFeature`<br>`OriginalMomentsUploadFeature`<br>`SnsAntiRecallFeature` | `MomentsAutoCommentSettingsProvider` |  |  |
+| `remove_subscribe_ads` | 去除公众号信息流广告 | `RemoveSubscribeAdsFeature` |  | `RemoveSubscribeAdsFeature` |  |  |
 | `restore_legacy_chat_input` | 恢复旧版聊天输入框 | `LegacyChatInputFeature` |  | `LegacyChatInputSettingsProvider` |  |  |
 | `round_avatar` | 圆角头像 | `RoundAvatarFeature` |  | `RoundAvatarSettingsProvider` | `RoundAvatarMiuixPage` |  |
 | `scheduled_task` | 定时任务 | `ScheduledTaskFeature` |  | `ScheduledTaskSettingsProvider` | `ScheduledTaskEditorMiuixPages`<br>`ScheduledTaskMiuixPages` |  |
@@ -102,4 +104,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `96` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `98` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

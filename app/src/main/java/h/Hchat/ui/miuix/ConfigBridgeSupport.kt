@@ -261,6 +261,8 @@ import h.Hchat.hooks.items.customnotify.CustomNotificationSettings
 import h.Hchat.hooks.items.editmsg.EditMessageFeature
 import h.Hchat.hooks.items.editmsg.EditMessageSettings
 import h.Hchat.hooks.items.emojilimit.EmojiCollectionLimitFeature
+import h.Hchat.hooks.items.articleads.RemoveArticleAdsFeature
+import h.Hchat.hooks.items.subscribe.RemoveSubscribeAdsFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveSettings
 import h.Hchat.hooks.items.fakelocation.FakeLocationFeature
@@ -822,6 +824,8 @@ internal object HchatConfigBackup {
         ConversationGroupStore.PREFS_NAME,
         ConversationTabsStore.PREFS_NAME,
         AutoReplySettings.PREFS_NAME,
+        ConfigStore.featurePrefsName(RemoveSubscribeAdsFeature.ID),
+        ConfigStore.featurePrefsName(RemoveArticleAdsFeature.ID),
         MessageAffixSettings.PREFS_NAME,
         InputHintSettings.PREFS_NAME,
         LegacyChatInputSettings.PREFS_NAME,

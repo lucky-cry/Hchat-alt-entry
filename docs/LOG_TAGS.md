@@ -2,12 +2,13 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 189 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 193 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
 | `Hchat:anti_recall` | 1 | app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt |
 | `Hchat:AntiRecall` | 1 | app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt |
+| `Hchat:ArticleAds` | 1 | app/src/main/java/h/Hchat/hooks/items/articleads/RemoveArticleAdsFeature.kt |
 | `Hchat:audio_transform` | 1 | app/src/main/java/h/Hchat/hooks/items/audiotransform/AudioTransformFeature.kt |
 | `Hchat:auto_gift` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/gift/AutoGiftFeature.kt |
 | `Hchat:auto_message_forward` | 1 | app/src/main/java/h/Hchat/hooks/items/automessageforward/AutoMessageForwardFeature.kt |
@@ -152,8 +153,10 @@
 | `Hchat:RedPacketNotifier` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/notify/RedPacketNotifier.java |
 | `Hchat:RedPacketReply` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/reply/RedPacketAutoReply.java |
 | `Hchat:RedPacketWish` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/reply/RedPacketWishSender.java |
+| `Hchat:remove_article_ads` | 1 | app/src/main/java/h/Hchat/hooks/items/articleads/RemoveArticleAdsFeature.kt |
 | `Hchat:remove_forward_limit` | 1 | app/src/main/java/h/Hchat/hooks/items/forwardlimit/RemoveForwardLimitFeature.kt |
 | `Hchat:remove_moments_ads` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/RemoveMomentsAdsFeature.kt |
+| `Hchat:remove_subscribe_ads` | 1 | app/src/main/java/h/Hchat/hooks/items/subscribe/RemoveSubscribeAdsFeature.kt |
 | `Hchat:restore_legacy_chat_input` | 1 | app/src/main/java/h/Hchat/hooks/items/legacychatinput/LegacyChatInputFeature.kt |
 | `Hchat:round_avatar` | 1 | app/src/main/java/h/Hchat/hooks/items/roundavatar/RoundAvatarFeature.kt |
 | `Hchat:RoundAvatar` | 1 | app/src/main/java/h/Hchat/hooks/items/roundavatar/RoundAvatarFeature.kt |
@@ -176,6 +179,7 @@
 | `Hchat:status_text_limit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
 | `Hchat:StatusTextLimit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
 | `Hchat:Storage` | 1 | app/src/main/java/h/Hchat/preferences/HchatStorage.kt |
+| `Hchat:SubscribeAds` | 1 | app/src/main/java/h/Hchat/hooks/items/subscribe/RemoveSubscribeAdsFeature.kt |
 | `Hchat:swipe_quote` | 1 | app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt |
 | `Hchat:Tablet` | 1 | app/src/main/java/h/Hchat/hooks/items/tablet/WeChatTabletFeature.kt |
 | `Hchat:Term` | 3 | app/src/main/java/h/Hchat/hooks/items/script/agent/ProotTerminalView.kt<br>app/src/main/java/h/Hchat/hooks/items/script/agent/TerminalFonts.kt<br>app/src/main/java/h/Hchat/hooks/items/script/agent/TermuxSessions.kt |

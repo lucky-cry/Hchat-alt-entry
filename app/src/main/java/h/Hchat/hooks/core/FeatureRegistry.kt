@@ -21,6 +21,8 @@ import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarFeature
 import h.Hchat.hooks.items.customnotify.CustomNotificationFeature
 import h.Hchat.hooks.items.editmsg.EditMessageFeature
 import h.Hchat.hooks.items.emojilimit.EmojiCollectionLimitFeature
+import h.Hchat.hooks.items.articleads.RemoveArticleAdsFeature
+import h.Hchat.hooks.items.subscribe.RemoveSubscribeAdsFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveFeature
 import h.Hchat.hooks.items.fakelocation.FakeLocationFeature
 import h.Hchat.hooks.items.fakescancamera.FakeScanCameraFeature
@@ -197,6 +199,8 @@ object FeatureRegistry {
             .register(MessageForwardFeature())
             .register(ScheduledTaskFeature())
             .register(FakeScanCameraFeature())
+            .register(RemoveSubscribeAdsFeature())
+            .register(RemoveArticleAdsFeature())
             .register(ProtobufPacketFeature())
             .register(StatusTextLimitFeature())
             .register(FinderMediaDownloadFeature())

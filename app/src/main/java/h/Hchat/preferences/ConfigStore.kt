@@ -165,5 +165,8 @@ class ConfigStore(private val hostContext: Context) {
         private const val TAG = "[Hchat:ConfigStore]"
         private const val GLOBAL_PREFS = "Hchat_global_config"
         private const val FEATURE_PREFS_PREFIX = "Hchat_feature_"
+
+        /** 配置备份等外部模块按名称引用功能 prefs 时用，与 getFeaturePrefs 保持同一前缀。 */
+        fun featurePrefsName(featureId: String): String = FEATURE_PREFS_PREFIX + featureId
     }
 }

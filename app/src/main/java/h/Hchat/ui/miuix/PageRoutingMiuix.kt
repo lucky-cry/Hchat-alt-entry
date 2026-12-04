@@ -263,6 +263,8 @@ import h.Hchat.hooks.items.customnotify.CustomNotificationSettings
 import h.Hchat.hooks.items.editmsg.EditMessageFeature
 import h.Hchat.hooks.items.editmsg.EditMessageSettings
 import h.Hchat.hooks.items.emojilimit.EmojiCollectionLimitFeature
+import h.Hchat.hooks.items.articleads.RemoveArticleAdsFeature
+import h.Hchat.hooks.items.subscribe.RemoveSubscribeAdsFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveFeature
 import h.Hchat.hooks.items.emojisave.EmojiSaveSettings
 import h.Hchat.hooks.items.fakelocation.FakeLocationFeature
@@ -757,6 +759,24 @@ internal fun FeatureSettingsPage(
             key = EmojiCollectionLimitFeature.KEY_ENABLED,
             defaultValue = EmojiCollectionLimitFeature.DEFAULT_ENABLED,
             summary = "将本机收藏上限提高到 5000。仅支持微信 8.0.80（3220），云同步仍受微信限制。",
+            onBack = onBack,
+            useFeaturePrefs = true
+        )
+        RemoveSubscribeAdsFeature.ID -> HchatExtraToggleMiuixPage(
+            context = context,
+            provider = provider,
+            key = RemoveSubscribeAdsFeature.KEY_ENABLE,
+            defaultValue = RemoveSubscribeAdsFeature.DEFAULT_ENABLE,
+            summary = "仅支持微信 8.0.80；屏蔽公众号信息流广告，默认关闭。",
+            onBack = onBack,
+            useFeaturePrefs = true
+        )
+        RemoveArticleAdsFeature.ID -> HchatExtraToggleMiuixPage(
+            context = context,
+            provider = provider,
+            key = RemoveArticleAdsFeature.KEY_ENABLE,
+            defaultValue = RemoveArticleAdsFeature.DEFAULT_ENABLE,
+            summary = "仅支持微信 8.0.80；拦截公众号文章页中已识别的广告，默认关闭。",
             onBack = onBack,
             useFeaturePrefs = true
         )
