@@ -78,6 +78,40 @@ class ConversationGroupReorderSupportTest {
     }
 
     @Test
+    fun rootNonPinnedGroupsInterleaveByConversationTime() {
+        val groups = listOf(group("g"))
+        val top = 1L shl 62
+        val rows = listOf(
+            Triple("pinned-friend", 50L, top or 5L),
+            Triple("friend-new", 300L, 0L),
+            Triple(virtualTalker("g"), 250L, 0L),
+            Triple("friend-mid", 200L, 0L),
+            Triple("friend-old", 100L, 0L)
+        )
+        val reordered = ConversationGroupReorderSupport.reorderRootGroupRows(
+            cursor(rows), groups, ::virtualTalker
+        )
+        assertEquals(
+            listOf("pinned-friend", "friend-new", virtualTalker("g"), "friend-mid", "friend-old"),
+            orderOf(reordered)
+        )
+    }
+
+    @Test
+    fun rootGroupWithoutMessagesGoesAfterNormalConversations() {
+        val groups = listOf(group("g"))
+        val rows = listOf(
+            Triple("friend-new", 300L, 0L),
+            Triple(virtualTalker("g"), 0L, 0L),
+            Triple("friend-old", 100L, 0L)
+        )
+        val reordered = ConversationGroupReorderSupport.reorderRootGroupRows(
+            cursor(rows), groups, ::virtualTalker
+        )
+        assertEquals(listOf("friend-new", "friend-old", virtualTalker("g")), orderOf(reordered))
+    }
+
+    @Test
     fun singleSiblingOrSingleRowIsUnchanged() {
         val single = cursor(listOf(Triple(virtualTalker("a"), 1L, 1L)))
         assertEquals(

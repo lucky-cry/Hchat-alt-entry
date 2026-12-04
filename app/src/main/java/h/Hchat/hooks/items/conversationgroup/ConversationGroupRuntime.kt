@@ -316,7 +316,7 @@ object ConversationGroupRuntime {
                 }
                 val rootGroups = ConversationGroupStore.load(context.hostContext())
                     .filter { it.parentId == null }
-                param.result = ConversationGroupReorderSupport.reorderVirtualGroupRows(ConversationGroupOfficialProjectionSupport.filter(context.hostContext(), cursor, projectedOfficialSnapshot(context.hostContext()), ::virtualTalker), rootGroups, ::virtualTalker)
+                param.result = ConversationGroupReorderSupport.reorderRootGroupRows(ConversationGroupOfficialProjectionSupport.filter(context.hostContext(), cursor, projectedOfficialSnapshot(context.hostContext()), ::virtualTalker), rootGroups, ::virtualTalker)
             }
         })
         HLog.i("$TAG query Hook 完成=$queryInstalled")

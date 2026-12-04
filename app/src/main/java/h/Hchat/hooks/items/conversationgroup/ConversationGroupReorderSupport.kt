@@ -140,5 +140,78 @@ internal object ConversationGroupReorderSupport {
         return MatrixCursor(columns, rows.size).apply { rows.forEach { addRow(it) } }
     }
 
+    internal data class RootRowInfo(val talker: String, val time: Long, val flag: Long)
+
+    /**
+     * 根分组目标顺序：置顶会话/置顶分组保持原生段；非置顶分组按最新会话时间
+     * 插回普通会话中间，真实会话相对顺序不变。
+     */
+    fun reorderRootIndexes(rows: List<RootRowInfo>, groupPinned: Map<String, Boolean>): List<Int> {
+        val pending = rows.indices
+            .filter { groupPinned[rows[it].talker] == false }
+            .sortedWith(
+                compareByDescending<Int> { rows[it].time }
+                    .thenBy { rows[it].talker }
+            )
+        if (pending.isEmpty()) return rows.indices.toList()
+        val order = arrayListOf<Int>()
+        var next = 0
+        rows.forEachIndexed { index, row ->
+            if (groupPinned[row.talker] == false) return@forEachIndexed
+            val pinnedReal = (row.flag and (1L shl 62)) != 0L
+            if (!pinnedReal) {
+                while (next < pending.size && rows[pending[next]].time >= row.time) {
+                    order += pending[next]
+                    next++
+                }
+            }
+            order += index
+        }
+        while (next < pending.size) {
+            order += pending[next]
+            next++
+        }
+        return order
+    }
+
+    fun reorderRootGroupRows(
+        cursor: Cursor,
+        rootGroups: List<ConversationGroup>,
+        virtualTalkerOf: (String) -> String
+    ): Cursor {
+        if (cursor.count <= 1 || rootGroups.isEmpty()) return cursor
+        val usernameIndex = cursor.getColumnIndex("username")
+        val timeIndex = cursor.getColumnIndex("conversationTime")
+        val flagIndex = cursor.getColumnIndex("flag")
+        if (usernameIndex < 0 || timeIndex < 0) return cursor
+        val groupPinned = rootGroups.associate { virtualTalkerOf(it.id) to it.pinned }
+        val columns = cursor.columnNames
+        val rows = arrayListOf<Array<Any?>>()
+        val infos = arrayListOf<RootRowInfo>()
+        while (cursor.moveToNext()) {
+            val row = Array<Any?>(columns.size) { column -> ConversationGroupRowSupport.cursorValue(cursor, column) }
+            val talker = row[usernameIndex]?.toString().orEmpty()
+            rows += row
+            infos += RootRowInfo(
+                talker = talker,
+                time = (row.getOrNull(timeIndex) as? Number)?.toLong() ?: 0L,
+                flag = (row.getOrNull(flagIndex) as? Number)?.toLong() ?: 0L
+            )
+        }
+        val order = reorderRootIndexes(infos, groupPinned)
+        if (order.indices.all { order[it] == it }) {
+            cursor.moveToPosition(-1)
+            return cursor
+        }
+        val groupCount = groupPinned.values.count { !it }
+        HLog.d(
+            "[Hchat:ConversationGroup] 首页分组混排: groups=" + groupCount +
+                " order=" + order.joinToString(",")
+        )
+        runCatching { cursor.close() }
+        return MatrixCursor(columns, order.size).apply {
+            order.forEach { addRow(rows[it]) }
+        }
+    }
 
 }
