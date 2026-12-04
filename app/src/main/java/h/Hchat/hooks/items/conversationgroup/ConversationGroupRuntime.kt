@@ -142,6 +142,7 @@ object ConversationGroupRuntime {
     @Volatile private var nativeGroupRefreshMethod: Method? = null
     @Volatile private var nativeSetPinnedMethod: Method? = null
     @Volatile private var nativeUnsetPinnedMethod: Method? = null
+    private val nativeUnpinPending = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var conversationStorage: Any? = null
 
     @JvmStatic
@@ -1623,9 +1624,16 @@ object ConversationGroupRuntime {
      * 取消置顶后同步调用微信原生 unSetPlacedTop，清掉原生会话对象里的置顶状态；
      * 只依赖数据库 flag 无法清除原生内存中的置顶标记，进入分组页再返回会复现。
      */
+    /** 进入虚拟分组页时标记：下一次返回首页需要清一次原生置顶残留。 */
+    @JvmStatic
+    fun markNativeUnpinPending() {
+        nativeUnpinPending.set(true)
+    }
+
     /** 返回首页时调用一次：清掉微信原生会话对象里残留的置顶状态。 */
     @JvmStatic
     fun syncNativeUnpinned(context: Context) {
+        if (!nativeUnpinPending.compareAndSet(true, false)) return
         if (!ConversationGroupStore.isEnabled(context)) return
         val groups = runCatching { ConversationGroupStore.load(context) }.getOrNull() ?: return
         enforceNativeUnpinned(groups.filter { !it.pinned })
