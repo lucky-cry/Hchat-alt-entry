@@ -41,8 +41,8 @@ object DefaultEnabledFeatures {
     fun hasOwnSwitchOn(context: FeatureContext, featureId: String): Boolean = runCatching {
         val cached = ownSwitchCache ?: scanOwnSwitches(context).also { ownSwitchCache = it }
         if (featureId in cached) return true
-        val exact = FeatureEnableKeys.keyOf(featureId)
-        return exact != null && ownSwitchKeys?.contains(exact) == true
+        val keys = FeatureEnableKeys.keysOf(featureId)
+        return keys.any { ownSwitchKeys?.contains(it) == true }
     }.getOrDefault(false)
 
     private var ownSwitchKeys: Set<String>? = null

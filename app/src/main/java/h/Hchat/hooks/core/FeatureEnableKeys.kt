@@ -59,5 +59,20 @@ object FeatureEnableKeys {
         "wechat_tablet" to "tablet_enable",
     )
 
-    fun keyOf(featureId: String): String? = BY_FEATURE[featureId]
+    fun keysOf(featureId: String): List<String> =
+        listOfNotNull(BY_FEATURE[featureId]) + EXTRA_KEYS[featureId].orEmpty()
+
+    /** 子开关：某些功能的开关分散在多个键上（语音转发、扩展功能等）。 */
+    val EXTRA_KEYS: Map<String, List<String>> = mapOf(
+        "voice_forward" to listOf(
+            "voice_forward_chat_save", "voice_forward_chat_forward",
+            "voice_forward_chat_multi_forward", "voice_forward_chat_multi_merge",
+            "voice_forward_favorite_forward", "voice_forward_favorite_save"
+        ),
+        "hchat_extra" to listOf(
+            "group_member_history", "sns_custom_mark", "sns_comment_custom_mark",
+            "sns_comment_anti_recall", "message_details", "forwarded_record_types"
+        ),
+        "chat_time_style" to listOf("chat_time")
+    )
 }
