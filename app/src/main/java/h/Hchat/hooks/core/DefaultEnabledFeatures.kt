@@ -12,12 +12,20 @@ import h.Hchat.utils.HLog
  * 需要调整默认行为时只改这里的 [IDS]。
  */
 object DefaultEnabledFeatures {
-    /** 默认开启：只保留防撤回。 */
-    val IDS = setOf("anti_recall")
+    /**
+     * 默认开启的功能。
+     *
+     * - `settings`：微信内设置入口本身，关掉后模块在微信里没有入口；
+     * - `anti_recall`：唯一默认开启的业务功能。
+     */
+    val IDS = setOf(
+        h.Hchat.hooks.items.settings.SettingsFeature.ID,
+        "anti_recall"
+    )
 
     private const val TAG = "[Hchat:Defaults]"
     private const val REVISION_KEY = "defaults_revision"
-    private const val CURRENT_REVISION = 2
+    private const val CURRENT_REVISION = 3
 
     fun isDefaultEnabled(featureId: String): Boolean = featureId in IDS
 
@@ -37,6 +45,14 @@ object DefaultEnabledFeatures {
                 val id = runCatching { feature.featureId() }.getOrNull() ?: return@forEach
                 if (id.isBlank()) return@forEach
                 val key = id + "_enabled"
+                // 设置入口是模块的唯一 UI 入口，必须强制开启（v2 迁移曾把它写成 false）。
+                if (id == h.Hchat.hooks.items.settings.SettingsFeature.ID) {
+                    if (!prefs.getBoolean(key, false)) {
+                        store.putGlobalBoolean(key, true)
+                        written++
+                    }
+                    return@forEach
+                }
                 if (prefs.contains(key)) return@forEach
                 store.putGlobalBoolean(key, isDefaultEnabled(id))
                 written++
