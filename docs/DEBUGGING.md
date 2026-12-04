@@ -445,6 +445,11 @@
 
 ## 六、测试与验证入口
 
+- 脚本用途/状态：`docs/SCRIPTS.md`；
+- 当前未完成/待验证：`docs/KNOWN_ISSUES.md`；
+- 发布前检查：`docs/RELEASE_CHECKLIST.md`；
+- Gradle 测试清单（自动生成）：`docs/TEST_INVENTORY.md`。
+
 | 目的 | 命令 | 期望输出 |
 | --- | --- | --- |
 | 一键回归（推荐） | `node scripts/verify_all.cjs` | `全部回归通过（7 项）`；加 `--gradle` 连单测 |

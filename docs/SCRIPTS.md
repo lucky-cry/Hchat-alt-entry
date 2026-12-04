@@ -37,7 +37,7 @@
 
 ## 历史 pinned Kotlin 脚本（不再新增，逐步迁移到 Gradle）
 
-以下脚本记录在 `architecture-baseline.json` 的 `pinnedKotlin` 中，可手动运行但不由 `verify_all` 调用。新回归请加到 `app/src/test`，不要再扩展这些脚本：
+以下为历史遗留的 JVM 手动测试脚本（其中硬编码 Kotlin 版本的会被 `check_architecture` 记入 `architecture-baseline.json` 的 `pinnedKotlin`，其余手动保留）。可手动运行，但不由 `verify_all` 调用；新回归请加到 `app/src/test`，不要再扩展这些脚本：
 
 | 脚本 | 覆盖 |
 | --- | --- |
