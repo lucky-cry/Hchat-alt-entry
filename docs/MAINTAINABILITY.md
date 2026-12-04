@@ -77,6 +77,20 @@ node scripts/verify_all.cjs
 
 残留风险（明确记录，不隐藏）：3 个切片脚本仍依赖源码切片（会话分组父级运行时、会话标签生命周期、SNS 视频定位），迁移前置条件见上表；聊天分组页为自绘浮层（原生分组页受"非好友页"已知问题限制）。
 
+### 门禁脚本清单
+
+| 脚本 | 拦截的问题 |
+| --- | --- |
+| `check_architecture.cjs` | DexKit 直调越界、UI 反向依赖、切片脚本增加、功能未继承 `BaseFeature` |
+| `gen_module_map.cjs --check` | 模块地图过期（新增/删除源码目录后忘记更新） |
+| `check_doc_logs.cjs` | DEBUGGING 中列出的功能级日志关键字在源码里不存在 |
+| `check_release_workflow.cjs` | 正式版工作流退回分支触发、README/AGENTS 发布说明缺失 |
+| `check_help_texts.cjs` | 使用/反馈说明引用了调试页不存在的按钮，或首次帮助不再只弹一次 |
+| `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
+| `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
+
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）。
+
 # Hchat 可维护性契约
 
 本文管"怎么改不腐烂"；功能怎么写见 [FEATURE_FRAMEWORK.md](FEATURE_FRAMEWORK.md)，单个坑的历史见 [TECH_RETROSPECTIVE.md](TECH_RETROSPECTIVE.md)。
