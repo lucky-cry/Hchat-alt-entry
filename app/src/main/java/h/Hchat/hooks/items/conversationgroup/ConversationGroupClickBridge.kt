@@ -538,11 +538,13 @@ internal object ConversationGroupClickBridge {
     private fun findVirtualFieldDeep(target: Any, depth: Int = 2): String? {
         if (depth < 0) return null
         findVirtualField(target)?.let { return it }
+        if (isFrameworkClass(target.javaClass)) return null
         var current: Class<*>? = target.javaClass
         while (current != null && current != Any::class.java) {
-            for (field in KavaReflector.declaredFields(current)) {
+            for (field in fieldsOf(current)) {
                 if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
                 if (field.type.isPrimitive || field.type == String::class.java) continue
+                if (isFrameworkClass(field.type)) continue
                 val value = runCatching { KavaReflector.readField(field, target) }.getOrNull() ?: continue
                 if (value is android.app.Activity) continue
                 findVirtualFieldDeep(value, depth - 1)?.let { return it }
@@ -1032,7 +1034,7 @@ internal object ConversationGroupClickBridge {
     private fun findVirtualField(target: Any): String? {
         var current: Class<*>? = target.javaClass
         while (current != null && current != Any::class.java) {
-            for (field in KavaReflector.declaredFields(current)) {
+            for (field in fieldsOf(current)) {
                 if (field.type != String::class.java) continue
                 val value = KavaReflector.readField(field, target) as? String ?: continue
                 if (value.startsWith(VIRTUAL_PREFIX)) return value
@@ -1210,6 +1212,20 @@ internal object ConversationGroupClickBridge {
         }.onFailure {
             HLog.e("$TAG 点击桥打开分组失败: ${it.message}", it)
         }
+    }
+
+    /** 类 -> 声明字段缓存：反射扫描时避免反复 getDeclaredFields。 */
+    private val declaredFieldsCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, Array<java.lang.reflect.Field>>()
+
+    private fun fieldsOf(clazz: Class<*>): Array<java.lang.reflect.Field> =
+        declaredFieldsCache.getOrPut(clazz) { KavaReflector.declaredFields(clazz) }
+
+    /** 框架类不可能持有微信的虚拟会话 talker，深度扫描时直接跳过。 */
+    private fun isFrameworkClass(clazz: Class<*>): Boolean {
+        val name = clazz.name
+        return name.startsWith("java.") || name.startsWith("android.") ||
+            name.startsWith("androidx.") || name.startsWith("kotlin.")
     }
 
     /** 同一个 ChattingUIProxy 在一次进入里会被多次回调，扫描结果短时间内复用。 */
