@@ -47,7 +47,9 @@ object DefaultEnabledFeatures {
         val result = HashSet<String>()
         val hostContext = context.hostContext()
         val dir = java.io.File(hostContext.applicationInfo.dataDir, "shared_prefs")
-        val files = dir.listFiles() ?: return result
+        val files = dir.listFiles()
+        HLog.i("$TAG 扫描目录=" + dir.absolutePath + " files=" + (files?.size ?: -1))
+        if (files == null) return result
         files.filter { it.name.startsWith("Hchat") && it.name.endsWith(".xml") }.forEach { file ->
             runCatching {
                 val sp = hostContext.getSharedPreferences(file.name.removeSuffix(".xml"), 0)
@@ -59,7 +61,7 @@ object DefaultEnabledFeatures {
                 }
             }
         }
-        HLog.i("$TAG 用户已开功能开关: " + result.size + " 个")
+        HLog.i("$TAG 用户已开功能开关: " + result.size + " 个 " + result.joinToString(","))
         return result
     }
 
