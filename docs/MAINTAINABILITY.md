@@ -33,7 +33,7 @@
 
 ```
 node scripts/check_architecture.cjs
-  源码文件: 893，总行数: 267966（仅统计，不作门禁）
+  源码文件: 911，总行数: 270783（仅统计，不作门禁）
   DexKit 直调: 0
   UI 入口反向依赖: 2，版本硬编码脚本: 11，源码切片测试: 3
   功能注册: 96，可解析 featureId: 95，未继承 BaseFeature: 2
@@ -153,7 +153,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 | `Feature` | `hooks/core/Feature.kt` | `onInit` / `install` / `isEnabled` / `onConfigChanged` / `onDestroy` |
 | `BaseFeature` | `hooks/core/BaseFeature.kt` | 统一回收事件订阅、被跟踪订阅、设置 Provider，并把销毁异常收敛成日志 |
 | `FeatureManager` | `hooks/core/FeatureManager.kt` | 先全部 `onInit`，再按开关 `install`；销毁时 `unhookAll` 后逆序 `onDestroy` |
-| `FeatureRegistry` | `hooks/core/FeatureRegistry.kt` | 唯一注册入口，当前 94 个功能 |
+| `FeatureRegistry` | `hooks/core/FeatureRegistry.kt` | 唯一注册入口，当前 96 个功能 |
 
 现状：96 个注册功能中 94 个继承 `BaseFeature`，例外只有 `SettingsFeature`（直接实现 `Feature`）和 `WechatApiFeature`（Java），已在门禁白名单里。
 
