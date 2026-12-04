@@ -374,6 +374,13 @@
 
 后续方向：优先按"播放进度"驱动倒计时（如果 SceneVoicePlayer 暴露 `getNowProgress/isPlaying`），避免依赖文件时长；同时确认浮层挂载位置与可见性。
 
+浮层诊断判读（test.280 起加了 `浮层目标/浮层状态` 日志）：
+
+- `浮层目标 size=0x0`：窗口还没测量完，应等下一帧再挂或挂到已测量的子容器；
+- `浮层状态 shown=false`：View 已挂到 decorView 但不可见，优先怀疑被聊天页子 View 覆盖或父容器裁剪；备选方案是挂到 `ChatFooter` 输入区容器（聊天工具栏用的是同一容器），而不是 decorView；
+- Activity 是 `LauncherUI` 属正常（微信聊天页是单 Activity 内的 Fragment），不需要因此跳过浮层；
+- `mActivities 为空` 只在异常进程状态出现，正常微信进程不应为空。
+
 ### 4.11 聊天工具栏排查
 
 功能位置：设置 → 实用 → 聊天 → 聊天工具栏（默认关闭）。日志 TAG：`[Hchat:ChatToolbar]`。
