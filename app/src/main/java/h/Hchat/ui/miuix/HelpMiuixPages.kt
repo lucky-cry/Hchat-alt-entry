@@ -156,13 +156,14 @@ internal fun isModuleUpdateIgnored(prefs: android.content.SharedPreferences, ver
 internal fun readCachedModuleUpdate(prefs: android.content.SharedPreferences): ModuleUpdateInfo? {
     val code = prefs.getInt(MODULE_UPDATE_CACHE_VERSION_CODE, 0)
     val name = prefs.getString(MODULE_UPDATE_CACHE_VERSION_NAME, "").orEmpty()
-    if (code <= BuildConfig.VERSION_CODE || name.isBlank()) return null
-    return ModuleUpdateInfo(
+    if (name.isBlank()) return null
+    val info = ModuleUpdateInfo(
         versionName = name,
         versionCode = code,
         releaseNotes = prefs.getString(MODULE_UPDATE_CACHE_NOTES, "").orEmpty(),
         downloadUrl = prefs.getString(MODULE_UPDATE_CACHE_DOWNLOAD, "").orEmpty()
     )
+    return info.takeIf { it.isNewerThanCurrent() }
 }
 
 internal fun cacheModuleUpdate(prefs: android.content.SharedPreferences, info: ModuleUpdateInfo) {

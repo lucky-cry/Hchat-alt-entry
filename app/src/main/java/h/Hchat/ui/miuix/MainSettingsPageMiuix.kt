@@ -642,21 +642,20 @@ internal fun MainSettingsPage(
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val root = PluginMarketClient.moduleUpdate(context).getOrThrow()
-                ModuleUpdateInfo.fromJson(root, PluginMarketSettings.serviceUrl(context))
+                fetchModuleUpdateInfo(context).getOrThrow()
             }
         }
         result.onSuccess { info ->
             gateUpdate = info
             cacheModuleUpdate(gatePrefs, info)
-            val hasNewerVersion = info.versionCode > BuildConfig.VERSION_CODE
+            val hasNewerVersion = info.isNewerThanCurrent()
             gatePrefs.edit().putBoolean("has_update", hasNewerVersion).apply()
             if (hasNewerVersion && gatePrefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) != info.versionCode) {
                 showGateUpdate = true
             }
         }
     }
-    gateUpdate?.takeIf { showGateUpdate && it.versionCode > BuildConfig.VERSION_CODE }?.let { update ->
+    gateUpdate?.takeIf { showGateUpdate && it.isNewerThanCurrent() }?.let { update ->
         ModuleUpdateDialog(
             context = context,
             activity = context as? Activity,

@@ -4,7 +4,7 @@
 
 统计口径：`app/src/test` 下的 `.kt`/`.java` 文件数与 `@Test` 文本出现次数（不执行测试）。
 
-总计：98 个测试文件，498 个 `@Test`。
+总计：99 个测试文件，501 个 `@Test`。
 
 | 包路径 | 文件数 | @Test |
 | --- | ---: | ---: |
@@ -36,7 +36,7 @@
 | `h.Hchat.hooks.items.script.agent` | 25 | 170 |
 | `h.Hchat.hooks.items.voicecountdown` | 2 | 12 |
 | `h.Hchat.media` | 2 | 6 |
-| `h.Hchat.ui.miuix` | 4 | 9 |
+| `h.Hchat.ui.miuix` | 5 | 12 |
 | `h.Hchat.utils` | 2 | 9 |
 
 新增测试请放 `app/src/test`（Gradle JUnit/Robolectric），不要新增读生产源码切片的脚本。

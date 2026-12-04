@@ -602,16 +602,11 @@ internal fun AboutCard(context: Context) {
         updateError = "正在检查更新…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    ModuleUpdateInfo.fromJson(
-                        PluginMarketClient.moduleUpdate(context).getOrThrow(),
-                        PluginMarketSettings.serviceUrl(context)
-                    )
-                }
+                runCatching { fetchModuleUpdateInfo(context).getOrThrow() }
             }
             result.onSuccess { info ->
                 updateInfo = info
-                val hasNewerVersion = info.versionCode > BuildConfig.VERSION_CODE
+                val hasNewerVersion = info.isNewerThanCurrent()
                 updatePrefs.edit().putBoolean("has_update", hasNewerVersion).apply()
                 if (hasNewerVersion) {
                     updateError = ""
@@ -650,11 +645,11 @@ internal fun AboutCard(context: Context) {
         if (updateError.isNotBlank()) {
             Text(updateError, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
-        updateInfo?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }?.let { update ->
+        updateInfo?.takeIf { it.isNewerThanCurrent() }?.let { update ->
             InsetDivider()
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text("发现新版本", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                Text("${update.versionName}（${update.versionCode}）", color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(update.versionName + moduleVersionCodeSuffix(update.versionCode), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (update.releaseNotes.isNotBlank()) {
                 Text(update.releaseNotes, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 10.dp))
@@ -666,7 +661,7 @@ internal fun AboutCard(context: Context) {
         }
     }
     if (showUpdateDialog) {
-        updateInfo?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }?.let { update ->
+        updateInfo?.takeIf { it.isNewerThanCurrent() }?.let { update ->
             WindowDialog(
                 show = true,
                 title = "发现新版本 ${update.versionName}",
@@ -986,6 +981,79 @@ internal data class ModuleVersionHistory(
 internal fun formatFileSize(size: Long): String = when {    size >= 1024 * 1024 -> String.format("%.1f MiB", size / (1024.0 * 1024.0))
     size >= 1024 -> String.format("%.1f KiB", size / 1024.0)
     else -> "$size B"
+}
+
+/** 解析语义化版本号，例如 6.7.1；非语义化版本返回 null。 */
+private fun parseModuleVersion(name: String): Triple<Int, Int, Int>? {
+    val match = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(name.trim()) ?: return null
+    return Triple(
+        match.groupValues[1].toIntOrNull() ?: return null,
+        match.groupValues[2].toIntOrNull() ?: return null,
+        match.groupValues[3].toIntOrNull() ?: return null
+    )
+}
+
+/** 比较远端版本与当前版本；语义化版本优先，否则退回 versionCode。 */
+internal fun compareModuleVersions(
+    remoteName: String,
+    remoteCode: Int,
+    currentName: String,
+    currentCode: Int
+): Int {
+    val remote = parseModuleVersion(remoteName)
+    val current = parseModuleVersion(currentName)
+    if (remote != null && current != null) {
+        remote.first.compareTo(current.first).takeIf { it != 0 }?.let { return it }
+        remote.second.compareTo(current.second).takeIf { it != 0 }?.let { return it }
+        return remote.third.compareTo(current.third)
+    }
+    return remoteCode.compareTo(currentCode)
+}
+
+internal fun ModuleUpdateInfo.isNewerThanCurrent(): Boolean =
+    compareModuleVersions(versionName, versionCode, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) > 0
+
+/** 语义化版本转一个稳定数值，用于缓存/忽略比较；不能用于展示。 */
+internal fun moduleVersionCodeFromName(name: String): Int {
+    val version = parseModuleVersion(name) ?: return 0
+    return version.first * 1_000_000 + version.second * 1_000 + version.third
+}
+
+/** 展示用版本号后缀；语义化合成的版本号不展示。 */
+internal fun moduleVersionCodeSuffix(code: Int): String =
+    if (code in 1..999_999) "（$code）" else ""
+
+/** 用 GitHub Releases 作为更新检查的兜底来源（服务端版本号可能滞后）。 */
+internal fun loadGithubLatestModuleUpdate(): ModuleUpdateInfo? {
+    val history = runCatching { loadGithubReleasesApi().firstOrNull() }.getOrNull()
+        ?: runCatching { loadGithubReleasesAtom().firstOrNull() }.getOrNull()
+        ?: return null
+    if (history.versionName.isBlank()) return null
+    return ModuleUpdateInfo(
+        versionName = history.versionName,
+        versionCode = moduleVersionCodeFromName(history.versionName),
+        releaseNotes = history.releaseNotes,
+        downloadUrl = history.downloadUrl
+    )
+}
+
+/** 先查服务端；服务端没有更高版本时，用 GitHub Releases 兜底。 */
+internal fun fetchModuleUpdateInfo(context: Context): Result<ModuleUpdateInfo> = runCatching {
+    var lastError: Throwable? = null
+    val server = runCatching {
+        ModuleUpdateInfo.fromJson(
+            PluginMarketClient.moduleUpdate(context).getOrThrow(),
+            PluginMarketSettings.serviceUrl(context)
+        )
+    }.onFailure { lastError = it }.getOrNull()
+    if (server != null && server.isNewerThanCurrent()) return@runCatching server
+    val github = runCatching { loadGithubLatestModuleUpdate() }.onFailure { lastError = it }.getOrNull()
+    when {
+        github != null && github.isNewerThanCurrent() -> github
+        server != null -> server
+        github != null -> github
+        else -> throw lastError ?: IllegalStateException("网络不可用")
+    }
 }
 
 internal data class ModuleUpdateInfo(val versionName: String, val versionCode: Int, val releaseNotes: String, val downloadUrl: String) {
