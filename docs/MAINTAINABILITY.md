@@ -29,7 +29,7 @@
 
 ## 最近一次整体验收（2026-12-03，回归基线）
 
-一键命令：`node scripts/verify_all.cjs`（加 `--gradle` 连 Gradle 单测）。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（7 项），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个（第 70 轮本地基线；新增测试已含更新缓存、首次帮助等）。
 
 ```
 node scripts/check_architecture.cjs
@@ -89,7 +89,7 @@ node scripts/verify_all.cjs
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
-一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）。
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（7 项）。
 
 # Hchat 可维护性契约
 

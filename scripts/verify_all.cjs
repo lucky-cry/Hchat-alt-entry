@@ -1,6 +1,7 @@
 // 一键跑完可维护性回归基线：门禁、模块索引、文档日志、正式版工作流、帮助文案、功能注册、死代码、三个切片脚本；可选 Gradle 单测。
 // 用法：
 //   node scripts/verify_all.cjs             # 快速检查（不含 Gradle）
+//   node scripts/verify_all.cjs --static    # 只跑不编译的静态门禁
 //   node scripts/verify_all.cjs --gradle    # 额外跑 :app:testDebugUnitTest
 // Gradle 命令可用 GRADLE_BIN 指定（例如 Windows 的 gradle.bat）。
 const { spawnSync } = require('node:child_process');
@@ -8,6 +9,10 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const withGradle = process.argv.includes('--gradle');
+const staticOnly = process.argv.includes('--static');
+const STATIC_STEP_NAMES = new Set([
+    '架构门禁', '模块索引最新', '文档日志关键字', '正式版工作流', '帮助/反馈文案', '功能注册边界', '死代码审计'
+]);
 const node = process.execPath;
 
 const steps = [
@@ -18,10 +23,14 @@ const steps = [
     ['帮助/反馈文案', node, ['scripts/check_help_texts.cjs']],
     ['功能注册边界', node, ['scripts/check_feature_registration.cjs']],
     ['死代码审计', node, ['scripts/audit_dead_code.cjs']],
-    ['分组父级切片', node, ['scripts/run_conversation_group_parent_runtime_tests.cjs']],
-    ['标签生命周期切片', node, ['scripts/run_conversation_tabs_lifecycle_tests.cjs']],
-    ['SNS 视频定位切片', node, ['scripts/run_sns_video_locator_runtime_tests.cjs']]
 ];
+
+if (!staticOnly) {
+    // 切片脚本会编译源码片段；--static 模式下跳过。
+    steps.push(['分组父级切片', node, ['scripts/run_conversation_group_parent_runtime_tests.cjs']]);
+    steps.push(['标签生命周期切片', node, ['scripts/run_conversation_tabs_lifecycle_tests.cjs']]);
+    steps.push(['SNS 视频定位切片', node, ['scripts/run_sns_video_locator_runtime_tests.cjs']]);
+}
 
 if (withGradle) {
     const gradle = process.env.GRADLE_BIN || (process.platform === 'win32' ? 'gradlew.bat' : './gradlew');
@@ -38,7 +47,8 @@ if (!javacAvailable()) {
 }
 
 const results = [];
-for (const [name, command, args] of steps) {
+const selected = staticOnly ? steps.filter(([name]) => STATIC_STEP_NAMES.has(name)) : steps;
+for (const [name, command, args] of selected) {
     process.stdout.write('\n===== ' + name + ' =====\n');
     const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', env: process.env });
     const ok = !result.error && result.status === 0;
