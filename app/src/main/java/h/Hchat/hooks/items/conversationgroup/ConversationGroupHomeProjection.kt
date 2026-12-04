@@ -3,7 +3,6 @@ package h.Hchat.hooks.items.conversationgroup
 import android.database.Cursor
 import android.os.Handler
 import android.os.Looper
-import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.dexkit.DexMethodCache
@@ -266,16 +265,6 @@ internal object ConversationGroupHomeProjection {
                             name.takeLast(12) + "@" + (values?.getAsLong("conversationTime") ?: 0L) +
                                 "/f" + (values?.getAsLong("flag") ?: 0L)
                         })
-                        reorderHomeRows(context, rows, ::username)?.let { ordered ->
-                            if (rows is MutableList<*>) {
-                                @Suppress("UNCHECKED_CAST")
-                                val mutable = rows as MutableList<Any?>
-                                mutable.clear()
-                                mutable.addAll(ordered)
-                            } else {
-                                check(KavaReflector.writeField(listField, result, ordered))
-                            }
-                        }
                     }
                     updates.firstOrNull { it.declaringClass.isInstance(param.thisObject) }
                         ?.let { captureRefresh(installation, param.thisObject ?: return, Refresh(it)) }
@@ -604,73 +593,4 @@ internal object ConversationGroupHomeProjection {
         try { HookRegistry.get().withInstallationGeneration(installation.hooks) { HookRegistry.get().hook(method, callback) } }
         catch (error: Throwable) { installed.remove(method); throw error }
     }
-
-    /** 首页内存分页对象兜底排序：SQL 游标重排不执行时，按数据库会话时间把非置顶分组插回普通会话。 */
-    private fun reorderHomeRows(
-        context: FeatureContext,
-        rows: List<*>,
-        usernameOf: (Any?) -> String?
-    ): List<Any?>? {
-        if (hasTabFilterInQuery() || !ConversationGroupStore.isEnabled(context.hostContext())) return null
-        val groups = ConversationGroupStore.load(context.hostContext()).filter { it.parentId == null }
-        if (groups.isEmpty()) return null
-        val groupPinned = groups.associate { ConversationGroupRuntime.virtualTalker(it.id) to it.pinned }
-        val talkers = rows.map { usernameOf(it).orEmpty() }
-        if (talkers.none { it in groupPinned }) return null
-        val database = WeChatApis.database() ?: return null
-        val timeByTalker = HashMap<String, Long>()
-        val flagByTalker = HashMap<String, Long>()
-        try {
-            talkers.filter(String::isNotBlank).distinct().chunked(400).forEach { chunk ->
-                val cursor = database.rawQuery(
-                    "SELECT username, conversationTime, flag FROM rconversation WHERE username IN (" +
-                        List(chunk.size) { "?" }.joinToString(",") + ")",
-                    chunk.toTypedArray()
-                ) ?: return@forEach
-                try {
-                    while (cursor.moveToNext()) {
-                        val talker = cursor.getString(0).orEmpty()
-                        timeByTalker[talker] = cursor.getLong(1)
-                        flagByTalker[talker] = cursor.getLong(2)
-                    }
-                } finally {
-                    runCatching { cursor.close() }
-                }
-            }
-        } catch (error: Throwable) {
-            HLog.e("$TAG 读取首页会话排序字段失败", error)
-            return null
-        }
-        val infos = talkers.map { talker ->
-            ConversationGroupReorderSupport.RootRowInfo(
-                talker = talker,
-                time = timeByTalker[talker] ?: 0L,
-                flag = flagByTalker[talker] ?: 0L
-            )
-        }
-        val normalTimes = infos.filter { it.talker !in groupPinned }.map { it.time }
-        val groupTimes = infos.filter { it.talker in groupPinned }.map { it.time }
-        val normalFlags = infos.filter { it.talker !in groupPinned }.map { it.flag }
-        val groupFlags = infos.filter { it.talker in groupPinned }.map { it.flag }
-        HLog.d(
-            "$TAG 首页分组时间: total=" + infos.size +
-                " db=" + timeByTalker.size +
-                " normalNonZero=" + normalTimes.count { it > 0 } + "/" + normalTimes.size +
-                " groupTimes=" + groupTimes.joinToString(",") +
-                " sample=" + talkers.take(3).joinToString(",") { it.takeLast(8) + "@" + (timeByTalker[it] ?: 0L) }
-        )
-        HLog.d(
-            "$TAG 首页分组flag: group=" + groupFlags.joinToString(",") +
-                " normalHist=" + normalFlags.groupingBy { it }.eachCount().entries
-                    .sortedByDescending { it.value }.take(6)
-                    .joinToString(",") { it.key.toString() + "x" + it.value }
-        )
-        // 时间字段没有读到时不重排，避免把分组错误地顶到第一位。
-        if (normalTimes.any { it <= 0 } || groupTimes.any { it <= 0 }) return null
-        val order = ConversationGroupReorderSupport.reorderRootIndexes(infos, groupPinned)
-        if (order.indices.all { order[it] == it }) return null
-        HLog.d("$TAG 首页分组重排: order=" + order.joinToString(","))
-        return order.map { rows[it] }
-    }
-
 }

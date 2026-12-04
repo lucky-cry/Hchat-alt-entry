@@ -17,12 +17,14 @@ fun cursorValue(cursor: Cursor, column: Int): Any? {
 }
 
 /**
- * 分组虚拟行的首页排序标记：
- * - 置顶分组：TOP 位 + 最新会话时间，微信按 flag 倒序时置顶组在最前且组间按时间倒序；
- * - 普通分组：0，交还给微信按 conversationTime 与普通会话混排。
+ * 分组虚拟行的首页排序标记。
+ *
+ * 实测微信普通会话的 flag 也是 "TOP 位 + 最新会话时间(ms)"，不是 0；
+ * 非置顶分组写 0 会被 flag DESC 排到所有普通会话之后。因此置顶/非置顶都使用
+ * 同一个 TOP 位 + 时间格式，交给微信按时间与普通会话混排；置顶分组另外依赖
+ * 模块自己的分组配置展示，不再靠伪造 flag 区分。
  */
 fun virtualRowFlag(pinned: Boolean, conversationTime: Long): Long {
-    if (!pinned) return 0L
     val top = 1L shl 62
     return top + conversationTime.coerceAtLeast(0L)
 }

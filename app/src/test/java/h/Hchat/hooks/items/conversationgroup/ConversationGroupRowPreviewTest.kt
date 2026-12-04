@@ -121,9 +121,9 @@ class ConversationGroupRowPreviewTest {
     }
 
     @Test
-    fun virtualRowFlagSortsPinnedByTimeAndLeavesNormalToNative() {
-        assertEquals(0L, ConversationGroupRowSupport.virtualRowFlag(pinned = false, conversationTime = 123L))
+    fun virtualRowFlagEncodesTopAndTimeForAllGroups() {
         val top = 1L shl 62
+        assertEquals(top + 123L, ConversationGroupRowSupport.virtualRowFlag(pinned = false, conversationTime = 123L))
         assertEquals(top + 123L, ConversationGroupRowSupport.virtualRowFlag(pinned = true, conversationTime = 123L))
         assertTrue(
             ConversationGroupRowSupport.virtualRowFlag(true, 200L) >
