@@ -81,7 +81,9 @@
 - 正式版发布检查清单：`docs/RELEASE_CHECKLIST.md`。
 - 正式包统一走 GitHub Actions：`.github/workflows/android-single.yml`。
 - 触发方式：**推送正式版标签** `git push origin vX.Y.Z`；不要为每次发布新建或推送 `release/*` 分支。
+- **一个发布 = 一个版本 = 一个标签**：标签名就是发布版本（如 `v6.7.1`），CI 不再自行加一或跳过；同名 Release 已存在时直接失败，必须在确认没有重复发布后重打标签。
 - 工作流使用标签里的版本号（`vX.Y.Z`）构建签名 APK、创建同名 GitHub Release，并可选推送 Telegram；`workflow_dispatch` 仍保留为手动兜底（会自动递增版本）。
+- **更新内容只写功能层面**：Release notes 只保留提交标题以 `[功能]`、`[修复]`、`[优化]`、`[体验]` 开头的提交；重构、门禁、测试、文档、日志等技术提交不进入发布说明（没有匹配时显示“稳定性与体验改进”）。
 - 正式签名证书：`CN=lucky-cry, O=Hchat, C=CN`。
 - 本地测试包与正式包使用同一签名，但本地测试包可能使用更高 versionCode；正式包安装到测试机前，如提示降级，需要先卸载测试版或明确允许降级。
 - **打包正式版前必须得到用户明确确认；未经确认不得推送 release、不得上传正式 APK。**

@@ -55,7 +55,7 @@ git status --short --branch
 
 - **本地优先**：默认只在本地修改并本地提交，不自动 push、不自动触发 GitHub Actions、不自动打包；需要推送/打包时由维护者明确发起。
 - 推送前本地至少跑 `node scripts/verify_all.cjs`（16 项静态/切片检查），并按需跑 `node scripts/verify_all.cjs --gradle`；只想跑不编译的静态门禁时用 `node scripts/verify_all.cjs --static`。单项命令见 `docs/MAINTAINABILITY.md` 的门禁清单。
-- 正式版通过 **推送标签** 触发：在确认的提交上 `git tag vX.Y.Z && git push origin vX.Y.Z`，工作流用标签版本号构建并创建同名 Release；不要为每次发布新建 `release/*` 分支。
+- 正式版通过 **推送标签** 触发：在确认的提交上 `git tag vX.Y.Z && git push origin vX.Y.Z`；**标签名就是发布版本**（CI 不再加一，同名 Release 已存在会失败），更新内容只展示 `[功能]/[修复]/[优化]/[体验]` 开头的提交；不要为每次发布新建 `release/*` 分支。
 
 ## 构建
 

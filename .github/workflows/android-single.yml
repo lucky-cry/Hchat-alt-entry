@@ -58,44 +58,59 @@ jobs:
             apk_name="Hchat-release-signed.apk"
           fi
 
-          latest_semver="$(
-            {
-              printf 'v%s\n' "$HCAT_SINGLE_VERSION_NAME_BASE"
-              gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' || true
-              git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#\^{}##' || true
-            } \
-              | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' \
-              | sort -V \
-              | tail -n 1
-          )"
-          if [ -z "$latest_semver" ]; then
-            latest_semver="1.0.0"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            # 标签触发：版本号必须与用户推送的标签完全一致，绝不再自行加一，
+            # 保证“一个发布 = 一个版本 = 一个标签”。
+            version_name="${GITHUB_REF_NAME#v}"
+            if ! printf '%s' "$version_name" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "正式版标签必须是 vX.Y.Z: ${GITHUB_REF_NAME}"
+              exit 1
+            fi
+            if gh release view "v${version_name}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "版本 v${version_name} 的 Release 已存在，不能重复发布"
+              exit 1
+            fi
+          else
+            # 手动兜底：从现有最高版本递增。
+            latest_semver="$(
+              {
+                printf 'v%s\n' "$HCAT_SINGLE_VERSION_NAME_BASE"
+                gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' || true
+                git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#^{}##' || true
+              } \
+                | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' \
+                | sort -V \
+                | tail -n 1
+            )"
+            if [ -z "$latest_semver" ]; then
+              latest_semver="1.0.0"
+            fi
+
+            bump_version() {
+              current="$1"
+              major="${current%%.*}"
+              rest="${current#*.}"
+              minor="${rest%%.*}"
+              patch="${rest##*.}"
+
+              patch=$((patch + 1))
+              if [ "$patch" -gt 9 ]; then
+                minor=$((minor + patch / 10))
+                patch=$((patch % 10))
+              fi
+              if [ "$minor" -gt 9 ]; then
+                major=$((major + minor / 10))
+                minor=$((minor % 10))
+              fi
+              printf '%s.%s.%s\n' "$major" "$minor" "$patch"
+            }
+
+            version_name="$(bump_version "$latest_semver")"
+            while gh release view "v${version_name}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+              || git ls-remote --exit-code --tags origin "refs/tags/v${version_name}" >/dev/null 2>&1; do
+              version_name="$(bump_version "$version_name")"
+            done
           fi
-
-          bump_version() {
-            current="$1"
-            major="${current%%.*}"
-            rest="${current#*.}"
-            minor="${rest%%.*}"
-            patch="${rest##*.}"
-
-            patch=$((patch + 1))
-            if [ "$patch" -gt 9 ]; then
-              minor=$((minor + patch / 10))
-              patch=$((patch % 10))
-            fi
-            if [ "$minor" -gt 9 ]; then
-              major=$((major + minor / 10))
-              minor=$((minor % 10))
-            fi
-            printf '%s.%s.%s\n' "$major" "$minor" "$patch"
-          }
-
-          version_name="$(bump_version "$latest_semver")"
-          while gh release view "v${version_name}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || git ls-remote --exit-code --tags origin "refs/tags/v${version_name}" >/dev/null 2>&1; do
-            version_name="$(bump_version "$version_name")"
-          done
 
           version_code=$((
             HCAT_SINGLE_VERSION_CODE_BASE +
@@ -117,17 +132,21 @@ jobs:
           git fetch --force --tags origin 'refs/tags/v*:refs/tags/v*' >/dev/null 2>&1 || true
           previous_change_tag="$(
             git tag --merged HEAD --list 'v*' \
+              | grep -vx "v${version_name}" \
               | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/v\1/p' \
               | sort -V \
               | tail -n 1
           )"
           if [ -n "$previous_change_tag" ]; then
-            change_log="$(git log "${previous_change_tag}..HEAD" --pretty=format:'- %s' || true)"
+            raw_log="$(git log "${previous_change_tag}..HEAD" --pretty=format:'%s' || true)"
           else
-            change_log="$(git log HEAD --pretty=format:'- %s' -n 50 || true)"
+            raw_log="$(git log HEAD --pretty=format:'%s' -n 50 || true)"
           fi
+          # 更新内容只写用户能感知的功能/修复/优化；技术性提交（重构、门禁、测试、文档、日志）
+          # 不进入 Release notes。提交标题需以 [功能]/[修复]/[优化]/[体验] 开头才会展示。
+          change_log="$(printf '%s\n' "$raw_log" | grep -E '^\[(功能|修复|优化|体验)\]' | sed 's/^/- /' || true)"
           if [ -z "$change_log" ]; then
-            change_log="- 本次构建没有新的提交变更"
+            change_log="- 稳定性与体验改进"
           fi
           {
             echo "HCAT_CHANGE_LOG<<HCAT_CHANGE_LOG_EOF"
