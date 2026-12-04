@@ -128,6 +128,17 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 
 反向依赖（UI 入口被 hook 调用）会让设置页从"可替换的表现层"变成"流程的一部分"，所以列为硬规则。
 
+## 批量推送流程（每约 20 轮）
+
+平时本地提交，累计约 20 轮后集中推送一次（用户约定）。批量点按以下步骤执行：
+
+1. `git status --short` 必须干净；`git log --oneline origin/feat/libxposed-102..HEAD` 复查本批提交；
+2. `node scripts/verify_all.cjs --static`（11 项静态门禁）；
+3. 本批若有 Kotlin/测试改动，在批量点运行 `node scripts/verify_all.cjs --gradle`（或 `:app:testDebugUnitTest`）：CI 只编译不跑单测，测试必须本地验证；
+4. 推送开发分支（网络受限时用 `git -c http.curloptResolve=github.com:443:<ip> push`），不推 tag、不发正式版；
+5. 等 CI `android-test` 全绿，记录 run id / test 版本号到本文验收记录；失败则在本地修复后随下一批推送；
+6. 远端分支与本地一致后继续本地开发。
+
 ## 二、生命周期契约
 
 功能生命周期已经统一在骨架里，不再新建并行接口：
