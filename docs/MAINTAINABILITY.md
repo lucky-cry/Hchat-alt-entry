@@ -149,6 +149,13 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 5. 等 CI `android-test` 全绿，记录 run id / test 版本号到本文验收记录；失败则在本地修复后随下一批推送；
 6. 远端分支与本地一致后继续本地开发。
 
+## 正式版发布记录
+
+- **v6.7.0**（2026-12-04）：commit `715504a`，versionCode 1032，Release APK SHA256 `06FBD171C2BBB598149B5B06EC98C40A132C7388F9927BCE2CFA0186DB7EA68D`，签名 `CN=lucky-cry, O=Hchat, C=CN`；
+- 发布流程已统一为「一个发布 = 一个版本 = 一个标签」：标签名即版本，CI 不再自增；同名 Release 已存在会失败；
+- 更新内容只保留提交标题以 `[功能]/[修复]/[优化]/[体验]` 开头的提交；技术提交不进入 Release notes；
+- 曾误产生 `v6.6.9` 重复标签，已删除，只保留 `v6.7.0`。
+
 ## 二、生命周期契约
 
 功能生命周期已经统一在骨架里，不再新建并行接口：
