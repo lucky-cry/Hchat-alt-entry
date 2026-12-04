@@ -12,8 +12,6 @@ import h.Hchat.hooks.items.realtail.RealNameTailStore
 import h.Hchat.preferences.HchatStorage
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.random.Random
 import java.util.concurrent.ConcurrentHashMap
@@ -495,7 +493,7 @@ class GroupLeaveMonitorRuntime(
 
     /** 时间行与模板 %time% 共用的格式，避免多处各写一份。 */
     private fun noticeTime(now: Long = System.currentTimeMillis()): String =
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(now))
+        GroupLeaveNoticeTime.format(now)
 
     /** 在提示前插入一条“时间”系统消息，复刻微信聊天里的时间标签样式。 */
     private fun insertTimeNotice(
