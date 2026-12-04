@@ -258,6 +258,12 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                 return@post
             }
             val root = activity.window?.decorView as? ViewGroup ?: return@post
+            HLog.d(
+                TAG + " 浮层目标: activity=" + activity.javaClass.name +
+                    " decor=" + root.javaClass.name + " children=" + root.childCount +
+                    " size=" + root.width + "x" + root.height +
+                    " existing=" + (overlay != null)
+            )
             if (overlayRoot?.get() !== root) {
                 hideOverlay()
                 val pill = TextView(activity).apply {
@@ -282,6 +288,13 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
                 root.addView(pill, params)
                 overlay = pill
                 overlayRoot = WeakReference(root)
+                pill.post {
+                    HLog.d(
+                        TAG + " 浮层状态: shown=" + pill.isShown +
+                            " parent=" + (pill.parent?.javaClass?.name ?: "null") +
+                            " size=" + pill.width + "x" + pill.height
+                    )
+                }
             } else {
                 overlay?.text = VoiceCountdownModel.formatRemaining(durationMs.toLong())
             }
@@ -309,6 +322,7 @@ class VoiceCountdownRuntime(private val context: FeatureContext) {
             val thread = threadClass.getMethod("currentActivityThread").invoke(null)
             val field = threadClass.getDeclaredField("mActivities").apply { isAccessible = true }
             val map = field.get(thread) as? Map<*, *> ?: return@runCatching null
+            if (map.isEmpty()) HLog.d(TAG + " ActivityThread 兜底: mActivities 为空")
             map.values.asSequence().mapNotNull { record ->
                 record ?: return@mapNotNull null
                 val recordClass = record.javaClass
