@@ -29,7 +29,7 @@
 
 ## 最近一次整体验收（2026-12-04，第 80 轮本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（10 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（11 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 92 个（89 kt + 3 java）、`@Test` 471 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
 
 ```
 node scripts/check_architecture.cjs
@@ -44,6 +44,9 @@ node scripts/gen_module_map.cjs --check
 
 node scripts/check_doc_logs.cjs
   文档日志关键字检查通过（63 行）
+
+node scripts/check_doc_links.cjs
+  文档相对链接检查通过（28 个文件）
 
 node scripts/check_release_workflow.cjs
   正式版工作流检查通过（标签触发、无 release/* 分支）
@@ -79,7 +82,7 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（13 项）
+  全部回归通过（14 项）
 ```
 
 最近一次远端 CI 为 test.285（b931fd9）success；之后按“每约 20 轮批量推送”规则，本地提交积累到下一次批量点（约第 103 轮）再推送/编译。本地静态回归 `verify_all --static` 已通过 10 项；本机不跑 Gradle，Kotlin 改动的编译验证由批量推送时的 CI 完成。
@@ -93,12 +96,13 @@ node scripts/verify_all.cjs
 | `check_architecture.cjs` | DexKit 直调越界、UI 反向依赖、切片脚本增加、功能未继承 `BaseFeature` |
 | `gen_module_map.cjs --check` | 模块地图过期（新增/删除源码目录后忘记更新） |
 | `check_doc_logs.cjs` | DEBUGGING 中列出的功能级日志关键字在源码里不存在 |
+| `check_doc_links.cjs` | README/AGENTS/docs 的相对 Markdown 链接指向不存在的文件 |
 | `check_release_workflow.cjs` | 正式版工作流退回分支触发、README/AGENTS 发布说明缺失 |
 | `check_help_texts.cjs` | 使用/反馈说明引用了调试页不存在的按钮，或首次帮助不再只弹一次 |
 | `check_feature_registration.cjs` | `*Feature` 类未注册/重复注册/注册了不存在的类 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
-一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（10 项）。
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（11 项）。
 
 # Hchat 可维护性契约
 

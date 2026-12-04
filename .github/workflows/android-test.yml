@@ -29,6 +29,9 @@ jobs:
       - name: 文档日志关键字一致性
         run: node scripts/check_doc_logs.cjs
 
+      - name: 文档相对链接有效
+        run: node scripts/check_doc_links.cjs
+
       - name: 正式版工作流只允许标签触发
         run: node scripts/check_release_workflow.cjs
 

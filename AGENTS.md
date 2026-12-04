@@ -113,6 +113,7 @@ git status --short
 git diff --check
 git diff --stat
 node scripts/check_architecture.cjs
+node scripts/check_doc_links.cjs
 node scripts/check_release_workflow.cjs
 node scripts/check_help_texts.cjs
 node scripts/check_feature_registration.cjs
