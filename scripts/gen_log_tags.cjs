@@ -47,7 +47,7 @@ const content = [
     '',
     '本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。',
     '',
-    '共 ' + tags.size + ' 个 TAG。按 TAG 可定位到对应功能源码，再配合 `docs/DEBUGGING.md` 的排查路径。',
+    '共 ' + tags.size + ' 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。',
     '',
     '| TAG | 文件数 | 主要文件 |',
     '| --- | ---: | --- |',
