@@ -19,13 +19,22 @@ function walk(dir, result = []) {
 }
 
 const tags = new Map();
+function addTag(tag, file) {
+    const current = tags.get(tag) || new Set();
+    current.add(path.relative(root, file).replaceAll(path.sep, '/'));
+    tags.set(tag, current);
+}
 for (const file of walk(sourceDir)) {
     const text = fs.readFileSync(file, 'utf8');
     for (const match of text.matchAll(/\[Hchat:[A-Za-z0-9_]+\]/g)) {
-        const tag = match[0].slice(1, -1);
-        const current = tags.get(tag) || new Set();
-        current.add(path.relative(root, file).replaceAll(path.sep, '/'));
-        tags.set(tag, current);
+        addTag(match[0].slice(1, -1), file);
+    }
+    // BaseFeature/HLog 的日志前缀是运行时拼的 Hchat:<featureId>；
+    // 用 Feature 里的 const val ID 补全这类动态 TAG，便于按日志反查功能。
+    if (file.endsWith('Feature.kt')) {
+        for (const match of text.matchAll(/const val ID = "([a-z0-9_]+)"/g)) {
+            addTag('Hchat:' + match[1], file);
+        }
     }
 }
 

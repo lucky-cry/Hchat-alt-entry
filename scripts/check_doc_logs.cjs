@@ -31,6 +31,18 @@ function existsInSource(probe) {
     return found;
 }
 const missing = [];
+
+// DEBUGGING 里引用的 [Hchat:*] TAG 必须在自动生成的 docs/LOG_TAGS.md 中存在。
+const logTagsDoc = (() => {
+    const file = path.join(root, 'docs', 'LOG_TAGS.md');
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+})();
+const knownTags = new Set([...logTagsDoc.matchAll(/\`(Hchat:[A-Za-z0-9_]+)\`/g)].map((match) => match[1]));
+for (const match of doc.matchAll(/\[(Hchat:[A-Za-z0-9_]+)\]/g)) {
+    if (!knownTags.has(match[1])) {
+        missing.push({ token: '[' + match[1] + ']', probes: ['docs/LOG_TAGS.md 中无此 TAG'], line: '文档引用了未收录的日志 TAG' });
+    }
+}
 for (const line of section.split('\n')) {
     if (!line.startsWith('|') || !line.includes('`')) continue;
     const eventCell = line.split('|')[2] || '';
