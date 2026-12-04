@@ -36,6 +36,8 @@ class VoiceCountdownModelTest {
     @Test
     fun titleMatchesAllowsRemarkOnlyTitle() {
         assertTrue(VoiceCountdownModel.titleMatches("爸爸", "爸爸 (鸿源汽保)"))
+        assertTrue(VoiceCountdownModel.titleMatches("最亲的人(5)", "最亲的人"))
+        assertTrue(VoiceCountdownModel.titleMatches("RS(3)", "RS"))
         assertTrue(VoiceCountdownModel.titleMatches("爸爸 (鸿源汽保)", "爸爸"))
         assertTrue(VoiceCountdownModel.titleMatches("爸爸", "爸爸"))
         assertFalse(VoiceCountdownModel.titleMatches("2026-12-02 16:12:41", "爸爸 (鸿源汽保)"))

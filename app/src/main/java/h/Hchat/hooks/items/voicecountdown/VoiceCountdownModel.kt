@@ -71,6 +71,8 @@ internal object VoiceCountdownModel {
         if (actual == want) return true
         if (want.startsWith(actual + " ")) return true
         if (actual.startsWith(want + " ")) return true
+        // 群聊标题会带成员数，如「最亲的人(5)」；单聊/群聊都可能带备注后缀。
+        if (actual.matches(Regex("^" + Regex.escape(want) + "\\(\\d+\\)$"))) return true
         return false
     }
 
