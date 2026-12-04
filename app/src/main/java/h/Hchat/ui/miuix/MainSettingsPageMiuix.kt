@@ -648,6 +648,7 @@ internal fun MainSettingsPage(
         }
         result.onSuccess { info ->
             gateUpdate = info
+            cacheModuleUpdate(gatePrefs, info)
             val hasNewerVersion = info.versionCode > BuildConfig.VERSION_CODE
             gatePrefs.edit().putBoolean("has_update", hasNewerVersion).apply()
             if (hasNewerVersion && gatePrefs.getInt(MODULE_UPDATE_IGNORED_CODE, -1) != info.versionCode) {
@@ -782,6 +783,9 @@ internal fun MainSettingsPage(
                         }
                         item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "关于") }
                         item { AboutCard(context) }
+                        item { UpdateEntryCard(context) }
+                        item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "帮助与反馈") }
+                        item { HelpEntryCard(context) }
                         item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "配置") }
                         item {
                             ConfigBackupCard(

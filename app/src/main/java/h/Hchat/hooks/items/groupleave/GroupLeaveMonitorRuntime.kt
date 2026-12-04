@@ -367,7 +367,8 @@ class GroupLeaveMonitorRuntime(
             GroupLeaveMonitorSettings.KEY_INVITE_NOTICE_TEXT,
             GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
         ) ?: GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
-        return applySystemTemplate(
+        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+    val rendered = applySystemTemplate(
             template,
             values = mapOf(
                 "%inviterName%" to inviter.inviteDetailName(),
@@ -376,13 +377,14 @@ class GroupLeaveMonitorRuntime(
                 "%inviteeGroupNickname%" to invitee.groupNick,
                 "%inviteCount%" to count.coerceAtLeast(1).toString(),
                 "%groupName%" to groupDisplayName(groupId),
-                "%time%" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                "%time%" to timeText
             ),
             links = mapOf(
                 "%inviterWxid%" to inviter.memberId,
                 "%inviteeWxid%" to invitee.memberId
             )
         )
+    return GroupLeaveNoticeFormatter.ensureTimeLine(template, rendered, timeText)
     }
 
     private fun rememberInviteMemberName(groupId: String, member: InviteMember) {
@@ -474,7 +476,8 @@ class GroupLeaveMonitorRuntime(
             GroupLeaveMonitorSettings.KEY_LEAVE_NOTICE_TEXT,
             GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
         ) ?: GroupLeaveMonitorSettings.DEFAULT_LEAVE_NOTICE_TEXT
-        return applySystemTemplate(
+        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+    val rendered = applySystemTemplate(
             template,
             values = mapOf(
                 "%displayName%" to displayName,
@@ -482,10 +485,11 @@ class GroupLeaveMonitorRuntime(
                 "%userName%" to display.wechatNick,
                 "%remarkName%" to display.remarkName,
                 "%groupName%" to groupDisplayName(groupId),
-                "%time%" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                "%time%" to timeText
             ),
             links = mapOf("%userWxid%" to display.memberId)
         )
+    return GroupLeaveNoticeFormatter.ensureTimeLine(template, rendered, timeText)
     }
 
     private fun applySystemTemplate(
