@@ -24,7 +24,7 @@ class GroupLeaveMonitorSettingsParseTest {
 
     @Test
     fun encodeThenParseRoundTripsTemplates() {
-        val original = GroupLeaveMonitorSettings.GroupLeaveReplyTemplate(
+        val original = GroupLeaveReplyTemplate(
             id = "t1",
             name = "模板一",
             enabled = true,
