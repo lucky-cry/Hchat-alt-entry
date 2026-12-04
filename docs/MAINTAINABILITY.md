@@ -48,6 +48,9 @@ node scripts/check_doc_logs.cjs
 node scripts/check_release_workflow.cjs
   正式版工作流检查通过（标签触发、无 release/* 分支）
 
+node scripts/check_help_texts.cjs
+  帮助/反馈文案检查通过（与调试页入口一致）
+
 node scripts/audit_dead_code.cjs
   共 0 个疑似未使用的 private 声明
 
@@ -64,7 +67,7 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（8 项）
+  全部回归通过（9 项）
 ```
 
 最近一次远端 CI 为 test.283（7fea235）success；之后按用户要求改为本地优先，未再自动推送/触发 CI。

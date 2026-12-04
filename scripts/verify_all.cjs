@@ -1,4 +1,4 @@
-// 一键跑完可维护性回归基线：门禁、模块索引、文档日志、正式版工作流、死代码、三个切片脚本；可选 Gradle 单测。
+// 一键跑完可维护性回归基线：门禁、模块索引、文档日志、正式版工作流、帮助文案、死代码、三个切片脚本；可选 Gradle 单测。
 // 用法：
 //   node scripts/verify_all.cjs             # 快速检查（不含 Gradle）
 //   node scripts/verify_all.cjs --gradle    # 额外跑 :app:testDebugUnitTest
@@ -15,6 +15,7 @@ const steps = [
     ['模块索引最新', node, ['scripts/gen_module_map.cjs', '--check']],
     ['文档日志关键字', node, ['scripts/check_doc_logs.cjs']],
     ['正式版工作流', node, ['scripts/check_release_workflow.cjs']],
+    ['帮助/反馈文案', node, ['scripts/check_help_texts.cjs']],
     ['死代码审计', node, ['scripts/audit_dead_code.cjs']],
     ['分组父级切片', node, ['scripts/run_conversation_group_parent_runtime_tests.cjs']],
     ['标签生命周期切片', node, ['scripts/run_conversation_tabs_lifecycle_tests.cjs']],
