@@ -28,9 +28,9 @@ class AdFeatureSettingsTest {
             object : SimpleFeatureSettingsProvider(RemoveSubscribeAdsFeature.ID, "", "", FeatureSettingsProvider.CATEGORY_PRACTICAL) {},
             object : SimpleFeatureSettingsProvider(RemoveArticleAdsFeature.ID, "", "", FeatureSettingsProvider.CATEGORY_PRACTICAL) {}
         )
-        val chatGroup = practicalFeatureGroups(adProviders, emptyList()).single { it.title == "聊天" }
-        assertTrue(chatGroup.providers.any { it.featureId() == RemoveSubscribeAdsFeature.ID })
-        assertTrue(chatGroup.providers.any { it.featureId() == RemoveArticleAdsFeature.ID })
+        val miscGroup = practicalFeatureGroups(adProviders, emptyList()).single { it.title == "杂项" }
+        assertTrue(miscGroup.providers.any { it.featureId() == RemoveSubscribeAdsFeature.ID })
+        assertTrue(miscGroup.providers.any { it.featureId() == RemoveArticleAdsFeature.ID })
         val backup = HchatConfigBackup
         val names = backup.javaClass.getDeclaredField("prefsNames").apply { isAccessible = true }
             .get(backup) as List<*>

@@ -606,8 +606,6 @@ internal fun practicalFeatureGroups(
                 SwipeQuoteFeature.ID,
                 EmojiSaveFeature.ID,
                 EmojiCollectionLimitFeature.ID,
-                RemoveSubscribeAdsFeature.ID,
-                RemoveArticleAdsFeature.ID,
                 CallMediaLimitFeature.ID,
                 CallRingtoneBlockFeature.ID,
                 ConversationPriorityFeature.ID,
@@ -710,6 +708,8 @@ internal fun practicalFeatureGroups(
                 GameEmojiFeature.ID,
                 FakeScanCameraFeature.ID,
                 FinderMediaDownloadFeature.ID,
+                RemoveSubscribeAdsFeature.ID,
+                RemoveArticleAdsFeature.ID,
                 SkipWebRiskSettingsProvider.FEATURE_ID
             )
         )
