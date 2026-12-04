@@ -444,6 +444,7 @@
 
 ## 六、测试与验证入口
 
+- 日志 TAG → 源码索引：`docs/LOG_TAGS.md`；
 - 脚本用途/状态：`docs/SCRIPTS.md`；
 - 当前未完成/待验证：`docs/KNOWN_ISSUES.md`；
 - 发布前检查：`docs/RELEASE_CHECKLIST.md`；

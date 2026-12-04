@@ -1,0 +1,59 @@
+// 生成/校验日志 TAG 索引：从源码里的 `[Hchat:*]` 字面量反查功能/文件，便于按日志排查。
+// 用法：node scripts/gen_log_tags.cjs [--check]
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const sourceDir = path.join(root, 'app', 'src', 'main', 'java');
+const targetPath = path.join(root, 'docs', 'LOG_TAGS.md');
+const check = process.argv.includes('--check');
+
+function walk(dir, result = []) {
+    if (!fs.existsSync(dir)) return result;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full, result);
+        else if (entry.name.endsWith('.kt') || entry.name.endsWith('.java')) result.push(full);
+    }
+    return result;
+}
+
+const tags = new Map();
+for (const file of walk(sourceDir)) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const match of text.matchAll(/\[Hchat:[A-Za-z0-9_]+\]/g)) {
+        const tag = match[0].slice(1, -1);
+        const current = tags.get(tag) || new Set();
+        current.add(path.relative(root, file).replaceAll(path.sep, '/'));
+        tags.set(tag, current);
+    }
+}
+
+const rows = [...tags.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([tag, files]) => '| `' + tag + '` | ' + files.size + ' | ' + [...files].sort().slice(0, 3).join('<br>') + (files.size > 3 ? ' …' : '') + ' |');
+
+const content = [
+    '# 日志 TAG 索引（自动生成，勿手改）',
+    '',
+    '本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。',
+    '',
+    '共 ' + tags.size + ' 个 TAG。按 TAG 可定位到对应功能源码，再配合 `docs/DEBUGGING.md` 的排查路径。',
+    '',
+    '| TAG | 文件数 | 主要文件 |',
+    '| --- | ---: | --- |',
+    ...rows,
+    ''
+].join('\n');
+
+if (check) {
+    const current = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, 'utf8') : '';
+    if (current !== content) {
+        console.error('docs/LOG_TAGS.md 已过期，请运行 node scripts/gen_log_tags.cjs');
+        process.exit(1);
+    }
+    console.log('日志 TAG 索引已是最新: docs/LOG_TAGS.md（' + tags.size + ' 个 TAG）');
+} else {
+    fs.writeFileSync(targetPath, content);
+    console.log('已生成 docs/LOG_TAGS.md（' + tags.size + ' 个 TAG）');
+}

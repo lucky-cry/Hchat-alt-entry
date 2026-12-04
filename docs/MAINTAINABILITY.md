@@ -29,7 +29,7 @@
 
 ## 最近一次整体验收（2026-12-04，第 80 轮本地静态回归）
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（12 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 95 个（92 kt + 3 java）、`@Test` 486 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（13 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 95 个（92 kt + 3 java）、`@Test` 486 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
 
 ```
 node scripts/check_architecture.cjs
@@ -61,7 +61,7 @@ node scripts/check_settings_entry.cjs
   设置入口检查通过（94 个 SettingsProvider 均已分组）
 
 node scripts/check_scripts_documented.cjs
-  脚本清单检查通过（42 个文件均已记录）
+  脚本清单检查通过（43 个文件均已记录）
 
 node scripts/gen_test_inventory.cjs --check
   测试清单已是最新: docs/TEST_INVENTORY.md（95 文件 / 486 用例）
@@ -85,7 +85,7 @@ node scripts/run_sns_video_locator_runtime_tests.cjs
   exit=0（全部 PASS）
 
 node scripts/verify_all.cjs
-  全部回归通过（15 项）
+  全部回归通过（16 项）
 ```
 
 第 100 轮批量点（距上次约 20 轮）：本地 `:app:testDebugUnitTest` **BUILD SUCCESSFUL**（94 个测试文件 / 479 用例），随后推送 `5af117e`（共 21 个本地提交），CI `安卓测试构建（无 R8）` **success**，run `47261373602`（test.286）。第 112 轮补做本地编译验证：`:app:compileDebugKotlin` BUILD SUCCESSFUL（含 renderNotice 重构、isModuleUpdateIgnored、时间测试等本地改动）；下一次批量点约第 120 轮，届时跑完整单测再推送。
@@ -109,9 +109,10 @@ node scripts/verify_all.cjs
 | `check_scripts_documented.cjs` | `scripts/` 下有脚本未在 `docs/SCRIPTS.md` 登记用途 |
 | `gen_test_inventory.cjs --check` | `docs/TEST_INVENTORY.md` 过期，或测试文件包名与目录不一致 |
 | `check_maintainability_baseline.cjs` | MAINTAINABILITY 里手写的源码文件数/功能数/测试数/脚本清单数过期 |
+| `gen_log_tags.cjs --check` | `docs/LOG_TAGS.md` 与源码里的 `[Hchat:*]` TAG 不一致 |
 | `audit_dead_code.cjs` | 新增未使用的 private 声明（仅提示，人工确认后清理） |
 
-一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（12 项）。
+一键执行：`node scripts/verify_all.cjs`（10 项，加 `--gradle` 连 Gradle 单测）；`--static` 只跑不编译的静态门禁（13 项）。
 
 # Hchat 可维护性契约
 
