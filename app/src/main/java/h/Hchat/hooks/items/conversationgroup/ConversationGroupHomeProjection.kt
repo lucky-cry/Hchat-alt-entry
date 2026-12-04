@@ -648,6 +648,17 @@ internal object ConversationGroupHomeProjection {
                 flag = flagByTalker[talker] ?: 0L
             )
         }
+        val normalTimes = infos.filter { it.talker !in groupPinned }.map { it.time }
+        val groupTimes = infos.filter { it.talker in groupPinned }.map { it.time }
+        HLog.d(
+            "$TAG 首页分组时间: total=" + infos.size +
+                " db=" + timeByTalker.size +
+                " normalNonZero=" + normalTimes.count { it > 0 } + "/" + normalTimes.size +
+                " groupTimes=" + groupTimes.joinToString(",") +
+                " sample=" + talkers.take(3).joinToString(",") { it.takeLast(8) + "@" + (timeByTalker[it] ?: 0L) }
+        )
+        // 时间字段没有读到时不重排，避免把分组错误地顶到第一位。
+        if (normalTimes.any { it <= 0 } || groupTimes.any { it <= 0 }) return null
         val order = ConversationGroupReorderSupport.reorderRootIndexes(infos, groupPinned)
         if (order.indices.all { order[it] == it }) return null
         HLog.d("$TAG 首页分组重排: order=" + order.joinToString(","))
