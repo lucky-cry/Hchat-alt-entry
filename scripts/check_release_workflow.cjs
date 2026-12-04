@@ -39,6 +39,11 @@ if (!agents.includes('不要为每次发布新建或推送 `release/*` 分支'))
 if (!readme.includes('git push origin vX.Y.Z')) failures.push('README.md 未说明标签发布命令');
 if (!fs.existsSync(path.join(root, 'docs', 'RELEASE_CHECKLIST.md'))) failures.push('缺少 docs/RELEASE_CHECKLIST.md');
 if (!agents.includes('docs/RELEASE_CHECKLIST.md')) failures.push('AGENTS.md 未引用发布检查清单');
+const checklist = fs.existsSync(path.join(root, 'docs', 'RELEASE_CHECKLIST.md'))
+    ? fs.readFileSync(path.join(root, 'docs', 'RELEASE_CHECKLIST.md'), 'utf8')
+    : '';
+if (!checklist.includes('标签名就是发布版本')) failures.push('RELEASE_CHECKLIST.md 未说明“标签名就是发布版本”');
+if (!checklist.includes('[功能]')) failures.push('RELEASE_CHECKLIST.md 未说明更新内容只用 [功能] 前缀');
 
 if (failures.length > 0) {
     console.error('正式版工作流检查失败：');
