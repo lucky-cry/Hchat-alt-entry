@@ -25,7 +25,7 @@ object DefaultEnabledFeatures {
 
     private const val TAG = "[Hchat:Defaults]"
     private const val REVISION_KEY = "defaults_revision"
-    private const val CURRENT_REVISION = 3
+    private const val CURRENT_REVISION = 4
 
     fun isDefaultEnabled(featureId: String): Boolean = featureId in IDS
 
@@ -75,6 +75,7 @@ object DefaultEnabledFeatures {
             val prefs = store.getGlobalPrefs()
             if (prefs.getInt(REVISION_KEY, 0) >= CURRENT_REVISION) return
             var written = 0
+            var removed = 0
             features.forEach { feature ->
                 val id = runCatching { feature.featureId() }.getOrNull() ?: return@forEach
                 if (id.isBlank()) return@forEach
@@ -87,12 +88,20 @@ object DefaultEnabledFeatures {
                     }
                     return@forEach
                 }
-                if (prefs.contains(key)) return@forEach
+                if (prefs.contains(key)) {
+                    // v4：清掉 v2 迁移写入的 false，让「功能自己的开关」重新生效
+                    // （否则全局 false 会短路，设置页开开关也不安装）。
+                    if (!prefs.getBoolean(key, false) && !isDefaultEnabled(id)) {
+                        prefs.edit().remove(key).apply()
+                        removed++
+                    }
+                    return@forEach
+                }
                 store.putGlobalBoolean(key, isDefaultEnabled(id))
                 written++
             }
             prefs.edit().putInt(REVISION_KEY, CURRENT_REVISION).apply()
-            HLog.i("$TAG 默认值迁移完成: revision=$CURRENT_REVISION written=$written")
+            HLog.i("$TAG 默认值迁移完成: revision=$CURRENT_REVISION written=$written removed=$removed")
         }.onFailure {
             HLog.e("$TAG 默认值迁移失败", it)
         }
