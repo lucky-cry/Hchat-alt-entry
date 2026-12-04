@@ -26,6 +26,15 @@ requireContains('标签版本规则', "v[0-9]+.[0-9]+.[0-9]+");
 requireContains('发布目标指向本次提交', '--target "${GITHUB_SHA}"');
 requireNotContains('不要用 release/* 分支触发', 'release/**');
 
+function readDoc(relativePath) {
+    return fs.readFileSync(path.join(root, relativePath), 'utf8').replaceAll('\r\n', '\n');
+}
+const agents = readDoc('AGENTS.md');
+const readme = readDoc('README.md');
+if (!agents.includes('推送正式版标签')) failures.push('AGENTS.md 未说明推送正式版标签');
+if (!agents.includes('不要为每次发布新建或推送 `release/*` 分支')) failures.push('AGENTS.md 未禁止 release/* 分支发布');
+if (!readme.includes('git push origin vX.Y.Z')) failures.push('README.md 未说明标签发布命令');
+
 if (failures.length > 0) {
     console.error('正式版工作流检查失败：');
     for (const failure of failures) console.error('  - ' + failure);

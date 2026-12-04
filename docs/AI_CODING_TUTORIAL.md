@@ -2,13 +2,17 @@
 
 这是一份给新贡献者的实践教程，目标是让没有 Android、Xposed、DexKit 或 GitHub 经验的人，也能用手机 Termux、Codex 和 DexClub MCP 参与 Hchat 的功能修复与开发。
 
+> **当前维护仓库**：`https://github.com/lucky-cry/Hchat-alt-entry`，开发分支 `feat/libxposed-102`（微信 8.0.80 / 3220 / arm64-v8a）。
+> 本文部分示例仍沿用上游 `ljh520134/Hchat-alt-entry` 与 `alt-entry` 分支的历史命令，用于参考术语和流程；在本仓库操作时，请把仓库地址换成 `lucky-cry/Hchat-alt-entry`、分支换成 `feat/libxposed-102`。
+> 发布流程已改为**推送 `vX.Y.Z` 标签触发**，不再新建 `release/*` 分支；本地优先：未经维护者命令不要自动 push/触发 CI/打包。
+
 本教程对应的公开仓库是：
 
 ```text
-https://github.com/ljh520134/Hchat-alt-entry
+https://github.com/lucky-cry/Hchat-alt-entry
 ```
 
-公开仓库的开发基准分支是 `alt-entry`。开始之前先记住三条原则：
+本仓库的开发基准分支是 `feat/libxposed-102`。开始之前先记住三条原则：
 
 1. 不确定微信内部类、方法、字段或数据库结构时，先逆向确认，不要凭记忆猜混淆名。
 2. “无 R8 正常、R8 失效”首先按最终 APK 的 DEX、反射、脚本接口、JNI 和 keep 规则排查，不要连续修改业务逻辑碰运气。
