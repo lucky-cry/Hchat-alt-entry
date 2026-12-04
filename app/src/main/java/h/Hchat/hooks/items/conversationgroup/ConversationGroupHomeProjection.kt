@@ -650,12 +650,20 @@ internal object ConversationGroupHomeProjection {
         }
         val normalTimes = infos.filter { it.talker !in groupPinned }.map { it.time }
         val groupTimes = infos.filter { it.talker in groupPinned }.map { it.time }
+        val normalFlags = infos.filter { it.talker !in groupPinned }.map { it.flag }
+        val groupFlags = infos.filter { it.talker in groupPinned }.map { it.flag }
         HLog.d(
             "$TAG 首页分组时间: total=" + infos.size +
                 " db=" + timeByTalker.size +
                 " normalNonZero=" + normalTimes.count { it > 0 } + "/" + normalTimes.size +
                 " groupTimes=" + groupTimes.joinToString(",") +
                 " sample=" + talkers.take(3).joinToString(",") { it.takeLast(8) + "@" + (timeByTalker[it] ?: 0L) }
+        )
+        HLog.d(
+            "$TAG 首页分组flag: group=" + groupFlags.joinToString(",") +
+                " normalHist=" + normalFlags.groupingBy { it }.eachCount().entries
+                    .sortedByDescending { it.value }.take(6)
+                    .joinToString(",") { it.key.toString() + "x" + it.value }
         )
         // 时间字段没有读到时不重排，避免把分组错误地顶到第一位。
         if (normalTimes.any { it <= 0 } || groupTimes.any { it <= 0 }) return null
