@@ -204,6 +204,7 @@ class GroupLeaveMonitorRuntime(
         }
         runCatching {
             localMessages.ensureReady()
+            insertTimeNotice(localMessages, groupId, now)
             val content = buildLeaveNoticeText(groupId, memberDisplay(groupId, memberId))
             val result = localMessages.insertSystemMessage(groupId, content, now)
             if (result <= 0L) {
@@ -342,6 +343,7 @@ class GroupLeaveMonitorRuntime(
         }
         runCatching {
             localMessages.ensureReady()
+            insertTimeNotice(localMessages, groupId, now)
             val content = buildInviteDetailNoticeText(
                 groupId,
                 memberDisplay(groupId, inviter.wxid),
@@ -367,8 +369,7 @@ class GroupLeaveMonitorRuntime(
             GroupLeaveMonitorSettings.KEY_INVITE_NOTICE_TEXT,
             GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
         ) ?: GroupLeaveMonitorSettings.DEFAULT_INVITE_NOTICE_TEXT
-        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-    val rendered = applySystemTemplate(
+        val rendered = applySystemTemplate(
             template,
             values = mapOf(
                 "%inviterName%" to inviter.inviteDetailName(),
@@ -377,14 +378,14 @@ class GroupLeaveMonitorRuntime(
                 "%inviteeGroupNickname%" to invitee.groupNick,
                 "%inviteCount%" to count.coerceAtLeast(1).toString(),
                 "%groupName%" to groupDisplayName(groupId),
-                "%time%" to timeText
+                "%time%" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
             ),
             links = mapOf(
                 "%inviterWxid%" to inviter.memberId,
                 "%inviteeWxid%" to invitee.memberId
             )
         )
-    return GroupLeaveNoticeFormatter.ensureTimeLine(template, rendered, timeText)
+    return rendered
     }
 
     private fun rememberInviteMemberName(groupId: String, member: InviteMember) {
@@ -489,7 +490,21 @@ class GroupLeaveMonitorRuntime(
             ),
             links = mapOf("%userWxid%" to display.memberId)
         )
-    return GroupLeaveNoticeFormatter.ensureTimeLine(template, rendered, timeText)
+    return rendered
+    }
+
+    /** 在提示前插入一条“时间”系统消息，复刻微信聊天里的时间标签样式。 */
+    private fun insertTimeNotice(
+        localMessages: h.Hchat.hooks.api.message.WeChatLocalMessageApi,
+        groupId: String,
+        now: Long
+    ) {
+        val timeText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(now))
+        runCatching {
+            localMessages.insertSystemMessage(groupId, timeText, now)
+        }.onFailure {
+            logger("进退群时间提示插入失败", it)
+        }
     }
 
     private fun applySystemTemplate(

@@ -56,10 +56,10 @@ object GroupLeaveMonitorSettings {
     const val KEY_REPLY_TEMPLATE_BINDINGS = "group_member_reply_template_bindings"
 
     const val DEFAULT_ENABLE = false
-    const val DEFAULT_LEAVE_NOTICE_TEXT = "%displayName%(%userWxid%) 退出了群聊\n时间：%time%"
+    const val DEFAULT_LEAVE_NOTICE_TEXT = "%displayName%(%userWxid%) 退出了群聊"
     const val DEFAULT_WXID_COLOR = "#576B95"
     const val DEFAULT_INVITE_DETAIL_ENABLE = false
-    const val DEFAULT_INVITE_NOTICE_TEXT = "邀请者：%inviterName% (%inviterWxid%)\n被邀请者：%inviteeName% (%inviteeWxid%)\n累计邀请：%inviteCount%\n时间：%time%"
+    const val DEFAULT_INVITE_NOTICE_TEXT = "邀请者：%inviterName% (%inviterWxid%)\n被邀请者：%inviteeName% (%inviteeWxid%)\n累计邀请：%inviteCount%"
     const val DEFAULT_REPLY_ENABLE = false
     const val DEFAULT_JOIN_REPLY_ENABLE = false
     const val DEFAULT_LEFT_REPLY_ENABLE = false
