@@ -323,8 +323,7 @@ internal object ConversationGroupClickBridge {
                     // 原生首页列表在内存里更新内容但不会重排；返回首页后主动刷新适配器，
                     // 复刻滑动触发的重新分页，否则分组顺序会停留在旧位置。
                     val decor = activity.window?.decorView
-                    ConversationGroupRuntime.syncNativeUnpinned(activity)
-        decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
+                    decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
                         activeGroupTalkers[activity]?.let { talker ->

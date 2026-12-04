@@ -1447,6 +1447,7 @@ object ConversationGroupRuntime {
         groups: List<Pair<ConversationGroup, GroupSnapshot>>,
         generation: Long
     ): VirtualRowsResult {
+        val unpinAfterSync = nativeUnpinPending.compareAndSet(true, false)
         val ready = linkedSetOf<String>()
         val changed = linkedSetOf<String>()
         val currentTalkers = groups.mapTo(hashSetOf()) { virtualTalker(it.first.id) }
@@ -1584,6 +1585,9 @@ object ConversationGroupRuntime {
             }
             if (groupChanged) changed.add(group.id)
         }
+        if (unpinAfterSync) {
+            enforceNativeUnpinned(groups.map { it.first }.filter { !it.pinned && it.parentId == null })
+        }
         return VirtualRowsResult(
             readyGroupIds = ready,
             changedGroupIds = changed
@@ -1628,15 +1632,6 @@ object ConversationGroupRuntime {
     @JvmStatic
     fun markNativeUnpinPending() {
         nativeUnpinPending.set(true)
-    }
-
-    /** 返回首页时调用一次：清掉微信原生会话对象里残留的置顶状态。 */
-    @JvmStatic
-    fun syncNativeUnpinned(context: Context) {
-        if (!nativeUnpinPending.compareAndSet(true, false)) return
-        if (!ConversationGroupStore.isEnabled(context)) return
-        val groups = runCatching { ConversationGroupStore.load(context) }.getOrNull() ?: return
-        enforceNativeUnpinned(groups.filter { !it.pinned })
     }
 
     private fun enforceNativeUnpinned(groups: List<ConversationGroup>) {
