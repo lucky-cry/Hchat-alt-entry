@@ -381,28 +381,8 @@ internal object ConversationGroupClickBridge {
 
     /** 返回首页后刷新原生会话列表适配器，触发重新分页/排序。 */
     private fun refreshHomeListAdapter(activity: Activity) {
-        val candidates = installedViews.filter { view ->
-            findActivity(view.context) === activity && view.isAttachedToWindow && view.adapter != null
-        }.sortedByDescending { it.childCount }
-        HLog.d("$TAG 首页适配器候选: total=" + installedViews.size + " matched=" + candidates.size)
-        var refreshed = false
-        candidates.forEach { recycler ->
-            val adapter = recycler.adapter
-            HLog.d(
-                "$TAG 首页适配器刷新: recycler=" + recycler.javaClass.name +
-                    " adapter=" + (adapter?.javaClass?.name ?: "null") +
-                    " children=" + recycler.childCount
-            )
-            if (ConversationGroupHomeProjection.refreshFromAdapter(adapter)) {
-                HLog.d("$TAG 首页适配器刷新完成")
-                refreshed = true
-                return@forEach
-            }
-        }
-        if (refreshed) return
         // 宿主 ClassLoader 下的 RecyclerView 与模块内的 androidx 类不是同一个类，
-        // 早期 Hook 里的 as RecyclerView 在部分机型会失败，installedViews 可能为空。
-        // 这里按类名遍历宿主 View 树，直接拿 adapter 刷新。
+        // installedViews 里的 as RecyclerView 在 8.0.80 上不可靠，统一按类名反射遍历。
         val recyclerClass = KavaReflector.loadClass(
             "androidx.recyclerview.widget.RecyclerView",
             activity.classLoader
@@ -821,13 +801,15 @@ internal object ConversationGroupClickBridge {
                     chatId = id,
                     contacts = contacts
                 )
+                fun logSnippet(value: String?): String =
+                    value.orEmpty().replace('\n', ' ').replace('\r', ' ').take(100)
                 HLog.d(
                     "$TAG 分组行摘要: id=" + id +
                         " msgType=" + (detail["msgType"] ?: "null") +
-                        " digest=" + (detail["digest"] ?: "null") +
-                        " digestUser=" + (detail["digestUser"] ?: "null") +
-                        " content=" + (detail["content"] as? String).orEmpty().take(80) +
-                        " -> " + digest
+                        " digest=" + logSnippet(detail["digest"] as? String) +
+                        " digestUser=" + logSnippet(detail["digestUser"] as? String) +
+                        " content=" + logSnippet(detail["content"] as? String) +
+                        " -> " + logSnippet(digest)
                 )
                 val conversationTime = (detail["conversationTime"] as? Number)?.toLong() ?: 0L
                 val unread = maxOf(
