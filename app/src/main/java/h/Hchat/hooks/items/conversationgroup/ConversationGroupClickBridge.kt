@@ -1183,6 +1183,17 @@ internal object ConversationGroupClickBridge {
                 decor.removeView(previous)
             }
             activeOverlays[activity] = page
+            // 自绘分组页入场动画：轻微右移 + 淡入，返回保持即时移除以免白帧。
+            if (previous == null) {
+                page.alpha = 0f
+                page.translationX = dp(28).toFloat()
+                page.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(190L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                    .start()
+            }
         decor.postDelayed({ runCatching { removeTransitionMask(activity) } }, 220L)
             activeGroupTalkers[activity] = talker
             page.bringToFront()
