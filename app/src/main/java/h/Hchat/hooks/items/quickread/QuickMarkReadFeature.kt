@@ -169,7 +169,7 @@ private class QuickMarkReadDragController(
         if (shouldMarkRead) {
             var success = false
             runCatching {
-                val changed = QuickMarkReadRuntime.markAllRead(current.target.contextView.context, true)
+                val changed = QuickMarkReadRuntime.markAllRead(current.target.contextView.context, false)
                 success = changed >= 0
                 if (success) {
                     current.restoreImmediately()
@@ -231,7 +231,8 @@ private class QuickMarkReadDragController(
                     .thenBy { it.area.takeIf { area -> area > 0 } ?: Int.MAX_VALUE }
             )?.view?.let { dragTargetFromView(it) }
         }
-        return syntheticDotTarget(root, homeRegion, rawX, rawY)
+        // 没有真实未读角标时不启用拖拽，避免在任意页面误触发「没有未读会话」。
+        return null
     }
 
     private fun findFloatingBottomBar(root: ViewGroup): ViewGroup? {
@@ -340,6 +341,8 @@ private class QuickMarkReadDragController(
         val navHeight = viewHeight(bottomNav)
         if (navWidth <= 0 || navHeight <= 0) return null
         val labelView = findTextView(bottomNav, label) ?: return null
+        // 只在微信标签处于选中态时允许拖拽，避免通讯录/发现/我 等页面也能已读。
+        if (!isSelectedTabColor(labelView.currentTextColor)) return null
         val labelLocation = IntArray(2)
         labelView.getLocationOnScreen(labelLocation)
         val centerX = labelLocation[0] + viewWidth(labelView) / 2f
@@ -458,6 +461,13 @@ private class QuickMarkReadDragController(
         for (index in 0 until group.childCount) {
             traverse(group.getChildAt(index), block)
         }
+    }
+
+    private fun isSelectedTabColor(color: Int): Boolean {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        return g >= 120 && g > r + 24 && g > b + 24
     }
 
     private fun isLightText(color: Int): Boolean {

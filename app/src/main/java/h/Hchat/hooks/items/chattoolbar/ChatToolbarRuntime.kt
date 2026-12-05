@@ -26,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.ListAdapter
 import android.widget.TextView
 import android.widget.Toast
+import h.Hchat.dexkit.locators.ChatToolbarLocators
 import h.Hchat.hooks.api.core.WeChatApis
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookCallback
@@ -502,6 +503,13 @@ class ChatToolbarRuntime(
             (flipper.getChildAt(index) as? GridView)?.let { grids.add(it) }
         }
         if (grids.isEmpty()) {
+            // MMFlipper 子视图可能懒加载：在整个面板里再找一遍 GridView。
+            forEachView(appPanel) { view ->
+                if (view is GridView && view !in grids) grids.add(view)
+            }
+        }
+        if (grids.isEmpty()) {
+            requestForceGridInit(appPanel, footer, binding)
             if (!binding.loggedNoGrid) {
                 binding.loggedNoGrid = true
                 logError(
@@ -509,9 +517,19 @@ class ChatToolbarRuntime(
                         " children=" + flipper.childCount,
                     null
                 )
+                dumpViewTree("panel", appPanel, binding)
+                dumpPanelApi(appPanel, footer)
             }
             return emptyMap()
         }
+        return collectTargetsFromGrids(grids, footer, binding)
+    }
+
+    private fun collectTargetsFromGrids(
+        grids: List<GridView>,
+        footer: View,
+        binding: FooterBinding
+    ): Map<String, NativeToolTarget> {
         val result = LinkedHashMap<String, NativeToolTarget>()
         for (grid in grids) {
             val adapter = runCatching { grid.adapter }.getOrNull() ?: continue
@@ -569,6 +587,137 @@ class ChatToolbarRuntime(
         }
         return result
     }
+
+    /** 一次性转储视图树，帮助定位懒加载面板的真实结构。 */
+    private fun dumpViewTree(tag: String, root: View, binding: FooterBinding) {
+        if (binding.loggedTree) return
+        binding.loggedTree = true
+        val sb = StringBuilder()
+        fun walk(view: View, depth: Int) {
+            if (depth > 6) return
+            sb.append('\n').append("  ".repeat(depth))
+                .append(view.javaClass.name).append(" c=")
+                .append((view as? ViewGroup)?.childCount ?: 0)
+                .append(" v=").append(view.visibility)
+            val group = view as? ViewGroup ?: return
+            for (index in 0 until group.childCount) walk(group.getChildAt(index), depth + 1)
+        }
+        walk(root, 0)
+        logDebug("视图树[" + tag + "]:" + sb)
+    }
+
+    /** 一次性打印 AppPanel/footer 的相关 API，帮助找到主动填充面板的入口。 */
+    private fun dumpPanelApi(appPanel: View, footer: View) {
+        runCatching {
+            val panelMethods = KavaReflector.declaredMethods(appPanel.javaClass)
+                .filter { m -> listOf("grid", "flipper", "init", "show", "panel", "update", "data", "load", "refresh", "attach").any { m.name.lowercase().contains(it) } }
+                .map { m -> m.name + "(" + m.parameterTypes.joinToString(",") { it.simpleName } + ")" }
+            logDebug("AppPanel API[" + appPanel.javaClass.name + "]: " + panelMethods.joinToString("; "))
+            val footerMethods = footer.javaClass.methods.toList()
+                .filter { m -> listOf("panel", "show", "hide", "more", "app").any { m.name.lowercase().contains(it) } }
+                .map { m -> m.name + "(" + m.parameterTypes.joinToString(",") { it.simpleName } + ")" }
+            logDebug("ChatFooter API(panel): " + footerMethods.distinct().joinToString("; "))
+        }.onFailure { logDebug("dumpPanelApi 失败: " + it.message) }
+    }
+
+    /** 主动调用 AppPanel.initAppGrid()，生成懒加载的 + 面板网格（参考 WeKit）。 */
+    private fun requestForceGridInit(appPanel: View, footer: View, binding: FooterBinding) {
+        if (binding.gridForceScheduled) return
+        binding.gridForceScheduled = true
+        mainHandler.postDelayed({ forceInitAppGrid(appPanel, footer, binding) }, GRID_INIT_DELAY_MS)
+    }
+
+    private fun forceInitAppGrid(appPanel: View, footer: View, binding: FooterBinding) {
+        if (destroyed) return
+        val flipper = runCatching { findViewByChildIndexes(appPanel, 0, 0, 0) }.getOrNull() as? ViewGroup
+        if (flipper == null) {
+            logDebug("forceGrid: 面板布局尚未生成，等待下次刷新重试")
+            binding.gridForceScheduled = false
+            return
+        }
+        if (flipper.childCount > 0) {
+            refreshBinding(binding, "grid-ready")
+            return
+        }
+        val method = locateInitAppGrid() ?: run {
+            logError("forceGrid: initAppGrid 未定位到", null)
+            return
+        }
+        invokePanelMeasure(appPanel)
+        val ok = runCatching {
+            if (java.lang.reflect.Modifier.isStatic(method.modifiers)) method.invoke(null, appPanel)
+            else method.invoke(appPanel)
+        }.onFailure { logError("forceGrid: initAppGrid 调用失败", it) }.isSuccess
+        logDebug("forceGrid: ok=" + ok + " children=" + flipper.childCount)
+        mainHandler.postDelayed({
+            if (destroyed) return@postDelayed
+            logDebug("forceGrid: 延迟检查 children=" + flipper.childCount)
+            if (flipper.childCount > 0) refreshBinding(binding, "force-grid")
+        }, GRID_INIT_RESULT_DELAY_MS)
+    }
+
+    @Volatile private var initAppGridMethod: java.lang.reflect.Method? = null
+    @Volatile private var initAppGridLocated = false
+    @Volatile private var panelMeasureMethod: java.lang.reflect.Method? = null
+    @Volatile private var panelMeasureLocated = false
+
+    private fun locateInitAppGrid(): java.lang.reflect.Method? {
+        initAppGridMethod?.let { return it }
+        synchronized(this) {
+            initAppGridMethod?.let { return it }
+            if (initAppGridLocated) return null
+            initAppGridLocated = true
+            runCatching {
+                val found = ChatToolbarLocators.findInitAppGrid(context)
+                val method = found.mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }.firstOrNull()
+                initAppGridMethod = method
+                logDebug("initAppGrid 定位: " + (method?.name ?: "miss"))
+            }.onFailure { logError("initAppGrid 定位异常", it) }
+            return initAppGridMethod
+        }
+    }
+
+    private fun locatePanelMeasure(): java.lang.reflect.Method? {
+        panelMeasureMethod?.let { return it }
+        synchronized(this) {
+            panelMeasureMethod?.let { return it }
+            if (panelMeasureLocated) return null
+            panelMeasureLocated = true
+            runCatching {
+                val found = ChatToolbarLocators.findAppPanelMeasurer(context)
+                panelMeasureMethod = found.mapNotNull { runCatching { it.getMethodInstance(context.hostClassLoader()) }.getOrNull() }
+                    .firstOrNull { m -> m.parameterTypes.size == 2 && m.parameterTypes.all { it == Integer.TYPE } }
+                logDebug("appPanelMeasure 定位: " + (panelMeasureMethod?.name ?: "miss"))
+            }.onFailure { logError("appPanelMeasure 定位异常", it) }
+            return panelMeasureMethod
+        }
+    }
+
+    /** 按 WeKit 的做法先调用测量方法，把屏幕宽度与面板高度喂给 initAppGrid。 */
+    private fun invokePanelMeasure(appPanel: View) {
+        val method = locatePanelMeasure() ?: return
+        runCatching {
+            val metrics = appPanel.resources.displayMetrics
+            val width = metrics.widthPixels
+            val fallbackDp = if (metrics.widthPixels < metrics.heightPixels) 215 else 158
+            val container = findViewByChildIndexes(appPanel, 0, 0)
+            val containerHeight = (container?.layoutParams?.height ?: 0).takeIf { it > 0 }
+                ?: (fallbackDp * metrics.density).toInt()
+            val height = (containerHeight - (22 * metrics.density).toInt()).coerceAtLeast(1)
+            val measurerClass = method.declaringClass
+            val instance = runCatching {
+                val ctor = measurerClass.declaredConstructors.firstOrNull { c ->
+                    c.parameterTypes.size == 1 && c.parameterTypes[0].isAssignableFrom(appPanel.javaClass)
+                }
+                ctor?.isAccessible = true
+                ctor?.newInstance(appPanel)
+            }.getOrNull()
+            if (java.lang.reflect.Modifier.isStatic(method.modifiers)) method.invoke(null, width, height)
+            else method.invoke(instance, width, height)
+            logDebug("appPanelMeasure 调用: w=" + width + " h=" + height)
+        }.onFailure { logDebug("appPanelMeasure 调用失败: " + (it.message ?: "")) }
+    }
+
 
     private fun findAppPanel(footer: View): View? {
         val getter = runCatching {
@@ -1004,6 +1153,8 @@ class ChatToolbarRuntime(
         var toolbar: HorizontalScrollView? = null
         var container: WeakReference<ViewGroup>? = null
         var nativeToolCount = 0
+        var loggedTree = false
+        var gridForceScheduled = false
         var delayedRefreshScheduled = false
         var lastMeasureRefreshAt = 0L
         var loggedNoContainer = false
@@ -1028,6 +1179,8 @@ class ChatToolbarRuntime(
         private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
         private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
+        private const val GRID_INIT_DELAY_MS = 1200L
+        private const val GRID_INIT_RESULT_DELAY_MS = 250L
         private const val ALBUM_TOOL_ID = "album"
         private const val TOOLBAR_VIEW_TAG = "HchatChatToolbarView"
         private const val TOOLBAR_HEIGHT_DP = 46
