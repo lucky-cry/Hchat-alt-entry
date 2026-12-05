@@ -54,6 +54,8 @@ internal object ConversationGroupClickBridge {
     private val backGuardUntil = Collections.synchronizedMap(WeakHashMap<Activity, Long>())
     private val activeGroupTalkers = Collections.synchronizedMap(WeakHashMap<Activity, String>())
     private val closedGroupPages = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
+    private val lastGroupCloseAt = Collections.synchronizedMap(WeakHashMap<Activity, Long>())
+    private const val TRANSITION_MASK_TAG = "hchat_group_transition_mask"
     private val pendingUserTalkers = Collections.synchronizedSet(HashSet<String>())
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -266,6 +268,7 @@ internal object ConversationGroupClickBridge {
                     // ChattingUIFragment 的 onResume 早于聊天内容最终布局；立即挂浮层
                     // 会被随后渲染的原生“非好友”页盖住。延后一拍再显示，并在
                     // 后续 onResume 中把已有浮层提到最前。
+                    ensureTransitionMask(activity)
                     showGroupPageOverlay(activity, talker)
                     activeOverlays[activity]?.bringToFront()
                 }
@@ -330,6 +333,11 @@ internal object ConversationGroupClickBridge {
                     // 否则分组行会保持旧顺序，直到用户滑动触发原生重查询。
                     ConversationGroupHomeProjection.refresh()
                     HLog.d("$TAG Launcher onResume 刷新首页分组顺序")
+                    val closedAt = lastGroupCloseAt[activity] ?: 0L
+                    if (System.currentTimeMillis() - closedAt < 1500L) {
+                        ensureTransitionMask(activity)
+                        activity.window?.decorView?.postDelayed({ runCatching { removeTransitionMask(activity) } }, 300L)
+                    }
                     // 原生首页列表在内存里更新内容但不会重排；返回首页后主动刷新适配器，
                     // 复刻滑动触发的重新分页，否则分组顺序会停留在旧位置。
                     val decor = activity.window?.decorView
@@ -447,6 +455,7 @@ internal object ConversationGroupClickBridge {
         closedGroupPages[activity] = true
         activeGroupTalkers.remove(activity)
         backCallbacks.remove(activity)?.remove()
+        lastGroupCloseAt[activity] = System.currentTimeMillis()
         val view = activeOverlays.remove(activity) ?: return false
         (view.parent as? ViewGroup)?.removeView(view)
         return true
@@ -680,6 +689,39 @@ internal object ConversationGroupClickBridge {
         runCatching { ConversationGroupHomeProjection.refresh() }
     }
 
+    /** 过渡遮罩：虚拟分组打开/返回瞬间用聊天背景色盖住底层页面，避免闪出「非好友」页。 */
+    private fun ensureTransitionMask(activity: Activity): android.view.View? {
+        val decor = activity.window?.decorView as? ViewGroup ?: return null
+        decor.findViewWithTag<android.view.View>(TRANSITION_MASK_TAG)?.let { return it }
+        val mask = android.view.View(activity).apply {
+            tag = TRANSITION_MASK_TAG
+            isClickable = false
+            isFocusable = false
+            setBackgroundColor(transitionMaskColor(activity))
+        }
+        runCatching {
+            decor.addView(
+                mask,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            )
+        }.onFailure { return null }
+        decor.postDelayed({ runCatching { removeTransitionMask(activity) } }, 1200L)
+        return mask
+    }
+
+    private fun removeTransitionMask(activity: Activity) {
+        val decor = activity.window?.decorView as? ViewGroup ?: return
+        val mask = decor.findViewWithTag<android.view.View>(TRANSITION_MASK_TAG) ?: return
+        (mask.parent as? ViewGroup)?.removeView(mask)
+    }
+
+    private fun transitionMaskColor(activity: Activity): Int {
+        val night = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return if (night) Color.rgb(25, 25, 25) else Color.rgb(237, 237, 237)
+    }
+
     private fun showGroupPageOverlay(
         activity: Activity,
         talker: String,
@@ -694,11 +736,13 @@ internal object ConversationGroupClickBridge {
         }
         val group = ConversationGroupStore.load(activity)
             .firstOrNull { ConversationGroupRuntime.virtualTalker(it.id) == talker } ?: return
+        ensureTransitionMask(activity)
         val decor = activity.window?.decorView as? ViewGroup ?: return
         val previous = activeOverlays[activity]
         if (previous != null && !refresh) {
             previous.bringToFront()
             ensureBackCallback(activity)
+            removeTransitionMask(activity)
             return
         }
         val contacts = WeChatApis.contact()?.contacts()
@@ -852,7 +896,8 @@ internal object ConversationGroupClickBridge {
                     clipToOutline = true
                     outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = dp(6).toFloat()
                         setColor(avatarColor)
                     }
                 }
@@ -862,7 +907,8 @@ internal object ConversationGroupClickBridge {
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = dp(6).toFloat()
                         setColor(avatarColor)
                     }
                 }
@@ -975,6 +1021,7 @@ internal object ConversationGroupClickBridge {
                 decor.removeView(previous)
             }
             activeOverlays[activity] = page
+        decor.postDelayed({ runCatching { removeTransitionMask(activity) } }, 220L)
             activeGroupTalkers[activity] = talker
             page.bringToFront()
             ensureBackCallback(activity)

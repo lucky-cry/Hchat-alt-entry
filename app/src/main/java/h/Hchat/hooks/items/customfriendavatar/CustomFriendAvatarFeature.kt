@@ -201,7 +201,7 @@ private class CustomFriendAvatarRuntime(
                 val bitmap = CustomFriendAvatarStore.loadBitmap(context.hostContext(), wxid) ?: return
                 logReplaceOnce(wxid, surface, "Legacy")
                 val nativeRadius = (param.args.getOrNull(2) as? Number)?.toFloat()
-                image.setImageBitmap(processBitmap(bitmap, nativeRadius))
+                image.setImageBitmap(processBitmap(bitmap, nativeRadius, wxid))
                 param.result = null
             }
         })
@@ -246,6 +246,8 @@ private class CustomFriendAvatarRuntime(
                         drawableSurfaces[target] = AvatarSurfaceClassifier.forObject(param.args.getOrNull(1))
                         drawableRadiusFactors[target] = effectiveRadiusFactor(param.args, 3, 6)
                         HLog.d("$TAG 绑定头像 Drawable(modify): wxid=" + managed)
+                    } else {
+                        clearDrawableBinding(target)
                     }
                 }
             })
@@ -259,12 +261,15 @@ private class CustomFriendAvatarRuntime(
                     logSkipOnce(wxid, surface)
                     return
                 }
-                val bitmap = CustomFriendAvatarStore.loadBitmap(context.hostContext(), wxid) ?: return
+                val bitmap = CustomFriendAvatarStore.loadBitmap(context.hostContext(), wxid) ?: run {
+                    clearDrawableBinding(param.thisObject)
+                    return
+                }
                 val canvas = param.args.getOrNull(0) as? Canvas ?: return
                 val drawable = param.thisObject as? Drawable ?: return
                 logReplaceOnce(wxid, surface, "Draw")
                 canvas.drawBitmap(
-                    processBitmap(bitmap, drawableRadiusFactors[param.thisObject]),
+                    processBitmap(bitmap, drawableRadiusFactors[param.thisObject], wxid),
                     null,
                     drawable.bounds,
                     DRAW_PAINT
@@ -290,6 +295,14 @@ private class CustomFriendAvatarRuntime(
         drawableRadiusFactors.clear()
         conversationBindings.clear()
         conversationGroupAvatarCache.clear()
+    }
+
+    /** 清理 Drawable 上的旧头像绑定，避免微信复用 Drawable 时把某个 wxid 的头像串到别的联系人。 */
+    private fun clearDrawableBinding(drawable: Any?) {
+        if (drawable == null) return
+        drawableWxids.remove(drawable)
+        drawableSurfaces.remove(drawable)
+        drawableRadiusFactors.remove(drawable)
     }
 
     private fun installConversationMenu() {
@@ -441,7 +454,7 @@ private class CustomFriendAvatarRuntime(
             .filterIsInstance<String>()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .firstOrNull { hasCustomAvatar(it) }
+            .firstOrNull { hasCustomAvatar(it) && !ConversationGroupRuntime.isVirtualTalker(it) }
     }
 
     private fun hasCustomAvatar(wxid: String): Boolean {
@@ -485,7 +498,11 @@ private class CustomFriendAvatarRuntime(
         return conversationGroupAvatar(talker)?.avatarPath?.isNotBlank() == true
     }
 
-    private fun processBitmap(bitmap: Bitmap, nativeRadiusFactor: Float?): Bitmap {
+    private fun processBitmap(bitmap: Bitmap, nativeRadiusFactor: Float?, wxid: String? = null): Bitmap {
+        if (wxid != null && ConversationGroupRuntime.isVirtualTalker(wxid)) {
+            // 分组自定义头像固定按微信原生圆角绘制，避免「圆角头像」设置在分组头像上变成圆形。
+            return CustomFriendAvatarBitmapProcessor.round(bitmap, NATIVE_RADIUS_FACTOR)
+        }
         val factor = if (h.Hchat.hooks.items.roundavatar.RoundAvatarSettings.enabled(context.hostContext())) {
             h.Hchat.hooks.items.roundavatar.RoundAvatarSettings.radiusFactor(context.hostContext())
         } else {
