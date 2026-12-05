@@ -32,7 +32,6 @@ class FeatureManager {
 
     fun installAll(context: FeatureContext) {
         val termsAccepted = TermsGate.isAccepted(context.configStore())
-        DefaultEnabledFeatures.migrateOnce(context, features)
         HLog.e("$TAG install.start: features=${features.size} termsAccepted=$termsAccepted")
         val initializedFeatures = ArrayList<Feature>()
         for (feature in features) {
