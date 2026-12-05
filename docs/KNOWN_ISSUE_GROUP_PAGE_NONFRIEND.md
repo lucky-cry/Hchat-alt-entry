@@ -149,3 +149,11 @@ activity=com.tencent.mm.ui.LauncherUI ... added=true resumed=true
 - 处理：模块注册 ActivityLifecycleCallbacks；分组页在没有其他微信页面处于前台时被 stop，标记为“后台停留”；下次该页 resume 时重新标记 talker 并 finish，使其回到微信首页，同时让残留虚拟聊天 Fragment 只被关闭。
 - 日志：`分组页进入后台，标记恢复时回首页`、`分组页从后台恢复，回到微信首页`。
 - 设备验证：周边/公司分组进入后按桌面键，等待 10 秒再打开微信，直接回到首页。
+
+### 白闪最终结论（2026-12-05，6.7.6-groupfix14）
+
+- 用户反馈“快速切换分组返回首页每次必闪白”，实测截图为整屏浅灰页面：来源是 `removeGroupPage` 里为覆盖关闭动画而加的 500ms 遮罩（颜色 237 灰），并非微信白帧。
+- 处理：删除返回路径遮罩；分组页不再切换到 `ConvBoxServiceConversationUI` Activity，改为在 LauncherUI 内自绘显示，返回只移除视图；去掉打开前 `closeChatting`。
+- 结果：用户确认“现在没有闪了”；进入分组为纯视图切换，因此没有 Activity 过渡动画（符合预期）。
+- 快照：提交 `5b9cb0d`，标签 `snapshot-20261205-groupfix14`。
+- 相关提交链：`31e16db`（startChatting 拦截）→ `fffb37b`（返回重复打开）→ `ae1545a`（刷新节流）→ `b9eaa71`（切后台回首页）→ `9b69d56`（延后刷新）→ `d83a5e7` → `934f9fe` → `5b9cb0d`（最终）。
