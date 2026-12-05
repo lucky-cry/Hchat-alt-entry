@@ -56,6 +56,18 @@ internal object ConversationGroupClickBridge {
     private val closedGroupPages = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
     private val lastGroupCloseAt = Collections.synchronizedMap(WeakHashMap<Activity, Long>())
     private const val TRANSITION_MASK_TAG = "hchat_group_transition_mask"
+    /** 已由 startChatting 拦截打开原生分组页的 talker，其他路径只清理 Fragment，不能再打开页面。 */
+    private val nativeGroupHandledAt = ConcurrentHashMap<String, Long>()
+    private const val NATIVE_GROUP_HANDLED_WINDOW_MS = 5_000L
+
+    private fun markNativeGroupHandled(talker: String) {
+        nativeGroupHandledAt[talker] = System.currentTimeMillis()
+    }
+
+    private fun wasNativeGroupHandled(talker: String): Boolean {
+        val at = nativeGroupHandledAt[talker] ?: return false
+        return System.currentTimeMillis() - at < NATIVE_GROUP_HANDLED_WINDOW_MS
+    }
     private val pendingUserTalkers = Collections.synchronizedSet(HashSet<String>())
     private val avatarClient by lazy { OkHttpClient() }
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
@@ -198,6 +210,7 @@ internal object ConversationGroupClickBridge {
                         if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
                         HLog.d("$TAG 拦截 startChatting: talker=" + talker)
                         pendingUserTalkers.add(talker)
+                        markNativeGroupHandled(talker)
                         // 跳过微信原生聊天页创建，直接打开原生分组页。
                         param.result = null
                         runCatching {
@@ -302,6 +315,13 @@ internal object ConversationGroupClickBridge {
                         HLog.d("$TAG 原生分组页内跳过自绘浮层: fragment=${fragment.javaClass.name} talker=$talker")
                         return@after
                     }
+                    if (wasNativeGroupHandled(talker)) {
+                        HLog.d("$TAG 已由 startChatting 处理，关闭残留聊天页: talker=" + talker)
+                        runCatching { KavaReflector.invokeMethod(fragment, "finish") }
+                        runCatching { KavaReflector.invokeMethod(activity, "closeChatting", false) }
+                        return
+                    }
+
                     // ChattingUIFragment 的 onResume 早于聊天内容最终布局；立即挂浮层
                     // 会被随后渲染的原生“非好友”页盖住。延后一拍再显示，并在
                     // 后续 onResume 中把已有浮层提到最前。
@@ -534,6 +554,10 @@ internal object ConversationGroupClickBridge {
             val activity = findActivityDeep(proxy)
                 ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
                 ?: return
+            if (wasNativeGroupHandled(talker)) {
+                HLog.d("$TAG 已由 startChatting 处理，跳过 Proxy 浮层: talker=" + talker)
+                return
+            }
             HLog.d("$TAG ChattingUIProxy 命中虚拟分组: talker=$talker")
             pendingUserTalkers.add(talker)
             if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
@@ -652,9 +676,14 @@ internal object ConversationGroupClickBridge {
                         override fun after(param: HookParam) {
                             val fragment = param.thisObject ?: return
                             val talker = findVirtualField(fragment) ?: return
-                            HLog.e("$TAG 聊天 Fragment 命中虚拟分组: talker=$talker")
                             val activity = KavaReflector.invokeMethod(fragment, "getActivity") as? Activity
                                 ?: return
+                            if (wasNativeGroupHandled(talker)) {
+                                HLog.d("$TAG 已由 startChatting 处理，关闭残留聊天 Fragment: talker=" + talker)
+                                runCatching { KavaReflector.invokeMethod(fragment, "finish") }
+                                return
+                            }
+                            HLog.e("$TAG 聊天 Fragment 命中虚拟分组: talker=$talker")
                             runCatching {
                                 activity.startActivity(
                                     Intent().setClassName(

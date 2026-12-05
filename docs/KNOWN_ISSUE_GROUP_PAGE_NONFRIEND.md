@@ -136,3 +136,9 @@ activity=com.tencent.mm.ui.LauncherUI ... added=true resumed=true
 - Hchat 在该方法 `before` 回调中识别虚拟分组：`pendingUserTalkers.add(talker)`、`param.result = null` 跳过微信原生聊天页创建，并直接 `startActivity` 打开 `ConvBoxServiceConversationUI`（带 `Contact_User`）。
 - 效果：点击分组不再创建 `ChattingUIFragment`，不会再闪「非好友」页；分组页使用微信原生列表，返回直接回首页。
 - 新增日志：`拦截 startChatting: talker=...`、`首页会话点击拦截已安装(startChatting)`。
+
+### 返回重复打开与空白页修复（2026-12-05）
+
+- 现象：拦截 startChatting 打开原生分组页后，微信仍会创建残留 `ChattingUIFragment`；旧的 Fragment 重定向/观察器/Proxy 浮层再次打开分组页，导致返回时又出现分组页，再返回一次出现空白页。
+- 修复：`startChatting` 处理过的 talker 记入 `nativeGroupHandledAt`（5 秒窗口），其余路径只执行 `ChattingUIFragment.finish()` / `closeChatting`，不再打开分组页或浮层。
+- 设备验证：周边、公司、测试三个分组进入后一次返回直接回微信首页。
