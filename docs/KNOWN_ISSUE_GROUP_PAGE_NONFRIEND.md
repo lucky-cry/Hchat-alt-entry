@@ -123,3 +123,9 @@ activity=com.tencent.mm.ui.LauncherUI ... added=true resumed=true
 6. 分组内点击会话、返回分组、再返回首页正常
 7. 子分组层级返回正常
 8. 日志中不再出现虚拟分组的 `ChattingUIFragment` 在 LauncherUI 挂载记录
+
+## 2026-12-05 缓解：分组切换过渡遮罩
+
+- 在虚拟分组打开/返回、以及 LauncherUI 恢复（关闭分组页后 1.5 秒内）时，立即在 decorView 顶部加一层与聊天背景色一致的遮罩，等分组页挂载或清理完成后（220~300ms，最长 1.2 秒兜底）再移除。
+- 目的：盖住微信先创建再被清理的 `ChattingUIFragment`，避免快速返回/再次点击时露出「非好友」页。
+- 该方案只改善观感，**根因未变**（微信先建 ChattingUIFragment，Hchat 只能事后清理）；若仍偶发，继续按上文根因方向处理。
