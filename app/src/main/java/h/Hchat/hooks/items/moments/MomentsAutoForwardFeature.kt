@@ -93,6 +93,10 @@ private class MomentsAutoForwardRuntime(
         MomentsAutoForwardSettings.KEY_ENABLE,
         MomentsAutoForwardSettings.DEFAULT_ENABLE
     )
+    /** 目标好友缓存：观察器回调里先做廉价过滤，避免为每个入库帖子构建记录。 */
+    @Volatile private var targetsCache: Set<String> = parseMomentsIds(
+        prefs.getString(MomentsAutoForwardSettings.KEY_TARGETS, MomentsAutoForwardSettings.DEFAULT_TARGETS)
+    )
     @Volatile private var generation = 0L
     @Volatile private var destroyed = false
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -103,12 +107,21 @@ private class MomentsAutoForwardRuntime(
                     MomentsAutoForwardSettings.DEFAULT_ENABLE
                 )
             )
+        } else if (key == MomentsAutoForwardSettings.KEY_TARGETS) {
+            refreshTargetsCache()
         }
     }
     private var postSubscription: WeChatSnsPostObserver.Subscription? = null
     private var deleteSubscription: WeChatDatabaseListenerApi.Subscription? = null
 
+    private fun refreshTargetsCache() {
+        targetsCache = parseMomentsIds(
+            prefs.getString(MomentsAutoForwardSettings.KEY_TARGETS, MomentsAutoForwardSettings.DEFAULT_TARGETS)
+        )
+    }
+
     fun start() {
+        refreshTargetsCache()
         loadHandledIds()
         synchronized(lifecycleLock) {
             if (enabledState) {
@@ -178,6 +191,10 @@ private class MomentsAutoForwardRuntime(
 
     private fun onPostStored(nativeInfo: Any) {
         if (!isEnabled()) return
+        // 廉价过滤：只读 wxid，不在目标好友里就直接返回，避免反射解析和 worker 调度。
+        val targets = targetsCache
+        if (targets.isEmpty()) return
+        if (MomentsPostRecord.cheapUserName(nativeInfo) !in targets) return
         val currentGeneration = generation
         runCatching {
             worker.execute { process(nativeInfo, currentGeneration) }
@@ -412,12 +429,7 @@ private class MomentsAutoForwardRuntime(
     }
 
     private fun sourceRejectionReason(post: MomentsPostRecord): String? {
-        val targets = parseMomentsIds(
-            prefs.getString(
-                MomentsAutoForwardSettings.KEY_TARGETS,
-                MomentsAutoForwardSettings.DEFAULT_TARGETS
-            )
-        )
+        val targets = targetsCache
         if (targets.isEmpty()) return "未指定好友"
         if (post.userName !in targets) return "不在指定好友中"
         val selfWxId = selfWxId()

@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 194 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 195 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -177,6 +177,7 @@
 | `Hchat:skip_mini_program_video_ads` | 1 | app/src/main/java/h/Hchat/hooks/items/miniprogramvideoad/SkipMiniProgramVideoAdsFeature.kt |
 | `Hchat:sns_anti_recall` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/SnsAntiRecallFeature.kt |
 | `Hchat:SnsAntiRecall` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/SnsAntiRecallFeature.kt |
+| `Hchat:SnsNotify` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsPostNotificationFeature.kt |
 | `Hchat:status_text_limit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
 | `Hchat:StatusTextLimit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
 | `Hchat:Storage` | 1 | app/src/main/java/h/Hchat/preferences/HchatStorage.kt |

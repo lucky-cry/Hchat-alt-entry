@@ -21,6 +21,8 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarSettings
 import h.Hchat.hooks.items.customfriendavatar.CustomFriendAvatarStore
 import h.Hchat.preferences.HchatStorage
+import h.Hchat.utils.KavaReflector
+import h.Hchat.utils.HLog
 import org.json.JSONArray
 import java.io.File
 import java.net.URL
@@ -68,6 +70,11 @@ private class MomentsPostNotificationRuntime(
     private val avatarCache = LinkedHashMap<String, Bitmap>()
     @Volatile private var avatarRoot: String? = null
     private var enabledState = prefs.getBoolean(MomentsPostNotificationSettings.KEY_ENABLE, false)
+    /** 目标好友缓存：观察器回调里先做廉价过滤。 */
+    @Volatile
+    private var targetsCache: Set<String> = parseMomentsIds(
+        prefs.getString(MomentsPostNotificationSettings.KEY_TARGETS, "")
+    )
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == MomentsPostNotificationSettings.KEY_ENABLE) {
             val enabled = prefs.getBoolean(MomentsPostNotificationSettings.KEY_ENABLE, false)
@@ -85,11 +92,20 @@ private class MomentsPostNotificationRuntime(
                     .apply()
             }
             enabledState = enabled
+        } else if (key == MomentsPostNotificationSettings.KEY_TARGETS) {
+            refreshTargetsCache()
         }
     }
     private var subscription: WeChatSnsPostObserver.Subscription? = null
 
+    private fun refreshTargetsCache() {
+        targetsCache = parseMomentsIds(
+            prefs.getString(MomentsPostNotificationSettings.KEY_TARGETS, "")
+        )
+    }
+
     fun start() {
+        refreshTargetsCache()
         val enabledAtSeconds = prefs.getLong(MomentsPostNotificationSettings.KEY_ENABLED_AT_SECONDS, 0L)
         val observedInitialized = prefs.contains(MomentsPostNotificationSettings.KEY_NOTIFIED_IDS)
         if (enabledState && (enabledAtSeconds <= 0L || !observedInitialized)) {
@@ -122,6 +138,9 @@ private class MomentsPostNotificationRuntime(
                 MomentsPostNotificationSettings.DEFAULT_TOAST
             )
         ) return
+        val targets = targetsCache
+        if (targets.isEmpty()) return
+        if (MomentsPostRecord.cheapUserName(nativeInfo) !in targets) return
         runCatching { worker.execute { process(nativeInfo) } }
     }
 
@@ -129,7 +148,7 @@ private class MomentsPostNotificationRuntime(
         val post = MomentsPostRecord.from(nativeInfo, WeChatApis.snsApi() ?: return) ?: return
         val enabledAtSeconds = prefs.getLong(MomentsPostNotificationSettings.KEY_ENABLED_AT_SECONDS, 0L)
         if (post.createTimeSeconds <= 0L || enabledAtSeconds <= 0L || post.createTimeSeconds < enabledAtSeconds) return
-        if (post.userName !in parseMomentsIds(prefs.getString(MomentsPostNotificationSettings.KEY_TARGETS, ""))) return
+        if (post.userName !in targetsCache) return
         if (!rememberObserved(post.key)) return
         val sender = displayName(post.userName)
         val title = formatTemplate(
@@ -204,23 +223,51 @@ private class MomentsPostNotificationRuntime(
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setPriority(Notification.PRIORITY_HIGH)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(openMomentsIntent(post.key.hashCode()))
+            .setContentIntent(openMomentDetailIntent(post))
         loadAvatarBitmap(post.userName)?.let { builder.setLargeIcon(it) }
         manager.notify(("hchat_sns_" + post.key).hashCode(), builder.build())
     }
 
-    private fun openMomentsIntent(requestCode: Int): PendingIntent? {
+    /**
+     * 点击通知：优先打开这条朋友圈的详情页（SnsCommentDetailUI）。
+     * 详情页需要本机存储 ID（SnsInfo#getLocalid，形如 sns_table_12345）；取不到时回退到朋友圈时间线。
+     */
+    private fun openMomentDetailIntent(post: MomentsPostRecord): PendingIntent? {
         val home = Intent().apply {
             component = ComponentName(context.packageName, "com.tencent.mm.ui.LauncherUI")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        val timeline = Intent().apply {
-            component = ComponentName(context.packageName, "com.tencent.mm.plugin.sns.ui.SnsTimeLineUI")
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val localId = momentLocalId(post)
+        val target = if (localId.isNullOrBlank()) {
+            HLog.d("$TAG 未取到本地 ID，通知回退到朋友圈时间线: snsId=" + post.key)
+            Intent().apply {
+                component = ComponentName(context.packageName, "com.tencent.mm.plugin.sns.ui.SnsTimeLineUI")
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        } else {
+            HLog.d("$TAG 通知跳转朋友圈详情: snsId=" + post.key + " localId=" + localId)
+            Intent().apply {
+                component = ComponentName(context.packageName, "com.tencent.mm.plugin.sns.ui.SnsCommentDetailUI")
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("INTENT_TALKER", post.userName)
+                putExtra("INTENT_SNS_LOCAL_ID", localId)
+                putExtra("INTENT_FROMGALLERY", false)
+                putExtra("INTENT_NEED_RPT_FEED", true)
+            }
         }
         var flags = PendingIntent.FLAG_UPDATE_CURRENT
         if (Build.VERSION.SDK_INT >= 23) flags = flags or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getActivities(context, requestCode, arrayOf(home, timeline), flags)
+        return PendingIntent.getActivities(context, post.key.hashCode(), arrayOf(home, target), flags)
+    }
+
+    /** SnsInfo#getLocalid 返回形如 sns_table_12345 的字符串；兼容字段读取和纯数字。 */
+    private fun momentLocalId(post: MomentsPostRecord): String? {
+        val raw = runCatching { KavaReflector.invokeMethod(post.nativeInfo, "getLocalid") }.getOrNull()
+            ?: runCatching { KavaReflector.readField(post.nativeInfo, "localid") }.getOrNull()
+        val text = raw?.toString()?.trim().orEmpty()
+        if (text.isBlank()) return null
+        if (text.startsWith("sns_table_") || text.startsWith("ad_table_")) return text
+        return text.toLongOrNull()?.let { "sns_table_$it" } ?: text
     }
 
     private fun formatTemplate(template: String, post: MomentsPostRecord, sender: String): String {
@@ -351,6 +398,7 @@ private class MomentsPostNotificationRuntime(
     }
 
     companion object {
+        private const val TAG = "[Hchat:SnsNotify]"
         private const val CHANNEL_ID = "hchat_moments_post_v2"
         private const val EMPTY_OBSERVED = "[]"
         private const val MAX_AVATAR_CACHE = 128

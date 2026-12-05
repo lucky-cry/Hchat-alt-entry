@@ -53,6 +53,16 @@ internal data class MomentsPostRecord(
             )
         }
 
+        /** 观察器回调里的廉价过滤：只读 wxid，不构建 ContentValues。 */
+        fun cheapUserName(nativeInfo: Any?): String {
+            if (nativeInfo == null) return ""
+            return (KavaReflector.invokeMethod(nativeInfo, "getUserName")
+                ?: KavaReflector.readField(nativeInfo, "field_userName"))
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+        }
+
         fun keyOf(raw: String?): String? {
             val value = raw?.trim()?.trim('\'', '"')?.takeIf { it.isNotEmpty() } ?: return null
             return value.toLongOrNull()?.let(java.lang.Long::toUnsignedString)
