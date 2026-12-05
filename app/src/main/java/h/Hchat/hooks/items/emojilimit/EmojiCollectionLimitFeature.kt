@@ -11,6 +11,7 @@ import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.ui.FeatureSettingsProvider
 import h.Hchat.ui.SimpleFeatureSettingsProvider
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -54,13 +55,23 @@ class EmojiCollectionLimitFeature : BaseFeature() {
         if (cached == null) DexMethodCache.save(prefs, runtimeKey, CACHE_METHOD, method)
 
         val config = context.configStore()
+        val hitLogged = java.util.concurrent.atomic.AtomicBoolean(false)
         HookRegistry.get().hook(method, object : HookCallback {
             override fun before(param: HookParam) {
-                if (config.getBoolean(ID, KEY_ENABLED, DEFAULT_ENABLED)) {
+                // 列表总开关在全局 <id>_enabled；页面开关在功能自己的 prefs（KEY_ENABLED，默认开）。
+                val featureOn = config.getGlobalBoolean(ID + "_enabled", true)
+                val pageOn = config.getBoolean(ID, KEY_ENABLED, DEFAULT_ENABLED)
+                if (featureOn && pageOn) {
                     param.result = EXPANDED_LIMIT
+                    if (hitLogged.compareAndSet(false, true)) {
+                        HLog.d("$TAG 收藏上限 getter 命中，返回 " + EXPANDED_LIMIT)
+                    }
                 }
             }
         })
+        HLog.d("$TAG 收藏上限 Hook 安装: method=" + method.toGenericString() +
+            " featureOn=" + config.getGlobalBoolean(ID + "_enabled", true) +
+            " pageOn=" + config.getBoolean(ID, KEY_ENABLED, DEFAULT_ENABLED))
         if (cached == null) DexMethodCache.save(prefs, runtimeKey, CACHE_METHOD, method)
         return true
     }
@@ -81,7 +92,8 @@ class EmojiCollectionLimitFeature : BaseFeature() {
     companion object {
         const val ID = "emoji_collection_limit"
         const val KEY_ENABLED = "enabled"
-        const val DEFAULT_ENABLED = false
+        const val DEFAULT_ENABLED = true
+        private const val TAG = "[Hchat:EmojiLimit]"
         private const val EXPANDED_LIMIT = 5000
         private const val CACHE_METHOD = "limit_getter_v1"
     }
