@@ -279,18 +279,10 @@ internal object ConversationGroupClickBridge {
                         pendingUserTalkers.add(talker)
                         markNativeGroupHandled(talker)
                         lastNativeGroupOpenAt = System.currentTimeMillis()
-                        // 跳过微信原生聊天页创建，直接打开原生分组页。
+                        // 跳过微信原生聊天页创建，直接在 LauncherUI 内显示分组页，避免 Activity 切换造成白闪。
                         param.result = null
-                        // 打开原生分组页前先关掉 LauncherUI 的聊天载体，避免返回时再清理造成白帧。
-                        runCatching { KavaReflector.invokeMethod(activity, "closeChatting", false) }
-                        runCatching {
-                            activity.startActivity(
-                                Intent().setClassName(
-                                    activity,
-                                    "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
-                                ).putExtra("Contact_User", talker)
-                            )
-                        }.onFailure { HLog.e("$TAG 打开原生分组页失败: ${it.message}", it) }
+                        runCatching { showGroupPageOverlay(activity, talker, userOpen = true) }
+                            .onFailure { HLog.e("$TAG 显示分组页失败: ${it.message}", it) }
                     }
                 })
                 installed = true
@@ -387,13 +379,8 @@ internal object ConversationGroupClickBridge {
                     }
                     if (wasNativeGroupHandled(talker)) {
                         HLog.d("$TAG 已由 startChatting 处理，关闭残留聊天页: talker=" + talker)
-                        // 先用首页同色遮罩盖住，再关闭残留聊天页，避免关闭重排露出白帧。
-                        ensureTransitionMask(activity)
                         runCatching { KavaReflector.invokeMethod(fragment, "finish") }
                         runCatching { KavaReflector.invokeMethod(activity, "closeChatting", false) }
-                        activity.window?.decorView?.postDelayed({
-                            runCatching { removeTransitionMask(activity) }
-                        }, 400L)
                         return
                     }
 
@@ -608,11 +595,6 @@ internal object ConversationGroupClickBridge {
         activeGroupTalkers.remove(activity)
         backCallbacks.remove(activity)?.remove()
         lastGroupCloseAt[activity] = System.currentTimeMillis()
-        // 关闭分组页时继续遮住底层，避免关闭动画露出「非好友」页。
-        if (activeOverlays[activity] != null) {
-            ensureTransitionMask(activity)
-            activity.window?.decorView?.postDelayed({ runCatching { removeTransitionMask(activity) } }, 500L)
-        }
         val view = activeOverlays.remove(activity) ?: return false
         (view.parent as? ViewGroup)?.removeView(view)
         return true
