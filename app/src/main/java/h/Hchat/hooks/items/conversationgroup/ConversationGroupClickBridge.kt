@@ -58,6 +58,8 @@ internal object ConversationGroupClickBridge {
     private const val TRANSITION_MASK_TAG = "hchat_group_transition_mask"
     /** 已由 startChatting 拦截打开原生分组页的 talker，其他路径只清理 Fragment，不能再打开页面。 */
     private val nativeGroupHandledAt = ConcurrentHashMap<String, Long>()
+    /** 返回首页时控制列表重排频率，避免快速切换会话时过渡动画期间重排列表导致闪白。 */
+    private var lastHomeRefreshAt = 0L
     private const val NATIVE_GROUP_HANDLED_WINDOW_MS = 5_000L
 
     private fun markNativeGroupHandled(talker: String) {
@@ -397,8 +399,13 @@ internal object ConversationGroupClickBridge {
                     }
                     // 原生首页列表在内存里更新内容但不会重排；返回首页后主动刷新适配器，
                     // 复刻滑动触发的重新分页，否则分组顺序会停留在旧位置。
+                    // 但快速切换会话时每次返回都重排会在过渡动画里闪白，这里节流并避开动画窗口。
                     val decor = activity.window?.decorView
-                    decor?.postDelayed({ refreshHomeListAdapter(activity) }, 200L)
+                    val now = System.currentTimeMillis()
+                    if (decor != null && now - lastHomeRefreshAt >= 1500L) {
+                        lastHomeRefreshAt = now
+                        decor.postDelayed({ runCatching { refreshHomeListAdapter(activity) } }, 450L)
+                    }
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
                         activeGroupTalkers[activity]?.let { talker ->
