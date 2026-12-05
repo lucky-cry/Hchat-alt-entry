@@ -387,8 +387,13 @@ internal object ConversationGroupClickBridge {
                     }
                     if (wasNativeGroupHandled(talker)) {
                         HLog.d("$TAG 已由 startChatting 处理，关闭残留聊天页: talker=" + talker)
+                        // 先用首页同色遮罩盖住，再关闭残留聊天页，避免关闭重排露出白帧。
+                        ensureTransitionMask(activity)
                         runCatching { KavaReflector.invokeMethod(fragment, "finish") }
                         runCatching { KavaReflector.invokeMethod(activity, "closeChatting", false) }
+                        activity.window?.decorView?.postDelayed({
+                            runCatching { removeTransitionMask(activity) }
+                        }, 400L)
                         return
                     }
 
