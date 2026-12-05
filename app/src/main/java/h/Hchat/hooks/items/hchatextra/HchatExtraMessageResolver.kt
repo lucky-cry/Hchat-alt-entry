@@ -10,6 +10,11 @@ import java.util.concurrent.ConcurrentHashMap
 /** 从 adapter/holder/绑定参数里解析微信原生消息。 */
 internal object HchatExtraMessageResolver {
     private val itemListFieldCache = ConcurrentHashMap<Class<*>, Field>()
+    private val nativeMessageClassCache = ConcurrentHashMap<Class<*>, Boolean>()
+    private val nativeMessageFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
+
+    private val NATIVE_MESSAGE_FIELDS = setOf("field_msgId", "field_talker", "field_content", "field_type")
+    private val NATIVE_MESSAGE_FIELD_ALIASES = setOf("msgId", "talker", "content", "type")
 
     fun bindPosition(args: Array<Any?>?): Int? {
         args ?: return null
@@ -211,21 +216,28 @@ internal object HchatExtraMessageResolver {
 
     private fun isLikelyNativeMessage(value: Any): Boolean {
         val clazz = value.javaClass
-        val name = clazz.name
-        if (name.startsWith("com.tencent.mm.storage.")) return true
-        return fieldsRecursive(clazz).any { field ->
-            field.name in setOf("field_msgId", "field_talker", "field_content", "field_type") ||
-                field.name in setOf("msgId", "talker", "content", "type")
+        nativeMessageClassCache[clazz]?.let { return it }
+        val result = if (clazz.name.startsWith("com.tencent.mm.storage.")) {
+            true
+        } else {
+            fieldsRecursive(clazz).any { field ->
+                field.name in NATIVE_MESSAGE_FIELDS || field.name in NATIVE_MESSAGE_FIELD_ALIASES
+            }
         }
+        nativeMessageClassCache[clazz] = result
+        return result
     }
 
     private fun fieldsRecursive(clazz: Class<*>?): List<Field> {
+        if (clazz == null) return emptyList()
+        nativeMessageFieldCache[clazz]?.let { return it }
         val fields = ArrayList<Field>()
-        var current = clazz
+        var current: Class<*>? = clazz
         while (current != null && current != Any::class.java) {
             fields += KavaReflector.declaredFields(current)
             current = current.superclass
         }
+        nativeMessageFieldCache[clazz] = fields
         return fields
     }
 }
