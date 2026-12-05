@@ -32,6 +32,17 @@ class FeatureManager {
 
     fun installAll(context: FeatureContext) {
         val termsAccepted = TermsGate.isAccepted(context.configStore())
+        // 一次性清理旧版「极简默认值」迁移写入的全局 <id>_enabled 键，避免回退后功能仍被跳过。
+        runCatching {
+            val globalPrefs = context.configStore().getGlobalPrefs()
+            val stale = globalPrefs.all.keys.filter { it.endsWith("_enabled") }
+            if (stale.isNotEmpty()) {
+                val editor = globalPrefs.edit()
+                stale.forEach { editor.remove(it) }
+                editor.apply()
+                HLog.i("$TAG 清理旧全局开关键: count=" + stale.size)
+            }
+        }.onFailure { HLog.e("$TAG 清理旧全局开关键失败", it) }
         HLog.e("$TAG install.start: features=${features.size} termsAccepted=$termsAccepted")
         val initializedFeatures = ArrayList<Feature>()
         for (feature in features) {
