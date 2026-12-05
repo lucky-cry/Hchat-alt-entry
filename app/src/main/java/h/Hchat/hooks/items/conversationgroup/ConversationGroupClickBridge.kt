@@ -281,6 +281,8 @@ internal object ConversationGroupClickBridge {
                         lastNativeGroupOpenAt = System.currentTimeMillis()
                         // 跳过微信原生聊天页创建，直接打开原生分组页。
                         param.result = null
+                        // 打开原生分组页前先关掉 LauncherUI 的聊天载体，避免返回时再清理造成白帧。
+                        runCatching { KavaReflector.invokeMethod(activity, "closeChatting", false) }
                         runCatching {
                             activity.startActivity(
                                 Intent().setClassName(
