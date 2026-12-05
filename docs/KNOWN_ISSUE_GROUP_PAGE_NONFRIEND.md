@@ -1,6 +1,6 @@
 # 已知未解决问题：分组页返回时出现“非好友”页
 
-- 状态：**未解决**
+- 状态：**已解决（2026-12-05）**
 - 首次记录：2026-11-28
 - 影响范围：微信 8.0.80 / 3220 / arm64，Hchat 6.6.60-test 至 6.6.82-test 均复现
 - 相关代码：
@@ -129,3 +129,10 @@ activity=com.tencent.mm.ui.LauncherUI ... added=true resumed=true
 - 在虚拟分组打开/返回、以及 LauncherUI 恢复（关闭分组页后 1.5 秒内）时，立即在 decorView 顶部加一层与聊天背景色一致的遮罩，等分组页挂载或清理完成后（220~300ms，最长 1.2 秒兜底）再移除。
 - 目的：盖住微信先创建再被清理的 `ChattingUIFragment`，避免快速返回/再次点击时露出「非好友」页。
 - 该方案只改善观感，**根因未变**（微信先建 ChattingUIFragment，Hchat 只能事后清理）；若仍偶发，继续按上文根因方向处理。
+
+## 2026-12-05 解决：拦截 LauncherUI.startChatting
+
+- 用 DexSQL 在微信 8.0.80 中确认：首页点击会话走 `com.tencent.mm.ui.LauncherUI.startChatting(String, Bundle, boolean)`。
+- Hchat 在该方法 `before` 回调中识别虚拟分组：`pendingUserTalkers.add(talker)`、`param.result = null` 跳过微信原生聊天页创建，并直接 `startActivity` 打开 `ConvBoxServiceConversationUI`（带 `Contact_User`）。
+- 效果：点击分组不再创建 `ChattingUIFragment`，不会再闪「非好友」页；分组页使用微信原生列表，返回直接回首页。
+- 新增日志：`拦截 startChatting: talker=...`、`首页会话点击拦截已安装(startChatting)`。

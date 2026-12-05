@@ -181,6 +181,42 @@ internal object ConversationGroupClickBridge {
         return installed
     }
 
+    /** 首页点击会话的根源入口：LauncherUI.startChatting。虚拟分组在这里直接改开原生分组页，避免创建 ChattingUIFragment。 */
+    fun installStartChattingHook(classLoader: ClassLoader): Boolean {
+        val launcherClass = KavaReflector.loadClass("com.tencent.mm.ui.LauncherUI", classLoader) ?: return false
+        var installed = false
+        KavaReflector.declaredMethods(launcherClass).forEach { method ->
+            if (method.name != "startChatting") return@forEach
+            val params = method.parameterTypes
+            if (params.isEmpty() || params[0] != String::class.java) return@forEach
+            runCatching {
+                HookRegistry.get().hook(method, object : HookCallback {
+                    override fun before(param: HookParam) {
+                        if (!ConversationGroupRuntime.isActive()) return
+                        val activity = param.thisObject as? Activity ?: return
+                        val talker = param.args?.getOrNull(0) as? String ?: return
+                        if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
+                        HLog.d("$TAG 拦截 startChatting: talker=" + talker)
+                        pendingUserTalkers.add(talker)
+                        // 跳过微信原生聊天页创建，直接打开原生分组页。
+                        param.result = null
+                        runCatching {
+                            activity.startActivity(
+                                Intent().setClassName(
+                                    activity,
+                                    "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
+                                ).putExtra("Contact_User", talker)
+                            )
+                        }.onFailure { HLog.e("$TAG 打开原生分组页失败: ${it.message}", it) }
+                    }
+                })
+                installed = true
+            }
+        }
+        if (installed) HLog.i("$TAG 首页会话点击拦截已安装(startChatting)")
+        return installed
+    }
+
     /** 虚拟分组被当普通会话打开时，ChattingUI 直接转去原生分组页。 */
     fun installChattingRedirect(classLoader: ClassLoader): Boolean {
         val chattingClass = KavaReflector.loadClass(CHATTING_UI, classLoader) ?: return false
@@ -256,6 +292,7 @@ internal object ConversationGroupClickBridge {
                             "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI"
                         )
                     ) {
+                        removeTransitionMask(activity)
                         HLog.d("$TAG 原生分组页使用原生列表: talker=$talker")
                         return@after
                     }
@@ -456,6 +493,11 @@ internal object ConversationGroupClickBridge {
         activeGroupTalkers.remove(activity)
         backCallbacks.remove(activity)?.remove()
         lastGroupCloseAt[activity] = System.currentTimeMillis()
+        // 关闭分组页时继续遮住底层，避免关闭动画露出「非好友」页。
+        if (activeOverlays[activity] != null) {
+            ensureTransitionMask(activity)
+            activity.window?.decorView?.postDelayed({ runCatching { removeTransitionMask(activity) } }, 500L)
+        }
         val view = activeOverlays.remove(activity) ?: return false
         (view.parent as? ViewGroup)?.removeView(view)
         return true
@@ -512,6 +554,20 @@ internal object ConversationGroupClickBridge {
         }
         var installed = runCatching {
             HookRegistry.get().hook(onInit, object : HookCallback {
+                override fun before(param: HookParam) {
+                    // 尽早遮住底层页面：onInit 阶段微信还没把「非好友」页画出来。
+                    if (!ConversationGroupRuntime.isActive()) return
+                    val proxy = param.thisObject ?: return
+                    val talker = findVirtualFieldDeep(proxy) ?: return
+                    if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
+                    val activity = findActivityDeep(proxy)
+                        ?: (WeChatApis.currentActivity()?.currentActivity() as? Activity)
+                        ?: return
+                    // 走 startChatting 拦截直接打开原生分组页时不需要遮罩。
+                    if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
+                    ensureTransitionMask(activity)
+                }
+
                 override fun after(param: HookParam) {
                     param.thisObject?.let(::show)
                 }
@@ -734,9 +790,9 @@ internal object ConversationGroupClickBridge {
         } else if (closedGroupPages[activity] == true) {
             return
         }
+        ensureTransitionMask(activity)
         val group = ConversationGroupStore.load(activity)
             .firstOrNull { ConversationGroupRuntime.virtualTalker(it.id) == talker } ?: return
-        ensureTransitionMask(activity)
         val decor = activity.window?.decorView as? ViewGroup ?: return
         val previous = activeOverlays[activity]
         if (previous != null && !refresh) {

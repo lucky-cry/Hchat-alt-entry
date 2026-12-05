@@ -101,10 +101,7 @@
 
 ## 已知未解决问题
 
-- 聊天分组返回出现“非好友”页：原生分组页关闭后，LauncherUI 会恢复虚拟分组的 `ChattingUIFragment`，按一次返回露出非好友页，再次进入会闪屏。6.6.60-test 至 6.6.82-test 已尝试 Intent 重定向、自绘浮层、Fragment 移除、Proxy 构造拦截、返回保护期、点击桥递归识别等方案，均未彻底解决。
-  - 详细日志证据、已尝试方案和下一步建议见 `docs/KNOWN_ISSUE_GROUP_PAGE_NONFRIEND.md`。
-  - 下一次处理不要继续只在“事后 remove Fragment”方向打补丁；优先拦截微信 `startChatting` / `ChattingUIProxy.onInit`，在聊天页创建前切断虚拟分组。
-  - 该问题未解决前，不要把带相关实验性修改的测试包当正式版发布。
+
 
 ## 修改完成前
 

@@ -145,6 +145,7 @@ public class ModuleEntry {
                                 ClassLoader groupLoader = resolveHostClassLoader(app, lpparam);
                                 ConversationGroupClickBridge.INSTANCE.installEarly(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installIntentRedirect(groupLoader);
+                                ConversationGroupClickBridge.INSTANCE.installStartChattingHook(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installChattingRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installChattingFragmentRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installFragmentWatcher(groupLoader);
