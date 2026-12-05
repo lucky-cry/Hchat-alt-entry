@@ -346,10 +346,11 @@ class ChatToolbarRuntime(
         val toolbar = binding.toolbar ?: return
         val row = toolbar.getChildAt(0) as? LinearLayout ?: return
         val footer = binding.footer.get() ?: return
+        val palette = toolbarPalette(footer.context)
         row.removeAllViews()
         for ((tool, target) in items) {
             val icon = if (tool.id == ChatToolbarTools.QUICK_REPLY) null else target?.icon
-            val itemView = createToolItem(footer.context, tool, displayMode, icon) {
+            val itemView = createToolItem(footer.context, tool, displayMode, icon, palette) {
                 safe("toolbar-click-" + tool.id, "工具点击异常 tool=" + tool.id) {
                     when {
                         tool.id == ChatToolbarTools.QUICK_REPLY -> showQuickReplyDialog(binding)
@@ -363,14 +364,33 @@ class ChatToolbarRuntime(
         }
     }
 
+    private data class ToolbarPalette(
+        val background: Int,
+        val stroke: Int,
+        val pill: Int,
+        val text: Int
+    )
+
+    private fun toolbarPalette(context: Context): ToolbarPalette {
+        val night = (context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return if (night) {
+            ToolbarPalette(0xFF191919.toInt(), 0xFF2A2A2A.toInt(), 0xFF2A2A2A.toInt(), 0xFFE6E6E6.toInt())
+        } else {
+            ToolbarPalette(0xFFFFFFFF.toInt(), 0xFFEDEDED.toInt(), 0xFFF5F6F7.toInt(), 0xFF333333.toInt())
+        }
+    }
+
     private fun createToolbar(context: Context): HorizontalScrollView {
         val scroll = HorizontalScrollView(context)
         scroll.isHorizontalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
-        // 白色背景 + 底部细分隔线，让工具条与消息区有清晰边界。
+        // 跟随深浅色：深色模式用深色底，避免聊天工具栏在夜间仍是白块。
+        val palette = toolbarPalette(context)
         scroll.background = GradientDrawable().apply {
-            setColor(Color.WHITE)
-            setStroke(dp(context, 1), 0xFFEDEDED.toInt())
+            setColor(palette.background)
+            setStroke(dp(context, 1), palette.stroke)
         }
         scroll.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -397,6 +417,7 @@ class ChatToolbarRuntime(
         tool: ChatToolbarTool,
         displayMode: ChatToolbarDisplayMode,
         icon: Drawable?,
+        palette: ToolbarPalette,
         onClick: () -> Unit
     ): View {
         val item = LinearLayout(context).apply {
@@ -406,7 +427,7 @@ class ChatToolbarRuntime(
             isClickable = true
             isFocusable = true
             contentDescription = tool.label
-            background = pillBackground(context)
+            background = pillBackground(context, palette)
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -433,7 +454,7 @@ class ChatToolbarRuntime(
             val label = TextView(context).apply {
                 text = tool.label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(TOOLBAR_TEXT_COLOR)
+                setTextColor(palette.text)
                 includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -451,10 +472,10 @@ class ChatToolbarRuntime(
     }
 
     /** 每个工具使用独立圆角胶囊背景，避免所有工具连成一片。 */
-    private fun pillBackground(context: Context): Drawable {
+    private fun pillBackground(context: Context, palette: ToolbarPalette): Drawable {
         val shape = GradientDrawable().apply {
             cornerRadius = dp(context, 16).toFloat()
-            setColor(0xFFF5F6F7.toInt())
+            setColor(palette.pill)
         }
         return runCatching {
             android.content.res.ColorStateList.valueOf(0x1A000000)
@@ -624,15 +645,26 @@ class ChatToolbarRuntime(
     private fun requestForceGridInit(appPanel: View, footer: View, binding: FooterBinding) {
         if (binding.gridForceScheduled) return
         binding.gridForceScheduled = true
-        mainHandler.postDelayed({ forceInitAppGrid(appPanel, footer, binding) }, GRID_INIT_DELAY_MS)
+        binding.gridForceAttempts = 0
+        mainHandler.postDelayed({ forceInitAppGrid(appPanel, footer, binding) }, GRID_FIRST_DELAY_MS)
+    }
+
+    private fun retryForceGridLater(appPanel: View, footer: View, binding: FooterBinding, reason: String) {
+        if (binding.gridForceAttempts >= GRID_MAX_ATTEMPTS) {
+            binding.gridForceScheduled = false
+            logDebug("forceGrid: 放弃重试 reason=" + reason + " attempts=" + binding.gridForceAttempts)
+            return
+        }
+        binding.gridForceAttempts++
+        logDebug("forceGrid: 重试 reason=" + reason + " attempt=" + binding.gridForceAttempts)
+        mainHandler.postDelayed({ forceInitAppGrid(appPanel, footer, binding) }, GRID_RETRY_DELAY_MS)
     }
 
     private fun forceInitAppGrid(appPanel: View, footer: View, binding: FooterBinding) {
         if (destroyed) return
         val flipper = runCatching { findViewByChildIndexes(appPanel, 0, 0, 0) }.getOrNull() as? ViewGroup
         if (flipper == null) {
-            logDebug("forceGrid: 面板布局尚未生成，等待下次刷新重试")
-            binding.gridForceScheduled = false
+            retryForceGridLater(appPanel, footer, binding, "面板布局尚未生成")
             return
         }
         if (flipper.childCount > 0) {
@@ -652,7 +684,12 @@ class ChatToolbarRuntime(
         mainHandler.postDelayed({
             if (destroyed) return@postDelayed
             logDebug("forceGrid: 延迟检查 children=" + flipper.childCount)
-            if (flipper.childCount > 0) refreshBinding(binding, "force-grid")
+            if (flipper.childCount > 0) {
+                binding.gridForceScheduled = false
+                refreshBinding(binding, "force-grid")
+            } else {
+                retryForceGridLater(appPanel, footer, binding, "网格仍为空")
+            }
         }, GRID_INIT_RESULT_DELAY_MS)
     }
 
@@ -1155,6 +1192,7 @@ class ChatToolbarRuntime(
         var nativeToolCount = 0
         var loggedTree = false
         var gridForceScheduled = false
+        var gridForceAttempts = 0
         var delayedRefreshScheduled = false
         var lastMeasureRefreshAt = 0L
         var loggedNoContainer = false
@@ -1179,12 +1217,13 @@ class ChatToolbarRuntime(
         private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
         private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
-        private const val GRID_INIT_DELAY_MS = 1200L
+        private const val GRID_FIRST_DELAY_MS = 250L
+        private const val GRID_RETRY_DELAY_MS = 250L
+        private const val GRID_MAX_ATTEMPTS = 8
         private const val GRID_INIT_RESULT_DELAY_MS = 250L
         private const val ALBUM_TOOL_ID = "album"
         private const val TOOLBAR_VIEW_TAG = "HchatChatToolbarView"
         private const val TOOLBAR_HEIGHT_DP = 46
-        private val TOOLBAR_TEXT_COLOR = 0xFF333333.toInt()
         private const val MEASURE_REFRESH_INTERVAL_MS = 500L
         private const val INSTALL_RETRY_DELAY_MS = 1500L
         private val DELAYED_REFRESH_DELAYS_MS = longArrayOf(300L, 900L, 1800L, 3500L)
