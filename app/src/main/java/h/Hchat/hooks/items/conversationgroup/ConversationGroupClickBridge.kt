@@ -62,6 +62,8 @@ internal object ConversationGroupClickBridge {
     private val nativeGroupHandledAt = ConcurrentHashMap<String, Long>()
     /** 返回首页时控制列表重排频率，避免快速切换会话时过渡动画期间重排列表导致闪白。 */
     private var lastHomeRefreshAt = 0L
+    /** 最近一次通过 startChatting 打开原生分组页的时间；返回首页时据此推迟列表刷新，避免白屏。 */
+    private var lastNativeGroupOpenAt = 0L
     /** 分组页在后台恢复时回首页：记录“无其他微信页面在前台时被切后台”的分组页实例。 */
     private val groupPagesStoppedInBackground = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
     private val resumedWeChatActivities = AtomicInteger(0)
@@ -276,6 +278,7 @@ internal object ConversationGroupClickBridge {
                         HLog.d("$TAG 拦截 startChatting: talker=" + talker)
                         pendingUserTalkers.add(talker)
                         markNativeGroupHandled(talker)
+                        lastNativeGroupOpenAt = System.currentTimeMillis()
                         // 跳过微信原生聊天页创建，直接打开原生分组页。
                         param.result = null
                         runCatching {
@@ -448,13 +451,19 @@ internal object ConversationGroupClickBridge {
                     // 分组未启用时，回首页不应触发同步/投影刷新/适配器重排。
                     if (!ConversationGroupRuntime.isActive()) return
                     val startedAt = android.os.SystemClock.uptimeMillis()
-                    // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
-                    // 新消息预览都能立即落到微信首页。
-                    ConversationGroupRuntime.syncAsync(activity)
-                    // 返回首页时微信可能只更新行内容而不重排；强制让首页投影重读 SQL，
-                    // 否则分组行会保持旧顺序，直到用户滑动触发原生重查询。
-                    ConversationGroupHomeProjection.refresh()
-                    HLog.d("$TAG Launcher onResume 刷新首页分组顺序")
+                    // 从原生分组页返回时，返回动画期间重写虚拟行/重排适配器会闪白屏；
+                    // 这条路径整体延后到动画结束后再同步与刷新。
+                    val fromNativeGroup =
+                        System.currentTimeMillis() - lastNativeGroupOpenAt < 3000L
+                    if (!fromNativeGroup) {
+                        // 从子聊天/设置页回到首页时强制同步一次，保证删除分组、
+                        // 新消息预览都能立即落到微信首页。
+                        ConversationGroupRuntime.syncAsync(activity)
+                        // 返回首页时微信可能只更新行内容而不重排；强制让首页投影重读 SQL，
+                        // 否则分组行会保持旧顺序，直到用户滑动触发原生重查询。
+                        ConversationGroupHomeProjection.refresh()
+                    }
+                    HLog.d("$TAG Launcher onResume 刷新首页分组顺序 fromNativeGroup=" + fromNativeGroup)
                     val closedAt = lastGroupCloseAt[activity] ?: 0L
                     if (System.currentTimeMillis() - closedAt < 1500L) {
                         ensureTransitionMask(activity)
@@ -467,7 +476,16 @@ internal object ConversationGroupClickBridge {
                     val now = System.currentTimeMillis()
                     if (decor != null && now - lastHomeRefreshAt >= 1500L) {
                         lastHomeRefreshAt = now
-                        decor.postDelayed({ runCatching { refreshHomeListAdapter(activity) } }, 450L)
+                        val delay = if (fromNativeGroup) 1200L else 450L
+                        decor.postDelayed({
+                            runCatching {
+                                if (fromNativeGroup) {
+                                    ConversationGroupRuntime.syncAsync(activity)
+                                    ConversationGroupHomeProjection.refresh()
+                                }
+                                refreshHomeListAdapter(activity)
+                            }
+                        }, delay)
                     }
                     if (activeOverlays.containsKey(activity)) {
                         ensureBackCallback(activity)
