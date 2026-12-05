@@ -142,3 +142,10 @@ activity=com.tencent.mm.ui.LauncherUI ... added=true resumed=true
 - 现象：拦截 startChatting 打开原生分组页后，微信仍会创建残留 `ChattingUIFragment`；旧的 Fragment 重定向/观察器/Proxy 浮层再次打开分组页，导致返回时又出现分组页，再返回一次出现空白页。
 - 修复：`startChatting` 处理过的 talker 记入 `nativeGroupHandledAt`（5 秒窗口），其余路径只执行 `ChattingUIFragment.finish()` / `closeChatting`，不再打开分组页或浮层。
 - 设备验证：周边、公司、测试三个分组进入后一次返回直接回微信首页。
+
+### 分组页切后台恢复回首页（2026-12-05）
+
+- 现象：在原生分组页按桌面键切后台，等一会再打开微信会直接停在分组页。
+- 处理：模块注册 ActivityLifecycleCallbacks；分组页在没有其他微信页面处于前台时被 stop，标记为“后台停留”；下次该页 resume 时重新标记 talker 并 finish，使其回到微信首页，同时让残留虚拟聊天 Fragment 只被关闭。
+- 日志：`分组页进入后台，标记恢复时回首页`、`分组页从后台恢复，回到微信首页`。
+- 设备验证：周边/公司分组进入后按桌面键，等待 10 秒再打开微信，直接回到首页。
