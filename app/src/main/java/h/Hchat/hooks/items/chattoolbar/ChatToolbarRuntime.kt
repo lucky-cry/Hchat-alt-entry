@@ -63,6 +63,9 @@ class ChatToolbarRuntime(
     /** 曾见过的 footer（即使当时功能关闭也记录），设置开启后可立即补注入。 */
     private val knownFooters = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
 
+    private var messageListRef: WeakReference<View>? = null
+    private var messageListBasePadding = -1
+
     @Volatile private var hooksInstalled = false
 
     @Volatile private var destroyed = false
@@ -442,6 +445,7 @@ class ChatToolbarRuntime(
             }
         }
         renderToolbarItems(binding, items, displayMode)
+        ensureMessageListPadding(footer)
         if (items.isEmpty()) {
             // 原生面板网格还没生成时，先用配置的工具占位，避免聊天工具栏长时间不出现。
             val placeholder = if (binding.gridForceScheduled) {
@@ -626,6 +630,15 @@ class ChatToolbarRuntime(
             android.content.res.ColorStateList.valueOf(0x1A000000)
                 .let { ripple -> android.graphics.drawable.RippleDrawable(ripple, shape, null) }
         }.getOrDefault(shape)
+    }
+
+    private fun restoreMessageListPadding() {
+        val list = messageListRef?.get() ?: return
+        if (messageListBasePadding >= 0 && list.paddingBottom != messageListBasePadding) {
+            list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, messageListBasePadding)
+        }
+        messageListRef = null
+        messageListBasePadding = -1
     }
 
     private fun removeToolbarView(binding: FooterBinding) {
@@ -1153,6 +1166,7 @@ class ChatToolbarRuntime(
         if (destroyed) return
         if (!isFeatureEnabled()) {
             logDebug("设置关闭: 移除全部注入工具条")
+            restoreMessageListPadding()
             removeAllToolbars()
             return
         }
@@ -1276,6 +1290,54 @@ class ChatToolbarRuntime(
         val screenWidth = hostContext.resources.displayMetrics.widthPixels
         return location[0] >= 0 && location[0] < screenWidth &&
             location[1] >= 0 && location[1] < screenHeight
+    }
+
+    /** 给消息列表补底部内边距，让最后一条消息能完整滚到工具条上方。 */
+    private fun ensureMessageListPadding(footer: View) {
+        runCatching {
+            val activity = findActivity(footer.context) ?: return
+            val decor = activity.window?.decorView ?: return
+            val list = messageListRef?.get()?.takeIf { it.isAttachedToWindow } ?: findMessageListView(decor) ?: return
+            messageListRef = WeakReference(list)
+            if (messageListBasePadding < 0) messageListBasePadding = list.paddingBottom
+            val target = messageListBasePadding + dp(footer.context, TOOLBAR_HEIGHT_DP)
+            if (list.paddingBottom != target) {
+                list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, target)
+                (list as? ViewGroup)?.clipToPadding = false
+                scrollMessageListToEnd(list)
+                logDebug("消息列表补底部内边距: base=" + messageListBasePadding + " target=" + target)
+            }
+        }.onFailure { logError("消息列表内边距处理失败", it) }
+    }
+
+    private fun findMessageListView(root: View): View? {
+        var best: View? = null
+        var bestHeight = 0
+        val stack = ArrayList<View>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val view = stack.removeAt(stack.lastIndex)
+            val name = view.javaClass.name
+            if (view.isShown && view.height > bestHeight &&
+                (name.contains("RecyclerView") || name.contains("ListView"))
+            ) {
+                best = view
+                bestHeight = view.height
+            }
+            if (view is ViewGroup) {
+                for (index in view.childCount - 1 downTo 0) stack.add(view.getChildAt(index))
+            }
+        }
+        return best
+    }
+
+    private fun scrollMessageListToEnd(list: View) {
+        runCatching {
+            val adapter = KavaReflector.invokeMethod(list, "getAdapter") ?: return
+            val count = (KavaReflector.invokeMethod(adapter, "getItemCount") as? Number)?.toInt() ?: return
+            if (count <= 0) return
+            KavaReflector.invokeMethod(list, "scrollToPosition", count - 1)
+        }
     }
 
     /** 从 footer 向上找到 decor 下的聊天内容根容器。 */
