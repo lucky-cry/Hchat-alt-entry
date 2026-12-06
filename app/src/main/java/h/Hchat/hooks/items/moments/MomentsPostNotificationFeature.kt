@@ -267,7 +267,9 @@ private class MomentsPostNotificationRuntime(
         val text = raw?.toString()?.trim().orEmpty()
         if (text.isBlank()) return null
         if (text.startsWith("sns_table_") || text.startsWith("ad_table_")) return text
-        return text.toLongOrNull()?.let { "sns_table_$it" } ?: text
+        val rowId = text.toLongOrNull() ?: return text
+        // getLocalid 在部分帖子上返回 0，sns_table_0 不是有效 ID，交给调用方回退时间线。
+        return rowId.takeIf { it > 0L }?.let { "sns_table_$it" }
     }
 
     private fun formatTemplate(template: String, post: MomentsPostRecord, sender: String): String {

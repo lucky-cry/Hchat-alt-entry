@@ -14,6 +14,7 @@ import h.Hchat.hooks.api.sns.SnsForwardSnapshot
 import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.preferences.HchatStorage
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +28,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
+
+private const val MOMENTS_FORWARD_TAG = "[Hchat:SnsForward]"
 
 class MomentsAutoForwardFeature : BaseFeature() {
     private var runtime: MomentsAutoForwardRuntime? = null
@@ -139,6 +142,7 @@ private class MomentsAutoForwardRuntime(
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         postSubscription = WeChatApis.snsApi()?.observePosts(::onPostStored)
         deleteSubscription = WeChatApis.databaseChanges()?.subscribe(::onDatabaseChange)
+        HLog.d(MOMENTS_FORWARD_TAG + " 启动: enabled=" + enabledState + " targets=" + targetsCache.size + " observer=" + (postSubscription != null))
     }
 
     fun destroy() {
