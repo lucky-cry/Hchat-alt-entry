@@ -851,6 +851,26 @@ internal object ConversationGroupClickBridge {
         runCatching { ConversationGroupHomeProjection.refresh() }
     }
 
+    private data class GroupPagePalette(
+        val background: Int,
+        val primary: Int,
+        val secondary: Int,
+        val tertiary: Int,
+        val divider: Int
+    )
+
+    /** 自绘分组页配色：跟随系统深浅色。 */
+    private fun groupPagePalette(activity: Activity): GroupPagePalette {
+        val night = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return if (night) {
+            GroupPagePalette(0xFF191919.toInt(), 0xFFE6E6E6.toInt(), 0xFF9A9A9A.toInt(), 0xFF8A8A8A.toInt(), 0xFF2A2A2A.toInt())
+        } else {
+            GroupPagePalette(0xFFFFFFFF.toInt(), 0xFF202020.toInt(), 0xFF969696.toInt(), 0xFFAAAAAA.toInt(), 0xFFEBEBEB.toInt())
+        }
+    }
+
     /** 过渡遮罩：虚拟分组打开/返回瞬间用聊天背景色盖住底层页面，避免闪出「非好友」页。 */
     private fun ensureTransitionMask(activity: Activity): android.view.View? {
         val decor = activity.window?.decorView as? ViewGroup ?: return null
@@ -940,26 +960,27 @@ internal object ConversationGroupClickBridge {
                 id to (contacts?.getDisplayName(id)?.takeIf { it.isNotBlank() } ?: id)
             }
         activity.runOnUiThread {
+            val palette = groupPagePalette(activity)
             val page = FrameLayout(activity).apply {
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(palette.background)
                 isClickable = true
                 setPadding(0, dp(40), 0, 0)
             }
             val content = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(palette.background)
             }
             val header = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(palette.background)
             }
             header.addView(TextView(activity).apply {
                 text = "‹"
                 textSize = 32f
                 gravity = Gravity.CENTER
-                setTextColor(Color.rgb(32, 32, 32))
+                setTextColor(palette.primary)
                 setPadding(dp(6), 0, dp(10), 0)
                 setOnClickListener {
                     removeGroupPage(activity)
@@ -970,13 +991,13 @@ internal object ConversationGroupClickBridge {
                 text = group.name.ifBlank { "聊天分组" }
                 textSize = 18f
                 gravity = Gravity.CENTER
-                setTextColor(Color.rgb(32, 32, 32))
+                setTextColor(palette.primary)
             }, LinearLayout.LayoutParams(0, dp(52), 1f))
             header.addView(TextView(activity).apply {
                 text = "⋯"
                 textSize = 24f
                 gravity = Gravity.CENTER
-                setTextColor(Color.rgb(32, 32, 32))
+                setTextColor(palette.primary)
                 setOnClickListener {
                     HLog.d("$TAG 打开分组菜单: group=" + group.id)
                     ConversationGroupMenu.show(activity, group.id) {
@@ -989,11 +1010,11 @@ internal object ConversationGroupClickBridge {
                 dp(64)
             ))
             content.addView(View(activity).apply {
-                setBackgroundColor(Color.rgb(235, 235, 235))
+                setBackgroundColor(palette.divider)
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
             val list = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(palette.background)
             }
             rows.forEach { (id, name) ->
                 val row = LinearLayout(activity).apply {
@@ -1087,13 +1108,13 @@ internal object ConversationGroupClickBridge {
                 text.addView(TextView(activity).apply {
                     this.text = name
                     textSize = 17f
-                    setTextColor(Color.rgb(32, 32, 32))
+                    setTextColor(palette.primary)
                     maxLines = 1
                 })
                 text.addView(TextView(activity).apply {
                     this.text = digest
                     textSize = 13f
-                    setTextColor(Color.rgb(150, 150, 150))
+                    setTextColor(palette.secondary)
                     maxLines = 1
                     setPadding(0, dp(3), 0, 0)
                 })
@@ -1109,7 +1130,7 @@ internal object ConversationGroupClickBridge {
                     this.text = formatConversationTime(conversationTime)
                     textSize = 11f
                     gravity = Gravity.END
-                    setTextColor(Color.rgb(170, 170, 170))
+                    setTextColor(palette.tertiary)
                 })
                 if (unread > 0) {
                     if (muted) {
@@ -1146,7 +1167,7 @@ internal object ConversationGroupClickBridge {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ))
                 list.addView(View(activity).apply {
-                    setBackgroundColor(Color.rgb(235, 235, 235))
+                    setBackgroundColor(palette.divider)
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
             }
             val scroll = android.widget.ScrollView(activity).apply {
