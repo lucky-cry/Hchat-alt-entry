@@ -93,9 +93,11 @@
 | `skip_mini_program_video_ads` | 跳过小程序视频广告 | `SkipMiniProgramVideoAdsFeature` |  | `SkipMiniProgramVideoAdsSettingsProvider` | `SkipMiniProgramVideoAdsMiuixPage` |  |
 | `sns_anti_recall` | 朋友圈防撤回 | `SnsAntiRecallFeature` | `MomentsAutoCommentFeature`<br>`MomentsAutoForwardFeature`<br>`MomentsAutoLikeFeature`<br>`MomentsAutoRefreshFeature`<br>`MomentsBottomDetailFeature`<br>`MomentsContactFilterFeature`<br>`MomentsKeywordBlockFeature`<br>`MomentsPostNotificationFeature`<br>`MomentsUploadTailFeature`<br>`OriginalMomentsUploadFeature`<br>`RemoveMomentsAdsFeature` | `MomentsAutoCommentSettingsProvider` |  |  |
 | `status_text_limit` | 解除状态词长度限制 | `StatusTextLimitFeature` |  | `StatusTextLimitSettingsProvider` |  |  |
+| `step_modify` | 修改步数 | `StepModifyFeature` | `StepModifyRuntime` | `StepModifySettingsProvider` | `StepModifyMiuixPage` |  |
 | `swipe_quote` | 滑动手势 | `SwipeQuoteFeature` | `SwipeQuoteAdapter` | `SwipeQuoteSettingsProvider` | `SwipeQuoteMiuixPage` |  |
 | `text_speech` | 文字转语音播报 | `TextSpeechFeature` | `TextSpeechRuntime` | `TextSpeechSettingsProvider` |  |  |
 | `text_voice` | 文本转语音 | `TextVoiceFeature` | `TextVoiceRuntime` | `TextVoiceSettingsProvider` |  |  |
+| `video_to_voice` | 视频转语音 | `VideoToVoiceFeature` | `VideoToVoiceRuntime` | `VideoToVoiceSettingsProvider` | `VideoToVoiceMiuixPage` |  |
 | `voice_countdown` | 语音播放倒计时 | `VoiceCountdownFeature` | `VoiceCountdownRuntime` | `VoiceCountdownSettingsProvider` | `VoiceCountdownMiuixPage` | `VoiceCountdownLocators` |
 | `voice_forward` | 语音转发保存 | `VoiceForwardFeature` | `VoiceForwardHooker` | `VoiceForwardSettingsProvider` | `VoiceForwardDialogSupport`<br>`VoiceForwardMiuixDialog` | `VoiceForwardLocators` |
 | `voice_preview` | 语音消息预览 | `VoicePreviewFeature` |  | `VoicePreviewSettingsProvider` | `VoicePreviewMiuixPage` |  |
@@ -104,4 +106,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `98` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `100` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

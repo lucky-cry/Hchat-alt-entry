@@ -12,6 +12,8 @@ import h.Hchat.hooks.items.callmedialimit.CallMediaLimitFeature
 import h.Hchat.hooks.items.callmedialimit.CallRingtoneBlockFeature
 import h.Hchat.hooks.items.chattime.ChatTimeStyleFeature
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
+import h.Hchat.hooks.items.stepmodify.StepModifyFeature
+import h.Hchat.hooks.items.videotovoice.VideoToVoiceFeature
 import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupFeature
@@ -193,6 +195,8 @@ object FeatureRegistry {
             .register(EditMessageFeature())
             .register(EmojiSaveFeature())
             .register(EmojiCollectionLimitFeature())
+            .register(StepModifyFeature())
+            .register(VideoToVoiceFeature())
             .register(VoicePreviewFeature())
             .register(VoiceForwardFeature())
             .register(SelectedMessagesFeature())

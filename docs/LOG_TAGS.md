@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 195 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 199 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -180,6 +180,8 @@
 | `Hchat:SnsNotify` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsPostNotificationFeature.kt |
 | `Hchat:status_text_limit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
 | `Hchat:StatusTextLimit` | 1 | app/src/main/java/h/Hchat/hooks/items/statuslimit/StatusTextLimitFeature.kt |
+| `Hchat:step_modify` | 1 | app/src/main/java/h/Hchat/hooks/items/stepmodify/StepModifyFeature.kt |
+| `Hchat:StepModify` | 1 | app/src/main/java/h/Hchat/hooks/items/stepmodify/StepModifyRuntime.kt |
 | `Hchat:Storage` | 1 | app/src/main/java/h/Hchat/preferences/HchatStorage.kt |
 | `Hchat:SubscribeAds` | 1 | app/src/main/java/h/Hchat/hooks/items/subscribe/RemoveSubscribeAdsFeature.kt |
 | `Hchat:swipe_quote` | 1 | app/src/main/java/h/Hchat/hooks/items/swipequote/SwipeQuoteFeature.kt |
@@ -191,6 +193,8 @@
 | `Hchat:TextDecorator` | 1 | app/src/main/java/h/Hchat/hooks/api/message/OutgoingTextDecoratorRegistry.kt |
 | `Hchat:TextSpeech` | 2 | app/src/main/java/h/Hchat/hooks/items/textspeech/TextSpeechFeature.kt<br>app/src/main/java/h/Hchat/hooks/items/textspeech/TextSpeechRuntime.kt |
 | `Hchat:TransferNotifier` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/transfer/TransferSuccessFeedback.kt |
+| `Hchat:video_to_voice` | 1 | app/src/main/java/h/Hchat/hooks/items/videotovoice/VideoToVoiceFeature.kt |
+| `Hchat:VideoToVoice` | 1 | app/src/main/java/h/Hchat/hooks/items/videotovoice/VideoToVoiceRuntime.kt |
 | `Hchat:voice_countdown` | 1 | app/src/main/java/h/Hchat/hooks/items/voicecountdown/VoiceCountdownFeature.kt |
 | `Hchat:voice_forward` | 1 | app/src/main/java/h/Hchat/hooks/items/voiceforward/VoiceForwardFeature.kt |
 | `Hchat:voice_preview` | 1 | app/src/main/java/h/Hchat/hooks/items/voicepreview/VoicePreviewFeature.kt |
