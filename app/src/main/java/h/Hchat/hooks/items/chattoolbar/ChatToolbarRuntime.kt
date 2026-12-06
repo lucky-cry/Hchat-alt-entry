@@ -291,6 +291,11 @@ class ChatToolbarRuntime(
                 " container=" + container.javaClass.simpleName +
                 " index=0 height=" + TOOLBAR_HEIGHT_DP + "dp"
         )
+        container.requestLayout()
+        toolbar.requestLayout()
+        dumpContainerChain(footer, container)
+        logToolbarGeometry(binding)
+        scheduleVisibilityCheck(binding)
         return true
     }
 
@@ -1102,6 +1107,108 @@ class ChatToolbarRuntime(
         }
     }
 
+    /** 容器内不可见时，把工具条改挂到 footer 顶部覆盖层，保证一定能看到。 */
+    private fun scheduleVisibilityCheck(binding: FooterBinding) {
+        mainHandler.postDelayed({
+            if (destroyed) return@postDelayed
+            val toolbar = binding.toolbar ?: return@postDelayed
+            val footer = binding.footer.get() ?: return@postDelayed
+            if (binding.fallbackOverlay) {
+                updateFallbackOffset(binding)
+                return@postDelayed
+            }
+            if (toolbar.isShown && toolbar.width > 0 && toolbar.height > 0) return@postDelayed
+            val frame = footer as? android.widget.FrameLayout ?: return@postDelayed
+            (toolbar.parent as? android.view.ViewGroup)?.removeView(toolbar)
+            val params = android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(footer.context, TOOLBAR_HEIGHT_DP)
+            )
+            params.gravity = android.view.Gravity.TOP
+            frame.addView(toolbar, params)
+            binding.fallbackOverlay = true
+            updateFallbackOffset(binding)
+            frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (binding.fallbackOverlay) updateFallbackOffset(binding)
+            }
+            logDebug("工具条回退: 容器内不可见，改为 footer 覆盖层")
+        }, 450L)
+    }
+
+    /** 覆盖层位置：贴在输入框上方。 */
+    private fun updateFallbackOffset(binding: FooterBinding) {
+        val toolbar = binding.toolbar ?: return
+        val footer = binding.footer.get() ?: return
+        val editText = findFirstView(footer) { it is EditText } ?: return
+        val toolbarParams = toolbar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        val footerLocation = IntArray(2)
+        val editLocation = IntArray(2)
+        footer.getLocationOnScreen(footerLocation)
+        editText.getLocationOnScreen(editLocation)
+        val offset = editLocation[1] - footerLocation[1] - toolbarParams.height
+        val topMargin = offset.coerceAtLeast(0)
+        if (toolbarParams.topMargin != topMargin) {
+            toolbarParams.topMargin = topMargin
+            toolbar.layoutParams = toolbarParams
+        }
+        logDebug("工具条覆盖层: topMargin=" + topMargin + " editTop=" + editLocation[1] + " footerTop=" + footerLocation[1])
+    }
+
+    /** 诊断：输出 footer 与输入容器的层级、可见性和尺寸。 */
+    private fun dumpContainerChain(footer: View, container: View) {
+        runCatching {
+            val footerInfo = describeView(footer, 0)
+            val containerInfo = describeView(container, 0)
+            logDebug("层级[footer]: " + footerInfo)
+            logDebug("层级[container]: " + containerInfo)
+            val chain = StringBuilder()
+            var current: View? = container
+            var depth = 0
+            while (current != null && depth < 10) {
+                chain.append(describeView(current, depth)).append(" <- ")
+                current = current.parent as? View
+                depth++
+            }
+            logDebug("层级[父链]: " + chain)
+        }.onFailure { logError("层级诊断异常", it) }
+    }
+
+    private fun describeView(view: View, depth: Int): String {
+        val visibility = when (view.visibility) {
+            View.VISIBLE -> "V"
+            View.INVISIBLE -> "I"
+            else -> "G"
+        }
+        return "#" + depth + ":" + view.javaClass.simpleName +
+            "(vis=" + visibility +
+            ",w=" + view.width + "(" + (view.layoutParams?.width ?: -999) + ")" +
+            ",h=" + view.height + "(" + (view.layoutParams?.height ?: -999) + "))"
+    }
+
+    /** 诊断：注入后主线程再读一次实际屏幕坐标，确认是否在可见区域。 */
+    private fun logToolbarGeometry(binding: FooterBinding) {
+        mainHandler.postDelayed({
+            val toolbar = binding.toolbar ?: return@postDelayed
+            if (toolbar.parent == null) return@postDelayed
+            runCatching {
+                val location = IntArray(2)
+                toolbar.getLocationOnScreen(location)
+                val footer = binding.footer.get()
+                val footerLocation = IntArray(2)
+                footer?.getLocationOnScreen(footerLocation)
+                logDebug(
+                    "工具条几何: shown=" + toolbar.isShown +
+                        " vis=" + toolbar.visibility +
+                        " w=" + toolbar.width + " h=" + toolbar.height +
+                        " x=" + location[0] + " y=" + location[1] +
+                        " screenH=" + hostContext.resources.displayMetrics.heightPixels +
+                        " footerY=" + (footerLocation[1]) + " footerH=" + (footer?.height ?: 0) +
+                        " parent=" + (toolbar.parent as? View)?.javaClass?.simpleName
+                )
+            }.onFailure { logError("工具条几何诊断异常", it) }
+        }, 300L)
+    }
+
     private fun findInputContainer(footer: View): ViewGroup? {
         val preferred = findViewByChildIndexes(footer, 0, 1)
         if (preferred is ViewGroup && preferred !== footer && containsEditText(preferred)) {
@@ -1210,6 +1317,7 @@ class ChatToolbarRuntime(
     // ---------------------------------------------------------------------
 
     private class FooterBinding(val footer: WeakReference<View>) {
+        var fallbackOverlay: Boolean = false
         var toolbar: HorizontalScrollView? = null
         var container: WeakReference<ViewGroup>? = null
         var nativeToolCount = 0

@@ -329,10 +329,9 @@ internal class VideoToVoiceRuntime(
         val resources = iconContext.resources
         val packageName = iconContext.packageName
         val candidates = arrayOf(
-            "icons_filled_voice",
-            "icons_filled_sound",
-            "icons_filled_mic",
-            "icons_filled_audio",
+            "icons_filled_note_voiceinput",
+            "icons_filled_finder_record_music",
+            "icons_filled_grouptool",
             "icons_filled_share"
         )
         for (name in candidates) {
