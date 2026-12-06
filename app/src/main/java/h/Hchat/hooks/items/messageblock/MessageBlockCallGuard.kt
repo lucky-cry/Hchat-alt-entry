@@ -183,30 +183,56 @@ internal object MessageBlockCallGuard {
         return rule.enabled && rule.typeAll
     }
 
-    /** 通过系统里微信通话通知的「拒接」动作真正结束通话，避免只把界面缩成悬浮窗。 */
-    private fun rejectActiveCall(activity: Activity) {
-        runCatching {
-            val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
-            val active = manager.activeNotifications ?: return
+    /** 通过系统里微信通话通知的「拒接」动作真正结束通话，并取消悬浮通知。 */
+    private fun tryRejectActiveCall(activity: Activity): Boolean {
+        return runCatching {
+            val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return false
+            val active = manager.activeNotifications ?: return false
             for (status in active) {
                 val notification = status.notification ?: continue
-                val actions = notification.actions ?: continue
-                val titles = actions.mapNotNull { it.title?.toString() }
-                HLog.d(
-                    "$TAG 活动通知: id=" + status.id +
-                        " titles=" + titles.joinToString(",") +
-                        " text=" + (notification.extras?.getCharSequence("android.text") ?: "")
-                )
-                val reject = actions.firstOrNull { action ->
+                val actions = notification.actions
+                val actionTitles = actions?.mapNotNull { it.title?.toString() }.orEmpty()
+                val text = buildString {
+                    notification.extras?.getCharSequence("android.title")?.let(::append)
+                    notification.extras?.getCharSequence("android.text")?.let(::append)
+                    notification.tickerText?.let(::append)
+                }
+                val looksCall = text.contains("语音通话") || text.contains("视频通话") ||
+                    actionTitles.any { it.contains("接听") || it.contains("answer", true) }
+                HLog.d("$TAG 活动通知: id=" + status.id + " titles=" + actionTitles.joinToString(",") + " text=" + text)
+                if (!looksCall) continue
+                val decline = actions?.firstOrNull { action ->
                     val title = action.title?.toString().orEmpty()
-                    title.contains("拒接") || title.contains("挂断") || title.contains("拒绝") ||
-                        title.contains("decline", true) || title.contains("hang", true)
-                } ?: continue
-                reject.actionIntent.send()
-                HLog.d("$TAG 已发送拒接动作: title=" + reject.title)
-                return
+                    title.contains("挂断") || title.contains("拒接") || title.contains("拒绝") ||
+                        title.contains("decline", true) || title.contains("hang", true) || title.contains("end", true)
+                }
+                if (decline != null) {
+                    decline.actionIntent.send()
+                    HLog.d("$TAG 已发送拒接动作: title=" + decline.title)
+                }
+                runCatching { manager.cancel(status.id) }
+                HLog.d("$TAG 已取消通话通知: id=" + status.id)
+                return true
             }
-        }.onFailure { HLog.e("$TAG 拒接通话失败: " + it.message, it) }
+            false
+        }.getOrElse {
+            HLog.e("$TAG 拒接通话失败: " + it.message, it)
+            false
+        }
+    }
+
+    /** 结束界面后微信会补发悬浮通知，持续轮询几秒把它点掉。 */
+    private fun scheduleRejectRetries(activity: Activity, attempts: Int) {
+        if (attempts <= 0 || activity.isDestroyed) return
+        main.postDelayed({
+            runCatching {
+                if (tryRejectActiveCall(activity)) {
+                    scheduleRejectRetries(activity, attempts - 1)
+                } else {
+                    scheduleRejectRetries(activity, attempts - 1)
+                }
+            }
+        }, 600L)
     }
 
     private fun muteRingtone(context: Context) {
