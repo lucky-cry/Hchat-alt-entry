@@ -368,17 +368,25 @@ class ChatToolbarRuntime(
         val background: Int,
         val stroke: Int,
         val pill: Int,
-        val text: Int
+        val text: Int,
+        val icon: Int
     )
 
     private fun toolbarPalette(context: Context): ToolbarPalette {
         val night = (context.resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        // 参照聊天面板样式：浅灰底 + 白色胶囊 + 黑色填充图标/文字；深色模式反向。
         return if (night) {
-            ToolbarPalette(0xFF191919.toInt(), 0xFF2A2A2A.toInt(), 0xFF2A2A2A.toInt(), 0xFFE6E6E6.toInt())
+            ToolbarPalette(
+                0xFF111111.toInt(), 0xFF1F1F1F.toInt(), 0xFF262626.toInt(),
+                0xFFF0F0F0.toInt(), 0xFFF0F0F0.toInt()
+            )
         } else {
-            ToolbarPalette(0xFFFFFFFF.toInt(), 0xFFEDEDED.toInt(), 0xFFF5F6F7.toInt(), 0xFF333333.toInt())
+            ToolbarPalette(
+                0xFFF2F2F2.toInt(), 0xFFE6E6E6.toInt(), 0xFFFFFFFF.toInt(),
+                0xFF111111.toInt(), 0xFF111111.toInt()
+            )
         }
     }
 
@@ -399,7 +407,7 @@ class ChatToolbarRuntime(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 10), 0, dp(context, 10), 0)
+            setPadding(dp(context, 8), 0, dp(context, 8), 0)
         }
         scroll.addView(
             row,
@@ -431,7 +439,7 @@ class ChatToolbarRuntime(
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(context, 32)
+                dp(context, 34)
             ).apply { marginEnd = dp(context, 8) }
         }
         if (displayMode != ChatToolbarDisplayMode.TEXT_ONLY) {
@@ -439,21 +447,24 @@ class ChatToolbarRuntime(
                 ImageView(context).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setImageDrawable(icon)
+                    setColorFilter(palette.icon, android.graphics.PorterDuff.Mode.SRC_IN)
                 }
             } else {
                 TextView(context).apply {
                     text = fallbackGlyph(tool.id)
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(palette.icon)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
                 }
             }
-            val size = dp(context, 18)
+            val size = dp(context, 20)
             item.addView(iconView, LinearLayout.LayoutParams(size, size))
         }
         if (displayMode != ChatToolbarDisplayMode.ICON_ONLY) {
             val label = TextView(context).apply {
                 text = tool.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(palette.text)
                 includeFontPadding = false
                 maxLines = 1
@@ -464,7 +475,7 @@ class ChatToolbarRuntime(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             if (displayMode == ChatToolbarDisplayMode.ICON_AND_TEXT) {
-                params.marginStart = dp(context, 5)
+                params.marginStart = dp(context, 6)
             }
             item.addView(label, params)
         }
@@ -474,7 +485,7 @@ class ChatToolbarRuntime(
     /** 每个工具使用独立圆角胶囊背景，避免所有工具连成一片。 */
     private fun pillBackground(context: Context, palette: ToolbarPalette): Drawable {
         val shape = GradientDrawable().apply {
-            cornerRadius = dp(context, 16).toFloat()
+            cornerRadius = dp(context, 10).toFloat()
             setColor(palette.pill)
         }
         return runCatching {
