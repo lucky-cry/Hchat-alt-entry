@@ -121,14 +121,64 @@ class ChatToolbarRuntime(
         val measureHook = installLifecycleHook(footerClass, "onMeasure", 2) { footer ->
             onFooterMeasured(footer)
         }
+        val chattingHook = installChattingResumeHook()
         hooksInstalled = true
         logDebug(
             "安装完成: constructors=" + constructorHooks +
                 " attached=" + attachedHook +
                 " detached=" + detachHook +
-                " measure=" + measureHook
+                " measure=" + measureHook +
+                " chatting=" + chattingHook
         )
+        val current = WeChatApis.currentActivity()?.currentActivity() as? Activity
+        if (current != null) {
+            mainHandler.postDelayed({ bindFooterInDecor(current, "install-scan") }, 400L)
+        }
         return true
+    }
+
+    /** 聊天页 onResume 时补绑 footer：覆盖微信预加载导致构造 Hook 错过的情况。 */
+    private fun installChattingResumeHook(): Boolean {
+        val chattingClass = runCatching { KavaReflector.loadClass(CHATTING_UI_CLASS, classLoader) }.getOrNull()
+        if (chattingClass == null) {
+            logDebug("聊天页类未找到: " + CHATTING_UI_CLASS)
+            return false
+        }
+        val method = findMethodInHierarchy(chattingClass, "onResume") ?: run {
+            logDebug("聊天页 onResume 未找到")
+            return false
+        }
+        return runCatching {
+            HookRegistry.get().hook(KavaReflector.accessible(method) ?: method, object : HookCallback {
+                override fun after(param: HookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    mainHandler.postDelayed({ bindFooterInDecor(activity, "chatting-resume") }, 120L)
+                }
+            })
+            true
+        }.getOrElse {
+            logError("聊天页 onResume Hook 失败", it)
+            false
+        }
+    }
+
+    private fun findMethodInHierarchy(clazz: Class<*>, name: String): java.lang.reflect.Method? {
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.isEmpty() }?.let { return it }
+            current = current.superclass
+        }
+        return null
+    }
+
+    private fun bindFooterInDecor(activity: Activity, reason: String) {
+        if (destroyed || !isFeatureEnabled()) return
+        val decor = activity.window?.decorView ?: return
+        val footer = findFirstView(decor) { it.javaClass.name == CHAT_FOOTER_CLASS } ?: run {
+            logDebug("未找到 footer: reason=" + reason)
+            return
+        }
+        bindFooter(footer, reason)
     }
 
     private fun installConstructorHooks(footerClass: Class<*>): Int {
@@ -278,12 +328,27 @@ class ChatToolbarRuntime(
             (stale.parent as? ViewGroup)?.removeView(stale)
         }
         val toolbar = createToolbar(footer.context)
-        val added = runCatching { container.addView(toolbar, 0) }.isSuccess
+        // 直接挂到 footer 覆盖层：输入容器里加子 View 会被裁剪/遮挡，几何位置正确但屏幕上不绘制。
+        val frame = footer as? android.widget.FrameLayout ?: run {
+            logError("注入失败: footer 不是 FrameLayout", null)
+            return false
+        }
+        val params = android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(footer.context, TOOLBAR_HEIGHT_DP)
+        )
+        params.gravity = android.view.Gravity.TOP
+        val added = runCatching { frame.addView(toolbar, params) }.isSuccess
         if (!added) {
             logError("注入失败: 工具条添加异常 container=" + container.javaClass.name, null)
             return false
         }
+        binding.fallbackOverlay = true
         binding.toolbar = toolbar
+        updateFallbackOffset(binding)
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (binding.fallbackOverlay) updateFallbackOffset(binding)
+        }
         binding.container = WeakReference(container)
         binding.loggedNoContainer = false
         logDebug(
@@ -1346,6 +1411,7 @@ class ChatToolbarRuntime(
     companion object {
         private const val TAG = "[Hchat:ChatToolbar]"
         private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
+        private const val CHATTING_UI_CLASS = "com.tencent.mm.ui.chatting.ChattingUI"
         private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
         private const val GRID_FIRST_DELAY_MS = 120L
