@@ -16,7 +16,9 @@ import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookCallback
 import h.Hchat.hooks.core.HookParam
 import h.Hchat.hooks.core.HookRegistry
+import h.Hchat.hooks.items.selectedmessages.SelectedMessageContactRepository
 import h.Hchat.hooks.items.selectedmessages.SelectedMessageSnapshot
+import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.io.File
@@ -109,13 +111,6 @@ internal class VideoToVoiceRuntime(
             toast(activity, "无法读取该视频消息")
             return
         }
-        val talker = snapshot.sourceTalker.ifBlank {
-            WeChatApis.chatPage()?.currentTalker().orEmpty()
-        }
-        if (talker.isBlank()) {
-            toast(activity, "请先打开一个聊天")
-            return
-        }
         executor.execute {
             val videoPath = resolveVideoPath(snapshot)
             if (videoPath.isBlank()) {
@@ -131,14 +126,62 @@ internal class VideoToVoiceRuntime(
                 toastMain(activity, "视频超过 60 秒，微信语音最长支持 60 秒")
                 return@execute
             }
-            val ok = runCatching {
-                WeChatApis.media()?.sendVoice(talker, videoPath, durationMs) == true
-            }.getOrElse {
-                logger("视频转语音发送异常", it)
-                false
+            main.post { pickTargetAndSend(activity, videoPath, durationMs) }
+        }
+    }
+
+    /** 转换前先让用户选择发送对象，不再直接发到当前聊天。 */
+    private fun pickTargetAndSend(activity: Activity?, videoPath: String, durationMs: Int) {
+        activity ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        val deliver: (List<VoiceForwardMiuixDialog.ContactItem>) -> Unit = { contacts ->
+            if (contacts.isEmpty()) {
+                toast(activity, "没有可用联系人")
+            } else {
+                VoiceForwardMiuixDialog.showContacts(
+                    activity = activity,
+                    contacts = contacts,
+                    onConfirm = { selected ->
+                        val target = selected.firstOrNull() ?: return@showContacts
+                        toast(activity, "正在转换并发送给 " + target.label)
+                        executor.execute {
+                            val ok = runCatching {
+                                WeChatApis.media()?.sendVoice(target.id, videoPath, durationMs) == true
+                            }.getOrElse {
+                                logger("视频转语音发送异常", it)
+                                false
+                            }
+                            HLog.d("$TAG 视频转语音: target=" + target.id + " durationMs=" + durationMs + " ok=" + ok)
+                            toastMain(activity, if (ok) "已转为语音发送" else "视频转语音失败")
+                        }
+                    },
+                    onDismiss = {},
+                    title = "选择语音发送对象",
+                    confirmText = "发送",
+                    showGroupFilter = true,
+                    singleSelection = true
+                )
             }
-            HLog.d("$TAG 视频转语音: talker=" + talker + " durationMs=" + durationMs + " ok=" + ok + " path=" + videoPath)
-            toastMain(activity, if (ok) "已转为语音发送" else "视频转语音失败")
+        }
+        SelectedMessageContactRepository.cached(true)?.let {
+            deliver(it)
+            return
+        }
+        val loading = VoiceForwardMiuixDialog.showLoading(
+            activity = activity,
+            onDismiss = {},
+            title = "选择语音发送对象",
+            message = "正在载入联系人..."
+        )
+        executor.execute {
+            val result = runCatching { SelectedMessageContactRepository.load(true) }
+            main.post {
+                loading.close()
+                result.onSuccess(deliver).onFailure {
+                    logger("视频转语音载入联系人失败", it)
+                    toast(activity, "联系人列表不可用")
+                }
+            }
         }
     }
 

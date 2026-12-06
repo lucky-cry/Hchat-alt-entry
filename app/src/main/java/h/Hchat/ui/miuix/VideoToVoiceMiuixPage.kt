@@ -42,7 +42,7 @@ internal fun VideoToVoiceMiuixPage(
                     ) {}
                     ActionRow(
                         title = "自动转换并发送",
-                        summary = "提取视频里的声音转成微信语音，发送到当前聊天"
+                        summary = "提取视频里的声音转成微信语音，然后选择发送对象"
                     ) {}
                 }
             }
