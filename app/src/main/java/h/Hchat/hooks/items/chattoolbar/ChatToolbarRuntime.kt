@@ -321,12 +321,24 @@ class ChatToolbarRuntime(
         }
         renderToolbarItems(binding, items, displayMode)
         if (items.isEmpty()) {
-            toolbar.visibility = View.GONE
-            logDebug(
-                "工具条隐藏: reason=" + reason +
-                    " visible=" + visibleTools.joinToString(",") { it.id } +
-                    " native=" + targets.keys.joinToString(",")
-            )
+            // 原生面板网格还没生成时，先用配置的工具占位，避免聊天工具栏长时间不出现。
+            val placeholder = if (binding.gridForceScheduled) {
+                visibleTools.map { tool -> tool to null }
+            } else {
+                emptyList()
+            }
+            if (placeholder.isNotEmpty()) {
+                renderToolbarItems(binding, placeholder, displayMode)
+                toolbar.visibility = View.VISIBLE
+                logDebug("工具条占位: reason=" + reason + " count=" + placeholder.size)
+            } else {
+                toolbar.visibility = View.GONE
+                logDebug(
+                    "工具条隐藏: reason=" + reason +
+                        " visible=" + visibleTools.joinToString(",") { it.id } +
+                        " native=" + targets.keys.joinToString(",")
+                )
+            }
         } else {
             toolbar.visibility = View.VISIBLE
             logDebug(
@@ -1228,8 +1240,8 @@ class ChatToolbarRuntime(
         private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
         private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
-        private const val GRID_FIRST_DELAY_MS = 250L
-        private const val GRID_RETRY_DELAY_MS = 250L
+        private const val GRID_FIRST_DELAY_MS = 120L
+        private const val GRID_RETRY_DELAY_MS = 150L
         private const val GRID_MAX_ATTEMPTS = 8
         private const val GRID_INIT_RESULT_DELAY_MS = 250L
         private const val ALBUM_TOOL_ID = "album"

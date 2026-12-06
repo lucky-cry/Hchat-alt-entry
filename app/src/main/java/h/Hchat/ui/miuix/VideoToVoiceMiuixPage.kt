@@ -8,6 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import android.content.SharedPreferences
+import androidx.compose.runtime.remember
+import h.Hchat.hooks.items.videotovoice.VideoToVoiceSettings
+import androidx.compose.foundation.layout.fillMaxWidth
 import h.Hchat.ui.FeatureSettingsProvider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -18,6 +22,7 @@ internal fun VideoToVoiceMiuixPage(
     provider: FeatureSettingsProvider,
     onBack: () -> Unit
 ) {
+    val sp: SharedPreferences = remember(context) { VideoToVoiceSettings.preferences(context) }
     val scrollBehavior = MiuixScrollBehavior()
     PageScaffold(
         title = provider.title(),
@@ -33,6 +38,18 @@ internal fun VideoToVoiceMiuixPage(
                 bottom = padding.calculateBottomPadding() + 84.dp
             )
         ) {
+            item { SmallTitle(text = "开关") }
+            item {
+                SettingsCard {
+                    SwitchRow(
+                        sp = sp,
+                        key = VideoToVoiceSettings.KEY_ENABLE,
+                        title = "启用视频转语音",
+                        summary = "关闭后长按视频消息不再显示「转语音发送」",
+                        defaultValue = VideoToVoiceSettings.DEFAULT_ENABLE
+                    )
+                }
+            }
             item { SmallTitle(text = "使用方法") }
             item {
                 SettingsCard {

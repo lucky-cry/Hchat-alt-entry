@@ -10,6 +10,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
 import h.Hchat.hooks.api.core.WeChatApis
+import h.Hchat.hooks.api.media.WeChatVideoApi
 import h.Hchat.hooks.api.message.SingleMessageMenuLocator
 import h.Hchat.hooks.api.model.WeChatMessageTypes
 import h.Hchat.hooks.core.FeatureContext
@@ -27,7 +28,9 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** 视频转语音：长按聊天里的视频消息，把视频声音转成语音消息发到当前聊天。 */
 internal class VideoToVoiceRuntime(
@@ -90,9 +93,10 @@ internal class VideoToVoiceRuntime(
         val view = args.getOrNull(1) as? View ?: return
         val nativeMessage = resolveNativeMessage(view.tag) ?: return
         if (nativeMessageType(nativeMessage) != WeChatMessageTypes.VIDEO) return
+        if (!VideoToVoiceSettings.enabled(context.hostContext())) return
         val groupId = readMenuGroupId(menu)
         if (findMenuItem(menu, MENU_ITEM_ID) != null) return
-        val item = addTextMenuItem(menu, groupId, MENU_ITEM_ID, MENU_TITLE) ?: return
+        val item = addIconMenuItem(menu, view, groupId, MENU_ITEM_ID, MENU_TITLE) ?: return
         val binding = VideoBinding(nativeMessage, WeakReference(view))
         bindings[item] = binding
         bindingsByGroup[groupId] = binding
@@ -186,15 +190,62 @@ internal class VideoToVoiceRuntime(
     }
 
     private fun resolveVideoPath(snapshot: SelectedMessageSnapshot): String {
-        val candidates = listOf(snapshot.retransmit?.fileName.orEmpty(), snapshot.imagePath)
+        val nativeImgPath = runCatching {
+            (KavaReflector.invokeMethod(snapshot.nativeMessage, "getImgPath")
+                ?: KavaReflector.readField(snapshot.nativeMessage, "field_imgPath"))
+                ?.toString()
+                .orEmpty()
+        }.getOrDefault("")
+        val candidates = listOf(
+            snapshot.retransmit?.fileName.orEmpty(),
+            snapshot.imagePath,
+            nativeImgPath
+        )
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
+        HLog.d("$TAG 视频路径候选: " + candidates.joinToString(","))
         candidates.firstOrNull { File(it).isFile }?.let { return File(it).absolutePath }
         val videos = WeChatApis.media()?.videos() ?: return ""
-        return candidates.firstNotNullOfOrNull { token ->
-            videos.resolvePathToken(token).takeIf { it.isNotBlank() }
-        }.orEmpty()
+        val resolved = candidates.firstNotNullOfOrNull { token ->
+            videos.resolvePathToken(token).takeIf { it.isNotBlank() && File(it).isFile }
+        }
+        if (!resolved.isNullOrBlank()) return resolved
+        // 视频未下载：按 CDN 信息下载到缓存目录后再转换。
+        return candidates.firstNotNullOfOrNull { token -> downloadVideo(videos, token) }.orEmpty()
+    }
+
+    private fun downloadVideo(videos: WeChatVideoApi, token: String): String {
+        val info = runCatching { videos.resolveDownloadInfo(token) }.getOrNull() ?: return ""
+        val url = info.cdnUrl
+        val aesKey = info.aesKey
+        if (url.isBlank() || aesKey.isBlank()) {
+            HLog.d("$TAG 视频缺少 CDN 信息: token=" + token)
+            return ""
+        }
+        val dir = File(context.hostContext().cacheDir, "hchat_video").apply { mkdirs() }
+        val name = info.md5.ifBlank { token.hashCode().toString() } + ".mp4"
+        val target = File(dir, name)
+        if (target.isFile && target.length() > 0L) return target.absolutePath
+        val latch = CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("")
+        val callback = object : WeChatVideoApi.DownloadCallback {
+            override fun onSuccess(file: File?) {
+                if (file != null && file.isFile && file.length() > 0L) result.set(file.absolutePath)
+                latch.countDown()
+            }
+
+            override fun onError(message: String?) {
+                logger("视频转语音下载失败: " + message, null)
+                latch.countDown()
+            }
+        }
+        val started = runCatching {
+            videos.downloadCdn(info.md5, url, aesKey, target.absolutePath, callback)
+        }.getOrDefault(false)
+        if (!started) return ""
+        latch.await(20, TimeUnit.SECONDS)
+        return result.get()
     }
 
     private fun videoDurationMillis(path: String, fallbackSeconds: Int): Int {
@@ -235,6 +286,62 @@ internal class VideoToVoiceRuntime(
             current = current.baseContext
         }
         return current as? Activity
+    }
+
+    private fun addIconMenuItem(
+        menu: Any,
+        view: View,
+        groupId: Int,
+        itemId: Int,
+        title: String
+    ): MenuItem? {
+        findMenuItem(menu, itemId)?.let { return it }
+        val iconRes = menuIconResId(view)
+        if (iconRes != 0) {
+            val iconMethod = KavaReflector.declaredMethods(menu.javaClass).firstOrNull { method ->
+                val types = method.parameterTypes
+                method.name == "c" &&
+                    types.size == 5 &&
+                    types[0] == Integer.TYPE &&
+                    types[1] == Integer.TYPE &&
+                    types[2] == Integer.TYPE &&
+                    types[3].isAssignableFrom(String::class.java) &&
+                    types[4] == Integer.TYPE
+            }
+            if (KavaReflector.invokeSuccessfully(iconMethod, menu, groupId, itemId, 0, title, iconRes)) {
+                return findMenuItem(menu, itemId)
+            }
+        }
+        val added = KavaReflector.invokeMethod(menu, "add", groupId, itemId, 0, title)
+            ?: KavaReflector.invokeMethod(menu, "add", groupId, itemId, 0, title as CharSequence)
+        if (added is MenuItem) {
+            if (iconRes != 0) runCatching { added.setIcon(iconRes) }
+            return added
+        }
+        if (added != null) return findMenuItem(menu, itemId)
+        val fallback = KavaReflector.invokeMethod(menu, "f", itemId, title)
+            ?: KavaReflector.invokeMethod(menu, "f", itemId, title as CharSequence)
+        return (fallback as? MenuItem) ?: findMenuItem(menu, itemId)
+    }
+
+    private fun menuIconResId(view: View?): Int {
+        val iconContext = view?.context ?: WeChatApis.currentActivity()?.currentActivity() ?: return 0
+        val resources = iconContext.resources
+        val packageName = iconContext.packageName
+        val candidates = arrayOf(
+            "icons_filled_voice",
+            "icons_filled_sound",
+            "icons_filled_mic",
+            "icons_filled_audio",
+            "icons_filled_share"
+        )
+        for (name in candidates) {
+            for (type in arrayOf("raw", "drawable")) {
+                val id = resources.getIdentifier(name, type, packageName)
+                if (id != 0) return id
+            }
+        }
+        return 0
     }
 
     private fun findMenuItem(menu: Any, itemId: Int): MenuItem? =
