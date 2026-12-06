@@ -382,9 +382,13 @@ class ChatToolbarRuntime(
             (stale.parent as? ViewGroup)?.removeView(stale)
         }
         val toolbar = createToolbar(footer.context)
-        // 挂到 footer 的父容器（聊天内容层），随聊天页一起显示/隐藏，又不会盖住输入框。
-        val host = footer.parent as? android.view.ViewGroup ?: run {
-            logError("注入失败: footer 父容器不可用", null)
+        // 挂到 Activity 顶层，按输入框顶部定位（位置已真机验证），并用可见性同步在首页隐藏。
+        val activity = findActivity(footer.context) ?: run {
+            logError("注入失败: 找不到 Activity", null)
+            return false
+        }
+        val host = activity.window?.decorView as? android.view.ViewGroup ?: run {
+            logError("注入失败: decorView 不可用", null)
             return false
         }
         val toolbarHeight = dp(footer.context, TOOLBAR_HEIGHT_DP)
@@ -416,6 +420,7 @@ class ChatToolbarRuntime(
         toolbar.requestLayout()
         dumpContainerChain(footer, container)
         logToolbarGeometry(binding)
+        startVisibilitySync(binding)
         return true
     }
 
@@ -1225,6 +1230,51 @@ class ChatToolbarRuntime(
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    /** 定时同步工具条可见性：聊天页不可见（回首页）时隐藏，避免残留在会话列表。 */
+    private fun startVisibilitySync(binding: FooterBinding) {
+        val sync = object : Runnable {
+            override fun run() {
+                if (destroyed) return
+                val toolbar = binding.toolbar ?: return
+                val footer = binding.footer.get() ?: return
+                if (toolbar.parent == null) return
+                if (!isFeatureEnabled()) {
+                    toolbar.visibility = View.GONE
+                    return
+                }
+                val visible = isFooterOnScreen(footer)
+                toolbar.visibility = if (visible) View.VISIBLE else View.GONE
+                if (visible) updateFallbackOffset(binding)
+                mainHandler.postDelayed(this, 400L)
+            }
+        }
+        mainHandler.postDelayed(sync, 400L)
+    }
+
+    private fun isFooterOnScreen(footer: View): Boolean {
+        if (!footer.isShown || footer.width <= 0 || footer.height <= 0) return false
+        val location = IntArray(2)
+        footer.getLocationOnScreen(location)
+        val screenHeight = hostContext.resources.displayMetrics.heightPixels
+        val screenWidth = hostContext.resources.displayMetrics.widthPixels
+        return location[0] >= 0 && location[0] < screenWidth &&
+            location[1] >= 0 && location[1] < screenHeight
+    }
+
+    /** 从 footer 向上找到 decor 下的聊天内容根容器。 */
+    private fun findChatContentHost(footer: View, decor: android.view.ViewGroup?): android.view.ViewGroup? {
+        if (decor == null) return null
+        var current: View = footer
+        var depth = 0
+        while (depth < 12) {
+            val parent = current.parent as? android.view.ViewGroup ?: return null
+            if (parent === decor) return current as? android.view.ViewGroup
+            current = parent
+            depth++
+        }
+        return null
     }
 
     /** 覆盖层位置：贴在输入框上方。 */
