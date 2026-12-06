@@ -122,19 +122,73 @@ class ChatToolbarRuntime(
             onFooterMeasured(footer)
         }
         val chattingHook = installChattingResumeHook()
+        val launcherHook = installLauncherResumeHook()
+        val startChattingHook = installStartChattingHook()
         hooksInstalled = true
         logDebug(
             "安装完成: constructors=" + constructorHooks +
                 " attached=" + attachedHook +
                 " detached=" + detachHook +
                 " measure=" + measureHook +
-                " chatting=" + chattingHook
+                " chatting=" + chattingHook +
+                " launcher=" + launcherHook +
+                " startChatting=" + startChattingHook
         )
         val current = WeChatApis.currentActivity()?.currentActivity() as? Activity
         if (current != null) {
             mainHandler.postDelayed({ bindFooterInDecor(current, "install-scan") }, 400L)
         }
         return true
+    }
+
+    /** 所有聊天入口都会走 LauncherUI.startChatting，进入后延迟绑定 footer。 */
+    private fun installStartChattingHook(): Boolean {
+        val launcherClass = runCatching { KavaReflector.loadClass(LAUNCHER_UI_CLASS, classLoader) }.getOrNull() ?: return false
+        var method: java.lang.reflect.Method? = null
+        var current: Class<*>? = launcherClass
+        while (current != null && current != Any::class.java && method == null) {
+            method = current.declaredMethods.firstOrNull { candidate ->
+                candidate.name == "startChatting" &&
+                    candidate.parameterTypes.size == 3 &&
+                    candidate.parameterTypes[0] == java.lang.String::class.java
+            }
+            current = current.superclass
+        }
+        val target = method ?: run {
+            logDebug("startChatting 未找到")
+            return false
+        }
+        return runCatching {
+            HookRegistry.get().hook(KavaReflector.accessible(target) ?: target, object : HookCallback {
+                override fun after(param: HookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    mainHandler.postDelayed({ bindFooterInDecor(activity, "start-chatting") }, 250L)
+                }
+            })
+            true
+        }.getOrElse {
+            logError("startChatting Hook 失败", it)
+            false
+        }
+    }
+
+    /** 回微信首页时移除工具条，避免残留在会话列表。 */
+    private fun installLauncherResumeHook(): Boolean {
+        val launcherClass = runCatching { KavaReflector.loadClass(LAUNCHER_UI_CLASS, classLoader) }.getOrNull() ?: return false
+        val method = findMethodInHierarchy(launcherClass, "onResume") ?: return false
+        return runCatching {
+            HookRegistry.get().hook(KavaReflector.accessible(method) ?: method, object : HookCallback {
+                override fun after(param: HookParam) {
+                    mainHandler.postDelayed({
+                        if (!destroyed) removeAllToolbars()
+                    }, 200L)
+                }
+            })
+            true
+        }.getOrElse {
+            logError("首页 onResume Hook 失败", it)
+            false
+        }
     }
 
     /** 聊天页 onResume 时补绑 footer：覆盖微信预加载导致构造 Hook 错过的情况。 */
@@ -328,30 +382,27 @@ class ChatToolbarRuntime(
             (stale.parent as? ViewGroup)?.removeView(stale)
         }
         val toolbar = createToolbar(footer.context)
-        // 挂到 Activity 顶层并在输入框上方定位：直接加到 footer 会盖住输入框。
-        val activity = findActivity(footer.context) ?: run {
-            logError("注入失败: 找不到 Activity", null)
+        // 挂到 footer 的父容器（聊天内容层），随聊天页一起显示/隐藏，又不会盖住输入框。
+        val host = footer.parent as? android.view.ViewGroup ?: run {
+            logError("注入失败: footer 父容器不可用", null)
             return false
         }
-        val decor = activity.window?.decorView as? android.view.ViewGroup ?: run {
-            logError("注入失败: decorView 不可用", null)
-            return false
-        }
+        val toolbarHeight = dp(footer.context, TOOLBAR_HEIGHT_DP)
         val params = android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(footer.context, TOOLBAR_HEIGHT_DP)
+            toolbarHeight
         )
         params.gravity = android.view.Gravity.TOP
-        val added = runCatching { decor.addView(toolbar, params) }.isSuccess
+        val added = runCatching { host.addView(toolbar, params) }.isSuccess
         if (!added) {
-            logError("注入失败: 工具条添加异常", null)
+            logError("注入失败: 工具条添加异常 host=" + host.javaClass.simpleName, null)
             return false
         }
-        binding.overlayHost = WeakReference(decor)
+        binding.overlayHost = WeakReference(host)
         binding.fallbackOverlay = true
         binding.toolbar = toolbar
         updateFallbackOffset(binding)
-        decor.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (binding.fallbackOverlay) updateFallbackOffset(binding)
         }
         binding.container = WeakReference(container)
@@ -365,7 +416,6 @@ class ChatToolbarRuntime(
         toolbar.requestLayout()
         dumpContainerChain(footer, container)
         logToolbarGeometry(binding)
-        scheduleVisibilityCheck(binding)
         return true
     }
 
@@ -1177,41 +1227,13 @@ class ChatToolbarRuntime(
         }
     }
 
-    /** 容器内不可见时，把工具条改挂到 footer 顶部覆盖层，保证一定能看到。 */
-    private fun scheduleVisibilityCheck(binding: FooterBinding) {
-        mainHandler.postDelayed({
-            if (destroyed) return@postDelayed
-            val toolbar = binding.toolbar ?: return@postDelayed
-            val footer = binding.footer.get() ?: return@postDelayed
-            if (binding.fallbackOverlay) {
-                updateFallbackOffset(binding)
-                return@postDelayed
-            }
-            if (toolbar.isShown && toolbar.width > 0 && toolbar.height > 0) return@postDelayed
-            val frame = footer as? android.widget.FrameLayout ?: return@postDelayed
-            (toolbar.parent as? android.view.ViewGroup)?.removeView(toolbar)
-            val params = android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(footer.context, TOOLBAR_HEIGHT_DP)
-            )
-            params.gravity = android.view.Gravity.TOP
-            frame.addView(toolbar, params)
-            binding.fallbackOverlay = true
-            updateFallbackOffset(binding)
-            frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (binding.fallbackOverlay) updateFallbackOffset(binding)
-            }
-            logDebug("工具条回退: 容器内不可见，改为 footer 覆盖层")
-        }, 450L)
-    }
-
     /** 覆盖层位置：贴在输入框上方。 */
     private fun updateFallbackOffset(binding: FooterBinding) {
         val toolbar = binding.toolbar ?: return
         val footer = binding.footer.get() ?: return
-        val editText = findFirstView(footer) { it is EditText } ?: return
-        val toolbarParams = toolbar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
         val host = binding.overlayHost?.get() ?: (toolbar.parent as? android.view.ViewGroup) ?: return
+        val toolbarParams = toolbar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        val editText = findFirstView(footer) { it is EditText } ?: return
         val hostLocation = IntArray(2)
         val editLocation = IntArray(2)
         host.getLocationOnScreen(hostLocation)
@@ -1221,7 +1243,7 @@ class ChatToolbarRuntime(
             toolbarParams.topMargin = topMargin
             toolbar.layoutParams = toolbarParams
         }
-        logDebug("工具条覆盖层: topMargin=" + topMargin + " editTop=" + editLocation[1] + " hostTop=" + hostLocation[1] + " toolbarH=" + toolbarParams.height)
+        logDebug("工具条覆盖层: topMargin=" + topMargin + " editTop=" + editLocation[1] + " hostTop=" + hostLocation[1])
     }
 
     /** 诊断：输出 footer 与输入容器的层级、可见性和尺寸。 */
@@ -1418,6 +1440,7 @@ class ChatToolbarRuntime(
         private const val TAG = "[Hchat:ChatToolbar]"
         private const val CHAT_FOOTER_CLASS = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
         private const val CHATTING_UI_CLASS = "com.tencent.mm.ui.chatting.ChattingUI"
+        private const val LAUNCHER_UI_CLASS = "com.tencent.mm.ui.LauncherUI"
         private const val APP_PANEL_CLASS = "com.tencent.mm.pluginsdk.ui.chat.AppPanel"
         private const val MM_FLIPPER_CLASS = "com.tencent.mm.ui.base.MMFlipper"
         private const val GRID_FIRST_DELAY_MS = 120L
