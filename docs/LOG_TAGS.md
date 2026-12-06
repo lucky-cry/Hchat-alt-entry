@@ -110,7 +110,7 @@
 | `Hchat:message_bubble` | 1 | app/src/main/java/h/Hchat/hooks/items/messagebubble/MessageBubbleFeature.kt |
 | `Hchat:message_forward` | 1 | app/src/main/java/h/Hchat/hooks/items/messageforward/MessageForwardFeature.kt |
 | `Hchat:message_text_color` | 1 | app/src/main/java/h/Hchat/hooks/items/messagetextcolor/MessageTextColorFeature.kt |
-| `Hchat:MessageBlock` | 1 | app/src/main/java/h/Hchat/hooks/items/messageblock/MessageBlockFeature.kt |
+| `Hchat:MessageBlock` | 2 | app/src/main/java/h/Hchat/hooks/items/messageblock/MessageBlockCallGuard.kt<br>app/src/main/java/h/Hchat/hooks/items/messageblock/MessageBlockFeature.kt |
 | `Hchat:MessageBubble` | 2 | app/src/main/java/h/Hchat/hooks/items/messagebubble/MessageBubbleFeature.kt<br>app/src/main/java/h/Hchat/hooks/items/messagebubble/MessageBubbleStore.kt |
 | `Hchat:MessageTextColor` | 1 | app/src/main/java/h/Hchat/hooks/items/messagetextcolor/MessageTextColorFeature.kt |
 | `Hchat:MiniProgramSplashAds` | 1 | app/src/main/java/h/Hchat/hooks/items/miniprogramsplashad/SkipGlobalMiniProgramSplashAdsFeature.kt |
