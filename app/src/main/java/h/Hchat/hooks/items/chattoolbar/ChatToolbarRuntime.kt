@@ -328,9 +328,13 @@ class ChatToolbarRuntime(
             (stale.parent as? ViewGroup)?.removeView(stale)
         }
         val toolbar = createToolbar(footer.context)
-        // 直接挂到 footer 覆盖层：输入容器里加子 View 会被裁剪/遮挡，几何位置正确但屏幕上不绘制。
-        val frame = footer as? android.widget.FrameLayout ?: run {
-            logError("注入失败: footer 不是 FrameLayout", null)
+        // 挂到 Activity 顶层并在输入框上方定位：直接加到 footer 会盖住输入框。
+        val activity = findActivity(footer.context) ?: run {
+            logError("注入失败: 找不到 Activity", null)
+            return false
+        }
+        val decor = activity.window?.decorView as? android.view.ViewGroup ?: run {
+            logError("注入失败: decorView 不可用", null)
             return false
         }
         val params = android.widget.FrameLayout.LayoutParams(
@@ -338,15 +342,16 @@ class ChatToolbarRuntime(
             dp(footer.context, TOOLBAR_HEIGHT_DP)
         )
         params.gravity = android.view.Gravity.TOP
-        val added = runCatching { frame.addView(toolbar, params) }.isSuccess
+        val added = runCatching { decor.addView(toolbar, params) }.isSuccess
         if (!added) {
-            logError("注入失败: 工具条添加异常 container=" + container.javaClass.name, null)
+            logError("注入失败: 工具条添加异常", null)
             return false
         }
+        binding.overlayHost = WeakReference(decor)
         binding.fallbackOverlay = true
         binding.toolbar = toolbar
         updateFallbackOffset(binding)
-        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        decor.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (binding.fallbackOverlay) updateFallbackOffset(binding)
         }
         binding.container = WeakReference(container)
@@ -1206,17 +1211,17 @@ class ChatToolbarRuntime(
         val footer = binding.footer.get() ?: return
         val editText = findFirstView(footer) { it is EditText } ?: return
         val toolbarParams = toolbar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
-        val footerLocation = IntArray(2)
+        val host = binding.overlayHost?.get() ?: (toolbar.parent as? android.view.ViewGroup) ?: return
+        val hostLocation = IntArray(2)
         val editLocation = IntArray(2)
-        footer.getLocationOnScreen(footerLocation)
+        host.getLocationOnScreen(hostLocation)
         editText.getLocationOnScreen(editLocation)
-        val offset = editLocation[1] - footerLocation[1] - toolbarParams.height
-        val topMargin = offset.coerceAtLeast(0)
+        val topMargin = (editLocation[1] - hostLocation[1] - toolbarParams.height).coerceAtLeast(0)
         if (toolbarParams.topMargin != topMargin) {
             toolbarParams.topMargin = topMargin
             toolbar.layoutParams = toolbarParams
         }
-        logDebug("工具条覆盖层: topMargin=" + topMargin + " editTop=" + editLocation[1] + " footerTop=" + footerLocation[1])
+        logDebug("工具条覆盖层: topMargin=" + topMargin + " editTop=" + editLocation[1] + " hostTop=" + hostLocation[1] + " toolbarH=" + toolbarParams.height)
     }
 
     /** 诊断：输出 footer 与输入容器的层级、可见性和尺寸。 */
@@ -1383,6 +1388,7 @@ class ChatToolbarRuntime(
 
     private class FooterBinding(val footer: WeakReference<View>) {
         var fallbackOverlay: Boolean = false
+        var overlayHost: WeakReference<android.view.ViewGroup>? = null
         var toolbar: HorizontalScrollView? = null
         var container: WeakReference<ViewGroup>? = null
         var nativeToolCount = 0
