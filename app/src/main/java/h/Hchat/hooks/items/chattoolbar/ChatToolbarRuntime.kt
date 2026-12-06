@@ -65,6 +65,7 @@ class ChatToolbarRuntime(
 
     private var messageListRef: WeakReference<View>? = null
     private var messageListBasePadding = -1
+    private var loggedMessageListMissing = false
 
     @Volatile private var hooksInstalled = false
 
@@ -428,8 +429,23 @@ class ChatToolbarRuntime(
                 " container=" + container.javaClass.simpleName +
                 " index=0 height=" + TOOLBAR_HEIGHT_DP + "dp"
         )
-        container.requestLayout()
         toolbar.requestLayout()
+        var layoutParent: View? = container
+        var layoutDepth = 0
+        while (layoutParent != null && layoutDepth < 8) {
+            layoutParent.requestLayout()
+            layoutParent = layoutParent.parent as? View
+            layoutDepth++
+        }
+        mainHandler.postDelayed({
+            var parent: View? = container
+            var depth = 0
+            while (parent != null && depth < 8) {
+                parent.requestLayout()
+                parent = parent.parent as? View
+                depth++
+            }
+        }, 200L)
         dumpContainerChain(footer, container)
         logToolbarGeometry(binding)
         ensureVisibleFallback(binding)
@@ -1329,22 +1345,40 @@ class ChatToolbarRuntime(
 
     private fun findMessageListView(root: View): View? {
         var best: View? = null
+        var bestScore = 0
         var bestHeight = 0
+        val tall = ArrayList<View>()
         val stack = ArrayList<View>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val view = stack.removeAt(stack.lastIndex)
             val name = view.javaClass.name
-            if (view.isShown && view.height > bestHeight &&
-                (name.contains("RecyclerView") || name.contains("ListView"))
-            ) {
-                best = view
+            if (view.isShown && view.height > bestHeight) {
+                tall.add(view)
                 bestHeight = view.height
+            }
+            if (view.isShown && view.height > 300) {
+                val scrollable = view.canScrollVertically(1) || view.canScrollVertically(-1)
+                val looksLikeList = name.contains("RecyclerView", true) || name.contains("ListView", true)
+                if (scrollable || looksLikeList) {
+                    val score = view.height * (if (scrollable) 2 else 1)
+                    if (score > bestScore) {
+                        bestScore = score
+                        best = view
+                    }
+                }
             }
             if (view is ViewGroup) {
                 for (index in view.childCount - 1 downTo 0) stack.add(view.getChildAt(index))
             }
         }
+        if (best == null && !loggedMessageListMissing) {
+            loggedMessageListMissing = true
+            val summary = tall.sortedByDescending { it.height }.take(6)
+                .joinToString("; ") { it.javaClass.simpleName + "(" + it.height + ")" }
+            logDebug("消息列表未找到，高个子视图: " + summary)
+        }
+        if (best != null) loggedMessageListMissing = false
         return best
     }
 
