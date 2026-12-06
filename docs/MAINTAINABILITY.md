@@ -33,7 +33,7 @@
 
 ```
 node scripts/check_architecture.cjs
-  源码文件: 927，总行数: 272346（仅统计，不作门禁）
+  源码文件: 926，总行数: 272346（仅统计，不作门禁）
   DexKit 直调: 0
   UI 入口反向依赖: 2，版本硬编码脚本: 11，源码切片测试: 3
   功能注册: 100，可解析 featureId: 97，未继承 BaseFeature: 2

@@ -79,8 +79,6 @@ class MessageBlockFeature : BaseFeature() {
         installed = count > 0
         if (!installed) logError("AddMsg 屏蔽入口未找到", null)
         else HLog.d("[Hchat:MessageBlock] 屏蔽 Hook 安装: count=" + count)
-        runCatching { MessageBlockCallGuard.install(context) }
-            .onFailure { logError("通话拦截 Hook 安装异常", it) }
         return installed
     }
 
