@@ -382,22 +382,14 @@ class ChatToolbarRuntime(
             (stale.parent as? ViewGroup)?.removeView(stale)
         }
         val toolbar = createToolbar(footer.context)
-        // 挂到 Activity 顶层，按输入框顶部定位（位置已真机验证），并用可见性同步在首页隐藏。
-        val activity = findActivity(footer.context) ?: run {
-            logError("注入失败: 找不到 Activity", null)
-            return false
-        }
-        val host = activity.window?.decorView as? android.view.ViewGroup ?: run {
-            logError("注入失败: decorView 不可用", null)
-            return false
-        }
+        // 插进输入容器占真实高度：输入区被抬高，消息列表不会被工具条遮挡。
+        val host = container
         val toolbarHeight = dp(footer.context, TOOLBAR_HEIGHT_DP)
-        val params = android.widget.FrameLayout.LayoutParams(
+        val params = android.widget.LinearLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             toolbarHeight
         )
-        params.gravity = android.view.Gravity.TOP
-        val added = runCatching { host.addView(toolbar, params) }.isSuccess
+        val added = runCatching { container.addView(toolbar, 0, params) }.isSuccess
         if (!added) {
             logError("注入失败: 工具条添加异常 host=" + host.javaClass.simpleName, null)
             return false
@@ -420,7 +412,7 @@ class ChatToolbarRuntime(
         toolbar.requestLayout()
         dumpContainerChain(footer, container)
         logToolbarGeometry(binding)
-        startVisibilitySync(binding)
+        ensureVisibleFallback(binding)
         return true
     }
 
@@ -1232,6 +1224,29 @@ class ChatToolbarRuntime(
         }
     }
 
+    /** 容器内不可见时退到顶层浮层兜底。 */
+    private fun ensureVisibleFallback(binding: FooterBinding) {
+        mainHandler.postDelayed({
+            if (destroyed) return@postDelayed
+            val toolbar = binding.toolbar ?: return@postDelayed
+            val footer = binding.footer.get() ?: return@postDelayed
+            if (toolbar.isShown && toolbar.width > 0) return@postDelayed
+            val activity = findActivity(footer.context) ?: return@postDelayed
+            val decor = activity.window?.decorView as? android.view.ViewGroup ?: return@postDelayed
+            (toolbar.parent as? android.view.ViewGroup)?.removeView(toolbar)
+            val params = android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(footer.context, TOOLBAR_HEIGHT_DP)
+            )
+            params.gravity = android.view.Gravity.TOP
+            if (!runCatching { decor.addView(toolbar, params) }.isSuccess) return@postDelayed
+            binding.overlayHost = WeakReference(decor)
+            updateFallbackOffset(binding)
+            startVisibilitySync(binding)
+            logDebug("工具条回退: 容器内不可见，改为顶层浮层")
+        }, 500L)
+    }
+
     /** 定时同步工具条可见性：聊天页不可见（回首页）时隐藏，避免残留在会话列表。 */
     private fun startVisibilitySync(binding: FooterBinding) {
         val sync = object : Runnable {
@@ -1281,6 +1296,7 @@ class ChatToolbarRuntime(
     private fun updateFallbackOffset(binding: FooterBinding) {
         val toolbar = binding.toolbar ?: return
         val footer = binding.footer.get() ?: return
+        if (toolbar.parent is android.widget.LinearLayout) return
         val host = binding.overlayHost?.get() ?: (toolbar.parent as? android.view.ViewGroup) ?: return
         val toolbarParams = toolbar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
         val editText = findFirstView(footer) { it is EditText } ?: return
