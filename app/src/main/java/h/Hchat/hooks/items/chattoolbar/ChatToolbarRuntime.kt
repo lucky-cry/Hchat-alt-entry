@@ -124,6 +124,9 @@ class ChatToolbarRuntime(
         val measureHook = installLifecycleHook(footerClass, "onMeasure", 2) { footer ->
             onFooterMeasured(footer)
         }
+        val windowVisibilityHook = installLifecycleHook(footerClass, "onWindowVisibilityChanged", 1) { footer ->
+            onFooterWindowVisibilityChanged(footer)
+        }
         val chattingHook = installChattingResumeHook()
         val launcherHook = installLauncherResumeHook()
         val startChattingHook = installStartChattingHook()
@@ -182,9 +185,11 @@ class ChatToolbarRuntime(
         return runCatching {
             HookRegistry.get().hook(KavaReflector.accessible(method) ?: method, object : HookCallback {
                 override fun after(param: HookParam) {
-                    mainHandler.postDelayed({
-                        if (!destroyed) removeAllToolbars()
-                    }, 200L)
+                    if (!destroyed) {
+                        removeAllToolbars()
+                        val toolbar = synchronized(bindings) { bindings.values.toList() }
+                        toolbar.forEach { binding -> binding.toolbar?.visibility = View.GONE }
+                    }
                 }
             })
             true
@@ -310,6 +315,18 @@ class ChatToolbarRuntime(
         runOnMain {
             if (destroyed || !isFeatureEnabled()) return@runOnMain
             bindFooter(footer, stage)
+        }
+    }
+
+    /** 聊天页窗口不可见（极速返回首页）时立刻隐藏工具条，避免首页闪现。 */
+    private fun onFooterWindowVisibilityChanged(footer: View) {
+        runOnMain {
+            val binding = synchronized(bindings) { bindings[footer] } ?: return@runOnMain
+            val toolbar = binding.toolbar ?: return@runOnMain
+            if (footer.windowVisibility != View.VISIBLE) {
+                toolbar.visibility = View.GONE
+                logDebug("工具条隐藏: 窗口不可见")
+            }
         }
     }
 
