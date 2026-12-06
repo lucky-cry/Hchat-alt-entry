@@ -158,7 +158,8 @@ class TextSpeechRuntime(context: Context) {
             TextSpeechSettings.KEY_PLAY_VOICE_MESSAGES,
             TextSpeechSettings.DEFAULT_PLAY_VOICE_MESSAGES
         )
-        if (!message.isText && !playVoice) return
+        val quotedText = quotedMessageText(message)
+        if (!message.isText && !playVoice && quotedText == null) return
         val talker = message.talker.ifBlank { message.getTalker() }.trim()
         if (talker.isEmpty() || talker !in currentSettings.allowedContacts()) return
         if (isInQuietWindow(currentSettings) || shouldSuppressByWechatDoNotDisturb(currentSettings, talker)) return
@@ -169,8 +170,8 @@ class TextSpeechRuntime(context: Context) {
             return
         }
 
-        val content = message.message?.bodyContent().orEmpty()
-            .ifBlank { message.content.ifBlank { message.getContent() } }
+        val content = (quotedText ?: message.message?.bodyContent().orEmpty()
+            .ifBlank { message.content.ifBlank { message.getContent() } })
             .let(::normalizeText)
         if (content.isEmpty()) return
 
@@ -183,6 +184,20 @@ class TextSpeechRuntime(context: Context) {
         )
         if (speechText.isEmpty()) return
         mainHandler.post { enqueue(Speech(speechText)) }
+    }
+
+    /** 引用消息（appmsg 子类型 57）不是文本类型，单独提取引用标题用于播报。 */
+    private fun quotedMessageText(message: WeChatMessageObserveApi.ObservedMessage): String? {
+        val msg = message.message ?: return null
+        if (!msg.isApp()) return null
+        val body = msg.bodyContent()
+        val isQuote = msg.appMsgType() == 57 ||
+            body.contains("<refermsg", ignoreCase = true)
+        if (!isQuote) return null
+        val title = WeChatMessage.xmlTag(body, "title").ifBlank {
+            WeChatMessage.xmlTag(WeChatMessage.xmlTag(body, "refermsg"), "content")
+        }
+        return title.trim().ifBlank { null }
     }
 
     fun handleVolumeKey(event: KeyEvent): Boolean {
