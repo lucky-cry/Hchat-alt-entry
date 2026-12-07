@@ -15,6 +15,7 @@ import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
 import h.Hchat.hooks.items.stepmodify.StepModifyFeature
 import h.Hchat.hooks.items.videotovoice.VideoToVoiceFeature
 import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
+import h.Hchat.hooks.items.chatmenulayout.ChatMenuLayoutFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsFeature
@@ -141,6 +142,7 @@ object FeatureRegistry {
             .register(ConversationPriorityFeature())
             .register(VoiceCountdownFeature())
             .register(ChatToolbarFeature())
+            .register(ChatMenuLayoutFeature())
             .register(MessageAffixFeature())
             .register(TypingReportBlockFeature())
             .register(PatBlockFeature())

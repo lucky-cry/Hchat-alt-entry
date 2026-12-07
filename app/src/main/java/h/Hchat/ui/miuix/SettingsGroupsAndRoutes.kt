@@ -248,6 +248,7 @@ import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
 import h.Hchat.hooks.items.videotovoice.VideoToVoiceFeature
 import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
+import h.Hchat.hooks.items.chatmenulayout.ChatMenuLayoutFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsFeature
 import h.Hchat.hooks.items.conversationtabs.ConversationTabsStore
@@ -610,7 +611,8 @@ internal fun practicalFeatureGroups(
                 CallMediaLimitFeature.ID,
                 CallRingtoneBlockFeature.ID,
                 ConversationPriorityFeature.ID,
-                ChatToolbarFeature.ID
+                ChatToolbarFeature.ID,
+                ChatMenuLayoutFeature.ID
             )
         ),
         FeatureGroupEntry(

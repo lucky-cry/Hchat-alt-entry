@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 200 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 202 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -28,8 +28,10 @@
 | `Hchat:call_ringtone_block` | 1 | app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallRingtoneBlockFeature.kt |
 | `Hchat:CallMediaLimit` | 1 | app/src/main/java/h/Hchat/hooks/items/callmedialimit/CallMediaLimitFeature.kt |
 | `Hchat:cancel_module` | 1 | app/src/main/java/h/Hchat/hooks/items/cancelmodule/CancelModuleFeature.kt |
+| `Hchat:chat_menu_layout` | 1 | app/src/main/java/h/Hchat/hooks/items/chatmenulayout/ChatMenuLayoutFeature.kt |
 | `Hchat:chat_time_style` | 1 | app/src/main/java/h/Hchat/hooks/items/chattime/ChatTimeStyleFeature.kt |
 | `Hchat:chat_toolbar` | 1 | app/src/main/java/h/Hchat/hooks/items/chattoolbar/ChatToolbarFeature.kt |
+| `Hchat:ChatMenuLayout` | 1 | app/src/main/java/h/Hchat/hooks/items/chatmenulayout/ChatMenuLayoutRuntime.kt |
 | `Hchat:ChatTimeStyle` | 1 | app/src/main/java/h/Hchat/hooks/items/chattime/ChatTimeStyleFeature.kt |
 | `Hchat:ChatToolbar` | 1 | app/src/main/java/h/Hchat/hooks/items/chattoolbar/ChatToolbarRuntime.kt |
 | `Hchat:codex` | 1 | app/src/main/java/h/Hchat/hooks/items/script/agent/CodexSettings.kt |
