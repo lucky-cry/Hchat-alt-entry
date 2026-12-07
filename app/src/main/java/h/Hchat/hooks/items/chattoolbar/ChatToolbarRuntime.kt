@@ -179,18 +179,23 @@ class ChatToolbarRuntime(
         }
     }
 
-    /** 回微信首页时移除工具条，避免残留在会话列表。 */
+    /** 微信首页 onResume：聊天页仍在时补绑工具条（从相册等返回），真正回首页时才移除。 */
     private fun installLauncherResumeHook(): Boolean {
         val launcherClass = runCatching { KavaReflector.loadClass(LAUNCHER_UI_CLASS, classLoader) }.getOrNull() ?: return false
         val method = findMethodInHierarchy(launcherClass, "onResume") ?: return false
         return runCatching {
             HookRegistry.get().hook(KavaReflector.accessible(method) ?: method, object : HookCallback {
                 override fun after(param: HookParam) {
-                    if (!destroyed) {
-                        removeAllToolbars()
-                        val toolbar = synchronized(bindings) { bindings.values.toList() }
-                        toolbar.forEach { binding -> binding.toolbar?.visibility = View.GONE }
-                    }
+                    if (destroyed) return
+                    val activity = param.thisObject as? Activity
+                    mainHandler.postDelayed({
+                        if (destroyed) return@postDelayed
+                        if (activity == null) {
+                            removeAllToolbars()
+                        } else {
+                            bindFooterInDecor(activity, "launcher-resume")
+                        }
+                    }, 200L)
                 }
             })
             true
@@ -235,10 +240,17 @@ class ChatToolbarRuntime(
     }
 
     private fun bindFooterInDecor(activity: Activity, reason: String) {
-        if (destroyed || !isFeatureEnabled()) return
-        val decor = activity.window?.decorView ?: return
-        val footer = findFirstView(decor) { it.javaClass.name == CHAT_FOOTER_CLASS } ?: run {
-            logDebug("未找到 footer: reason=" + reason)
+        if (destroyed) return
+        if (!isFeatureEnabled()) {
+            removeAllToolbars()
+            return
+        }
+        val decor = activity.window?.decorView
+        val footer = decor?.let { findFirstView(it) { view -> view.javaClass.name == CHAT_FOOTER_CLASS } }
+        if (footer == null || !footer.isShown) {
+            // 聊天页不可见（回首页）时移除，避免残留。
+            removeAllToolbars()
+            logDebug("footer 不可见，移除工具条: reason=" + reason)
             return
         }
         bindFooter(footer, reason)
