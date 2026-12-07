@@ -835,6 +835,14 @@ internal fun MessageDetailsConfigPage(
             )
         )
     }
+    var clickDetails by remember {
+        mutableStateOf(
+            sp.getBoolean(
+                HchatExtraSettings.KEY_MESSAGE_DETAILS_CLICK,
+                HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_CLICK
+            )
+        )
+    }
 
     fun resetValues() {
         enabled = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS
@@ -850,6 +858,8 @@ internal fun MessageDetailsConfigPage(
         timeFormat = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TIME_FORMAT
         textSize = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_TEXT_SIZE.toString()
         formatContent = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_FORMAT_CONTENT
+        clickDetails = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_CLICK
+        clickDetails = HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_CLICK
     }
 
     fun saveValues() {
@@ -902,6 +912,7 @@ internal fun MessageDetailsConfigPage(
                     )
             )
             .putBoolean(HchatExtraSettings.KEY_MESSAGE_DETAILS_FORMAT_CONTENT, formatContent)
+            .putBoolean(HchatExtraSettings.KEY_MESSAGE_DETAILS_CLICK, clickDetails)
             .apply()
         lightBg = savedLightBg
         lightText = savedLightText
@@ -941,6 +952,13 @@ internal fun MessageDetailsConfigPage(
                         title = "消息显示时间",
                         summary = "固定贴在头像上方，按收发方向对齐显示",
                         onCheckedChange = { enabled = it }
+                    )
+                    InsetDivider()
+                    SwitchRow(
+                        checked = clickDetails,
+                        title = "点击显详情",
+                        summary = "点击详情文字后打开消息内容详情",
+                        onCheckedChange = { clickDetails = it }
                     )
                     InsetDivider()
                     SwitchRow(

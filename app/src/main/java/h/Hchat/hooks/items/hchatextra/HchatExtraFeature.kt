@@ -38,8 +38,11 @@ import h.Hchat.hooks.core.BaseFeature
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
+import h.Hchat.hooks.items.editmsg.EditMessageRepository
 import h.Hchat.hooks.items.hideavatar.HideChatAvatarSettings
 import h.Hchat.preferences.HchatStorage
+import h.Hchat.ui.miuix.EditMessageMiuixDialog
+import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
 import h.Hchat.utils.KavaReflector
 import org.json.JSONObject
 import org.luckypray.dexkit.query.FindClass
@@ -544,6 +547,101 @@ private class HchatExtraHooker(
         }
     }
 
+    /** 点击消息时间标签时展示消息详情（原始内容 + 编辑/复制/关闭）。 */
+    private fun showMessageDetailsDialog(context: Context, details: MessageDetails, nativeMessage: Any?) {
+        runCatching {
+            val activity = findActivity(context) ?: return
+            val resolved = if (nativeMessage != null) {
+                messageDetails(nativeMessage, details.type, includeContent = true)
+            } else {
+                details
+            }
+            val msgId = when {
+                resolved.id > 0L -> resolved.id
+                nativeMessage != null -> runCatching { HchatExtraMessageResolver.messageId(nativeMessage) }.getOrDefault(0L)
+                else -> 0L
+            }
+            val raw = resolved.content.ifBlank { resolved.body }.ifBlank { "（无内容）" }
+            val night = (activity.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val content = TextView(activity).apply {
+                text = raw
+                textSize = 13f
+                setTextColor(if (night) 0xFFE6E6E6.toInt() else 0xFF111111.toInt())
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(32, 24, 32, 24)
+            }
+            val scroll = ScrollView(activity).apply { addView(content) }
+            AlertDialog.Builder(activity)
+                .setTitle("消息详情")
+                .setView(scroll)
+                .setNeutralButton("编辑") { dialog, _ ->
+                    dialog.dismiss()
+                    openEditMessageDialog(activity, msgId, nativeMessage)
+                }
+                .setNegativeButton("复制") { dialog, _ ->
+                    copyMessageDetails(activity, raw)
+                    dialog.dismiss()
+                }
+                .setPositiveButton("关闭", null)
+                .show()
+        }.onFailure { logger("打开消息详情失败", it) }
+    }
+
+    private fun copyMessageDetails(activity: Activity, text: String) {
+        runCatching {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            clipboard.setPrimaryClip(ClipData.newPlainText("消息详情", text))
+            Toast.makeText(activity, "已复制", Toast.LENGTH_SHORT).show()
+        }.onFailure { logger("复制消息详情失败", it) }
+    }
+
+    private fun openEditMessageDialog(activity: Activity, msgId: Long, nativeMessage: Any?) {
+        runCatching {
+            if (msgId <= 0L) {
+                Toast.makeText(activity, "消息不可修改", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val editable = EditMessageRepository.editableMessage(activity, msgId)
+            if (editable == null) {
+                Toast.makeText(activity, "消息不可修改", Toast.LENGTH_SHORT).show()
+                return
+            }
+            EditMessageMiuixDialog.show(
+                activity = activity,
+                message = editable,
+                onSave = { reply, quoted ->
+                    val update = EditMessageRepository.saveWithResult(activity, editable.msgId, reply, quoted, nativeMessage)
+                    Toast.makeText(
+                        activity,
+                        when {
+                            !update.success -> "修改失败"
+                            update.requiresReload -> "已修改，退出重进聊天后生效"
+                            else -> "已修改"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    update.success
+                },
+                onRestore = {
+                    val update = EditMessageRepository.restoreWithResult(activity, editable.msgId, nativeMessage)
+                    update.success
+                }
+            )
+        }.onFailure { logger("打开修改聊天记录失败", it) }
+    }
+
+    private fun findActivity(context: Context): Activity? {
+        var current: Context? = context
+        while (current is android.content.ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
+    }
+
     private fun insertMessageDetailsLabel(
         root: View,
         nativeTimeLabel: TextView?,
@@ -572,8 +670,18 @@ private class HchatExtraHooker(
             ?: TextView(nativeTimeLabel?.context ?: root.context).also {
                 it.tag = TAG_MESSAGE_DETAILS_VIEW
             }
-        // 时间标签不再承载"点击查看详情"，避免拦截消息行的点击与长按。
-        if (label.isClickable) {
+        // 点击时间标签查看消息详情；关闭该选项时不拦截点击，避免影响消息行。
+        if (enabled(HchatExtraSettings.KEY_MESSAGE_DETAILS_CLICK, HchatExtraSettings.DEFAULT_MESSAGE_DETAILS_CLICK)) {
+            label.isClickable = true
+            label.setOnClickListener { anchor ->
+                val binding = MessageDetailsBindingRegistry.get(label)
+                showMessageDetailsDialog(
+                    anchor.context,
+                    binding?.details ?: details,
+                    binding?.nativeMessage ?: nativeMessage
+                )
+            }
+        } else if (label.isClickable) {
             label.setOnClickListener(null)
             label.isClickable = false
         }

@@ -21,6 +21,7 @@ object HchatExtraSettings {
     const val KEY_MESSAGE_DETAILS_MARGIN_BOTTOM = "message_details_margin_bottom"
     const val KEY_MESSAGE_DETAILS_TEXT_SIZE = "message_details_text_size"
     const val KEY_MESSAGE_DETAILS_FORMAT_CONTENT = "message_details_format_content"
+    const val KEY_MESSAGE_DETAILS_CLICK = "message_details_click"
     const val KEY_RED_PACKET_DETAILS = "red_packet_details_enable"
     const val KEY_SKIP_WEB_RISK = "skip_web_risk_enable"
 
@@ -41,6 +42,7 @@ object HchatExtraSettings {
     const val MESSAGE_DETAILS_TEXT_SIZE_MIN = 8
     const val MESSAGE_DETAILS_TEXT_SIZE_MAX = 16
     const val DEFAULT_MESSAGE_DETAILS_FORMAT_CONTENT = false
+    const val DEFAULT_MESSAGE_DETAILS_CLICK = true
     const val DEFAULT_RED_PACKET_DETAILS = false
     const val DEFAULT_SKIP_WEB_RISK = false
 
