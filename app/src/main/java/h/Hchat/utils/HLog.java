@@ -1,6 +1,11 @@
 package h.Hchat.utils;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 模块日志入口。
@@ -8,12 +13,17 @@ import java.io.File;
  * 迁移 libxposed 102 时，运行时不再有 XposedBridge，因此日志改为：
  * - 由入口注册 Sink（102 走 module.log，legacy 走 XposedBridge）；
  * - 未注册时回落 legacy 实现。
+ *
+ * 日志保留策略：不限条数，内存与文件都只保留最近 2 天。
  */
 public final class HLog {
     public static final String PREFS_NAME = "Hchat_log";
     public static final String KEY_ENABLED = "module_log_enabled";
-    private static final int MAX_BUFFERED_LOGS = 4000;
+    private static final long RETENTION_MS = 2L * 24L * 60L * 60L * 1000L;
     private static final int MAX_ENTRY_CHARS = 12000;
+    private static final String LOG_PREFIX = "hchat-";
+    private static final String LEGACY_CURRENT = "current.log";
+    private static final String LEGACY_PREVIOUS = "previous.log";
 
     public interface Sink {
         void log(String message, Throwable throwable);
@@ -22,24 +32,26 @@ public final class HLog {
     private static volatile Sink sink;
     private static volatile Boolean enabledOverride;
     private static final java.util.ArrayDeque<String> BUFFER = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<Long> BUFFER_TIME = new java.util.ArrayDeque<>();
     private static final java.text.SimpleDateFormat TIME_FORMAT =
-            new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
-    private static final long MAX_LOG_FILE_BYTES = 4L * 1024L * 1024L;
+            new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+    private static final java.text.SimpleDateFormat DAY_FORMAT =
+            new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+    private static final long MAX_LOG_FILE_BYTES = 16L * 1024L * 1024L;
     private static final int MAX_FILE_QUEUE = 4096;
 
     private static File logDirectory;
     private static File currentLogFile;
-    private static File previousLogFile;
     private static volatile java.io.BufferedWriter logWriter;
     private static final java.util.ArrayDeque<String> PENDING_FILE =
             new java.util.ArrayDeque<>();
-    private static final java.util.concurrent.ArrayBlockingQueue<String> FILE_QUEUE =
-            new java.util.concurrent.ArrayBlockingQueue<>(MAX_FILE_QUEUE);
+    private static final ArrayBlockingQueue<String> FILE_QUEUE =
+            new ArrayBlockingQueue<>(MAX_FILE_QUEUE);
     private static final Object FILE_LOCK = new Object();
     private static volatile Thread fileWriterThread;
     private static volatile boolean fileWriterRunning;
-    private static final java.util.concurrent.ConcurrentHashMap<String, Long> RATE_LIMITS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> RATE_LIMITS =
+            new ConcurrentHashMap<>();
 
     private HLog() {
     }
@@ -48,7 +60,7 @@ public final class HLog {
         sink = newSink;
     }
 
-    /** 设置落盘目录；首次调用时把上一次进程的 current.log 轮转为 previous.log。 */
+    /** 设置落盘目录；清理超过 2 天的日志并打开当天文件。 */
     public static synchronized void setLogDirectory(File directory) {
         if (directory == null) return;
         if (logDirectory != null && logDirectory.equals(directory)) return;
@@ -58,18 +70,12 @@ public final class HLog {
         logDirectory = directory;
         try {
             directory.mkdirs();
-            currentLogFile = new File(directory, "current.log");
-            previousLogFile = new File(directory, "previous.log");
-            if (currentLogFile.exists()) {
-                previousLogFile.delete();
-                currentLogFile.renameTo(previousLogFile);
-            }
-            openLogWriter();
+            pruneOldLogFilesLocked(null);
+            openLogWriterLocked(false);
             flushPendingFileLocked();
             startFileWriterLocked();
         } catch (Throwable ignored) {
             currentLogFile = null;
-            previousLogFile = null;
             logWriter = null;
         }
     }
@@ -81,35 +87,100 @@ public final class HLog {
         }
     }
 
+    /** 上次进程/最近一份其他日志的尾部，便于导出排查。 */
     public static synchronized String readPreviousProcessLogs() {
-        if (previousLogFile == null || !previousLogFile.isFile()) return "";
-        return readTextLimited(previousLogFile, 512 * 1024);
+        File directory = logDirectory;
+        if (directory == null) return "";
+        File newest = null;
+        File[] files = directory.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (!file.isFile() || !isLogFile(file)) continue;
+                if (currentLogFile != null && file.equals(currentLogFile)) continue;
+                if (newest == null || file.lastModified() > newest.lastModified()) newest = file;
+            }
+        }
+        return newest == null ? "" : readTextTailLimited(newest, 512 * 1024);
     }
 
-    private static String readTextLimited(File file, int limit) {
-        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
-            byte[] data = new byte[Math.min(limit, (int) Math.max(0, file.length()))];
-            int offset = 0;
-            while (offset < data.length) {
-                int read = input.read(data, offset, data.length - offset);
-                if (read <= 0) break;
-                offset += read;
-            }
-            return new String(data, 0, offset, java.nio.charset.StandardCharsets.UTF_8);
+    private static boolean isLogFile(File file) {
+        String name = file.getName();
+        return name.endsWith(".log");
+    }
+
+    private static String readTextTailLimited(File file, int limit) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "r")) {
+            long length = raf.length();
+            int size = (int) Math.min(limit, length);
+            byte[] data = new byte[size];
+            raf.seek(length - size);
+            raf.readFully(data);
+            return new String(data, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Throwable ignored) {
             return "";
         }
     }
 
-    private static void openLogWriter() {
-        if (currentLogFile == null) return;
+    private static String dayString(long time) {
+        synchronized (DAY_FORMAT) {
+            return DAY_FORMAT.format(new java.util.Date(time));
+        }
+    }
+
+    private static String currentDay() {
+        return dayString(System.currentTimeMillis());
+    }
+
+    private static File nextPartFileLocked(String day) {
+        int maxPart = -1;
+        long maxModified = 0L;
+        File[] files = logDirectory.listFiles();
+        if (files != null) {
+            String prefix = LOG_PREFIX + day + "-";
+            for (File file : files) {
+                String name = file.getName();
+                if (!name.startsWith(prefix) || !name.endsWith(".log")) continue;
+                String partText = name.substring(prefix.length(), name.length() - 4);
+                try {
+                    int part = Integer.parseInt(partText);
+                    if (part > maxPart) {
+                        maxPart = part;
+                        maxModified = file.lastModified();
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        if (maxPart >= 0) {
+            File existing = new File(logDirectory, LOG_PREFIX + day + "-" + maxPart + ".log");
+            if (existing.isFile() && existing.length() < MAX_LOG_FILE_BYTES) return existing;
+            return new File(logDirectory, LOG_PREFIX + day + "-" + (maxPart + 1) + ".log");
+        }
+        return new File(logDirectory, LOG_PREFIX + day + "-0.log");
+    }
+
+    private static void openLogWriterLocked(boolean forceNewPart) {
+        if (logDirectory == null) return;
         try {
+            pruneOldLogFilesLocked(currentLogFile);
+            currentLogFile = forceNewPart ? newFileForTodayLocked() : nextPartFileLocked(currentDay());
             logWriter = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
                     new java.io.FileOutputStream(currentLogFile, true),
                     java.nio.charset.StandardCharsets.UTF_8));
         } catch (Throwable ignored) {
             logWriter = null;
         }
+    }
+
+    private static File newFileForTodayLocked() {
+        String day = currentDay();
+        int part = 0;
+        File candidate;
+        do {
+            candidate = new File(logDirectory, LOG_PREFIX + day + "-" + part + ".log");
+            part++;
+        } while (candidate.exists() && candidate.length() >= MAX_LOG_FILE_BYTES);
+        return candidate;
     }
 
     private static void closeLogWriter() {
@@ -125,11 +196,32 @@ public final class HLog {
     private static void rotateLogFileLocked() {
         closeLogWriter();
         try {
-            if (previousLogFile != null) previousLogFile.delete();
-            if (currentLogFile != null) currentLogFile.renameTo(previousLogFile);
-            openLogWriter();
+            openLogWriterLocked(true);
         } catch (Throwable ignored) {
             logWriter = null;
+        }
+    }
+
+    /** 删除超过 2 天的日志文件；skip 为当前打开的文件。 */
+    private static void pruneOldLogFilesLocked(File skip) {
+        if (logDirectory == null) return;
+        long cutoff = System.currentTimeMillis() - RETENTION_MS;
+        File[] files = logDirectory.listFiles();
+        if (files == null) return;
+        List<File> removed = new ArrayList<>();
+        for (File file : files) {
+            if (!file.isFile()) continue;
+            String name = file.getName();
+            boolean known = isLogFile(file) || name.equals(LEGACY_CURRENT) || name.equals(LEGACY_PREVIOUS);
+            if (!known) continue;
+            if (skip != null && file.equals(skip)) continue;
+            if (file.lastModified() < cutoff) removed.add(file);
+        }
+        for (File file : removed) {
+            try {
+                file.delete();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -159,6 +251,10 @@ public final class HLog {
                 synchronized (FILE_LOCK) {
                     if (logWriter == null) break;
                     try {
+                        if (currentLogFile == null || !currentLogFile.getName()
+                                .startsWith(LOG_PREFIX + currentDay() + "-")) {
+                            rotateLogFileLocked();
+                        }
                         for (String text : batch) {
                             logWriter.write(text);
                             logWriter.newLine();
@@ -304,9 +400,15 @@ public final class HLog {
         if (text.length() > MAX_ENTRY_CHARS) {
             text = text.substring(0, MAX_ENTRY_CHARS) + "\n...日志已截断";
         }
+        long now = System.currentTimeMillis();
+        long cutoff = now - RETENTION_MS;
         synchronized (BUFFER) {
             BUFFER.addLast(text);
-            while (BUFFER.size() > MAX_BUFFERED_LOGS) BUFFER.removeFirst();
+            BUFFER_TIME.addLast(now);
+            while (!BUFFER_TIME.isEmpty() && BUFFER_TIME.peekFirst() < cutoff) {
+                BUFFER_TIME.removeFirst();
+                BUFFER.removeFirst();
+            }
         }
         appendToFile(text);
     }
@@ -327,7 +429,6 @@ public final class HLog {
         FILE_QUEUE.clear();
         PENDING_FILE.clear();
         currentLogFile = null;
-        previousLogFile = null;
         logDirectory = null;
     }
 
@@ -351,13 +452,21 @@ public final class HLog {
     public static synchronized void clearLogs() {
         synchronized (BUFFER) {
             BUFFER.clear();
+            BUFFER_TIME.clear();
         }
         stopFileWriterLocked();
         closeLogWriter();
         FILE_QUEUE.clear();
         try {
-            if (currentLogFile != null) currentLogFile.delete();
-            openLogWriter();
+            if (logDirectory != null) {
+                File[] files = logDirectory.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file.isFile() && isLogFile(file)) file.delete();
+                    }
+                }
+            }
+            openLogWriterLocked(false);
             startFileWriterLocked();
         } catch (Throwable ignored) {
         }

@@ -642,7 +642,7 @@ internal fun CrashReportMiuixPage(
                 SettingsCard {
                     ActionRow(
                         title = "导出 Hchat 日志",
-                        summary = "导出 Hchat 模块日志（当前 ${HLog.bufferedCount()} 条），含上次进程日志与全部崩溃记录"
+                        summary = "导出 Hchat 模块日志（当前 ${HLog.bufferedCount()} 条，保留最近 2 天），含上次进程日志与全部崩溃记录"
                     ) {
                         HchatLogExporter.export(context)
                             .onSuccess { result ->
