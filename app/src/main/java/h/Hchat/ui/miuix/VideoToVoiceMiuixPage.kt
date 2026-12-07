@@ -1,17 +1,16 @@
 package h.Hchat.ui.miuix
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import android.content.SharedPreferences
-import androidx.compose.runtime.remember
 import h.Hchat.hooks.items.videotovoice.VideoToVoiceSettings
-import androidx.compose.foundation.layout.fillMaxWidth
 import h.Hchat.ui.FeatureSettingsProvider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -28,14 +27,13 @@ internal fun VideoToVoiceMiuixPage(
         title = provider.title(),
         largeTitle = provider.title(),
         scrollBehavior = scrollBehavior,
-        onBack = onBack,
-        bottomBar = { BottomActionBar("返回", onBack) }
+        onBack = onBack
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 84.dp
+                bottom = padding.calculateBottomPadding() + 24.dp
             )
         ) {
             item { SmallTitle(text = "开关") }
@@ -53,27 +51,23 @@ internal fun VideoToVoiceMiuixPage(
             item { SmallTitle(text = "使用方法") }
             item {
                 SettingsCard {
-                    ActionRow(
-                        title = "长按视频消息",
-                        summary = "在聊天里长按一条视频消息，选择「转语音发送」"
-                    ) {}
-                    ActionRow(
-                        title = "自动转换并发送",
-                        summary = "提取视频里的声音转成微信语音，然后选择发送对象"
-                    ) {}
+                    InfoRow(label = "1. 长按视频消息", value = "选择「转语音发送」")
+                    InfoRow(label = "2. 选择发送对象", value = "支持搜索好友/群聊")
+                    InfoRow(label = "3. 自动转换", value = "提取声音并发送语音")
                 }
             }
             item { SmallTitle(text = "限制") }
             item {
                 SettingsCard {
-                    ActionRow(
-                        title = "时长限制",
-                        summary = "微信语音最长 60 秒，超过 60 秒的视频会提示无法转换"
-                    ) {}
-                    ActionRow(
-                        title = "视频文件",
-                        summary = "需要视频已保存在本机；未下载的视频请先播放一次再试"
-                    ) {}
+                    InfoRow(label = "语音时长", value = "最长 60 秒")
+                    InfoRow(label = "视频文件", value = "需已保存在本机")
+                }
+            }
+            item { SmallTitle(text = "说明") }
+            item {
+                SettingsCard {
+                    InfoRow(label = "超过 60 秒", value = "会提示无法转换")
+                    InfoRow(label = "未下载视频", value = "先播放一次再试")
                 }
             }
         }

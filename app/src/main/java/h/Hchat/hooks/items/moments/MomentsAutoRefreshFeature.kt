@@ -11,8 +11,6 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 class MomentsAutoRefreshFeature : BaseFeature() {
-    private var runtime: MomentsAutoRefreshRuntime? = null
-
     override fun featureId(): String = ID
 
     override fun name(): String = "朋友圈自动刷新"
@@ -22,25 +20,48 @@ class MomentsAutoRefreshFeature : BaseFeature() {
     }
 
     override fun onFeatureInstall(context: FeatureContext) {
-        runtime = MomentsAutoRefreshRuntime(context, ::logError)
         DexInstallScheduler.schedule(
             "$ID:runtime",
             name(),
             DexInstallScheduler.Stage.WARMUP
         ) {
-            val current = runtime ?: return@schedule false
-            current.start()
+            startSharedRuntime(context, ::logError)
             true
         }
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {
-        runtime?.destroy()
-        runtime = null
+        stopSharedRuntime()
     }
 
     companion object {
         const val ID = "moments_auto_refresh"
+
+        @Volatile
+        private var sharedRuntime: MomentsAutoRefreshRuntime? = null
+
+        /** 朋友圈通知/自动转发依赖此刷新；调用时确保内部开关已开启并启动运行时。 */
+        fun ensureRunning(context: FeatureContext, logger: (String, Throwable?) -> Unit) {
+            val prefs = HchatStorage.preferences(context.hostContext(), MomentsAutoRefreshSettings.PREFS_NAME)
+            if (!prefs.getBoolean(MomentsAutoRefreshSettings.KEY_ENABLE, false)) {
+                prefs.edit().putBoolean(MomentsAutoRefreshSettings.KEY_ENABLE, true).apply()
+            }
+            startSharedRuntime(context, logger)
+        }
+
+        private fun startSharedRuntime(context: FeatureContext, logger: (String, Throwable?) -> Unit) {
+            synchronized(this) {
+                if (sharedRuntime != null) return
+                sharedRuntime = MomentsAutoRefreshRuntime(context, logger).also { it.start() }
+            }
+        }
+
+        private fun stopSharedRuntime() {
+            synchronized(this) {
+                sharedRuntime?.destroy()
+                sharedRuntime = null
+            }
+        }
     }
 }
 

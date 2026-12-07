@@ -44,6 +44,11 @@ class MomentsAutoForwardFeature : BaseFeature() {
 
     override fun onFeatureInstall(context: FeatureContext) {
         runtime = MomentsAutoForwardRuntime(context, ::logError).also { it.start() }
+        if (HchatStorage.preferences(context.hostContext(), MomentsAutoForwardSettings.PREFS_NAME)
+                .getBoolean(MomentsAutoForwardSettings.KEY_ENABLE, MomentsAutoForwardSettings.DEFAULT_ENABLE)
+        ) {
+            MomentsAutoRefreshFeature.ensureRunning(context, ::logError)
+        }
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {

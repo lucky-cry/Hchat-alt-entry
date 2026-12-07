@@ -37,11 +37,17 @@ internal object ConversationGroupRowMenuPopup {
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
 
+        val night = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val cardColor = if (night) 0xFF2C2C2C.toInt() else Color.WHITE
+        val textColor = if (night) 0xFFE6E6E6.toInt() else Color.rgb(25, 25, 25)
+        val dividerColor = if (night) 0xFF3A3A3A.toInt() else Color.rgb(238, 238, 238)
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
-                setColor(Color.WHITE)
+                setColor(cardColor)
             }
             elevation = dp(6).toFloat()
         }
@@ -51,7 +57,7 @@ internal object ConversationGroupRowMenuPopup {
                 text = label
                 textSize = 16f
                 gravity = Gravity.CENTER
-                setTextColor(Color.rgb(25, 25, 25))
+                setTextColor(textColor)
                 isClickable = true
                 setOnClickListener {
                     popupRef.dismiss()
@@ -59,7 +65,7 @@ internal object ConversationGroupRowMenuPopup {
                 }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ITEM_HEIGHT_DP)))
             if (index != labels.lastIndex) {
-                card.addView(View(activity).apply { setBackgroundColor(Color.rgb(238, 238, 238)) },
+                card.addView(View(activity).apply { setBackgroundColor(dividerColor) },
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
             }
         }

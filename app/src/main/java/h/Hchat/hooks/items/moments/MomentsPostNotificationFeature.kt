@@ -44,6 +44,11 @@ class MomentsPostNotificationFeature : BaseFeature() {
 
     override fun onFeatureInstall(context: FeatureContext) {
         runtime = MomentsPostNotificationRuntime(context, ::logError).also { it.start() }
+        if (HchatStorage.preferences(context.hostContext(), MomentsPostNotificationSettings.PREFS_NAME)
+                .getBoolean(MomentsPostNotificationSettings.KEY_ENABLE, false)
+        ) {
+            MomentsAutoRefreshFeature.ensureRunning(context, ::logError)
+        }
     }
 
     override fun onFeatureDestroy(context: FeatureContext) {
