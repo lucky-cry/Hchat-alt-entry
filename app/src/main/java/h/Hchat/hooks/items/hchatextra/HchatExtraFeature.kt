@@ -561,7 +561,12 @@ private class HchatExtraHooker(
                 nativeMessage != null -> runCatching { HchatExtraMessageResolver.messageId(nativeMessage) }.getOrDefault(0L)
                 else -> 0L
             }
-            val raw = resolved.content.ifBlank { resolved.body }.ifBlank { "（无内容）" }
+            val rawContent = resolved.content.ifBlank { resolved.body }
+            val raw = when {
+                rawContent.isBlank() -> "（无内容）"
+                rawContent.trimStart().startsWith("<") -> rawContent
+                else -> buildTextMessageXml(resolved, msgId, rawContent)
+            }
             val night = (activity.resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -588,6 +593,24 @@ private class HchatExtraHooker(
                 .setPositiveButton("关闭", null)
                 .show()
         }.onFailure { logger("打开消息详情失败", it) }
+    }
+
+    /** 文字消息没有 XML 原文，按微信消息结构包装展示。 */
+    private fun buildTextMessageXml(details: MessageDetails, msgId: Long, content: String): String {
+        fun escape(value: String): String = value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        return buildString {
+            append("<msg>\n")
+            append("  <type>").append(details.type).append("</type>\n")
+            if (msgId > 0L) append("  <msgId>").append(msgId).append("</msgId>\n")
+            if (details.createTime > 0L) append("  <createTime>").append(details.createTime).append("</createTime>\n")
+            if (details.talker.isNotBlank()) append("  <talker>").append(escape(details.talker)).append("</talker>\n")
+            if (details.sender.isNotBlank()) append("  <sender>").append(escape(details.sender)).append("</sender>\n")
+            append("  <content>").append(escape(content)).append("</content>\n")
+            append("</msg>")
+        }
     }
 
     private fun copyMessageDetails(activity: Activity, text: String) {
