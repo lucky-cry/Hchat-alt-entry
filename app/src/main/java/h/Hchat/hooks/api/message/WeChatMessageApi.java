@@ -299,6 +299,10 @@ public final class WeChatMessageApi {
     }
 
     public boolean revoke(long msgId) {
+        try {
+            if (dexFinder != null && dexFinder.revokeMsgCtor == null) dexFinder.resolveRevokeMsgApi();
+        } catch (Throwable ignored) {
+        }
         if (msgId <= 0L) {
             log("撤回消息失败: msgId无效");
             return false;
@@ -346,6 +350,10 @@ public final class WeChatMessageApi {
     }
 
     public boolean revokeNative(Object nativeMessage) {
+        try {
+            if (dexFinder != null && dexFinder.revokeMsgCtor == null) dexFinder.resolveRevokeMsgApi();
+        } catch (Throwable ignored) {
+        }
         if (nativeMessage == null) {
             log("撤回消息失败: 原生消息对象为空");
             return false;

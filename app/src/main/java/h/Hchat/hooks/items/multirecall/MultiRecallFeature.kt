@@ -15,6 +15,7 @@ import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.preferences.HchatStorage
+import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.lang.reflect.Method
 import java.util.Collections
@@ -88,16 +89,19 @@ private class MultiRecallHooker(
         if (!isEnabled()) return
         val menuItem = param.args?.getOrNull(0) as? MenuItem ?: return
         if (menuItem.itemId != MENU_ITEM_ID) return
+        HLog.d("[Hchat:MultiRecall] click menu: item=" + menuItem.title)
 
         val activity = currentActivity()
         val selected = MultiSelectMessageResolver.resolve(param.thisObject)
         val messages = recallMessages(selected)
+        HLog.d("[Hchat:MultiRecall] selected=" + selected.size + " recallable=" + (messages?.size ?: -1))
         if (messages == null) {
             toast(activity, if (selected.isEmpty()) "未找到选中的消息" else "只能批量撤回自己发送的消息")
             param.result = null
             return
         }
         val exitTarget = MultiSelectMessageUi.resolveExitTarget(param.thisObject, exitMethod, logger)
+        HLog.d("[Hchat:MultiRecall] exitTarget=" + (exitTarget != null))
         if (exitTarget == null) {
             toast(activity, "无法退出多选状态，请稍后重试")
             param.result = null
@@ -105,15 +109,18 @@ private class MultiRecallHooker(
         }
         val sender = WeChatApis.message().sender()
         val success = messages.count { message ->
-            runCatching { sender?.revokeNative(message) == true }
-                .onFailure { logger("批量撤回消息异常: msgId=${messageId(message)}", it) }
+            val msgId = messageId(message)
+            val ok = runCatching { sender?.revokeNative(message) == true }
+                .onFailure { logger("批量撤回消息异常: msgId=" + msgId, it) }
                 .getOrDefault(false)
+            HLog.d("[Hchat:MultiRecall] revoke msgId=" + msgId + " ok=" + ok)
+            ok
         }
-        toast(activity, "已发起撤回 $success/${messages.size} 条消息")
+        HLog.d("[Hchat:MultiRecall] done success=" + success + "/" + messages.size)
+        toast(activity, "已发起撤回 " + success + "/" + messages.size + " 条消息")
         exitTarget.exit(logger)
         param.result = null
     }
-
     private fun recallMessages(messages: List<Any>): List<Any>? {
         if (messages.isEmpty()) return null
         val ids = messages.map { message ->

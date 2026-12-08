@@ -3222,8 +3222,11 @@ public class DexFinder {
     }
 
     public void resolveRevokeMsgApi() {
-        if (ensureSnapshotLoaded()) return;
+        ensureSnapshotLoaded();
         try {
+            if (localMessageClass == null) {
+                localMessageClass = detectLocalMessageClass();
+            }
             if (revokeMsgCtor == null) {
                 revokeMsgCtor = findRevokeMsgCtor(revokeMsgClass);
             }
@@ -3240,17 +3243,62 @@ public class DexFinder {
                             {"NetSceneRevokeMsg"}
                     });
             for (Class<?> candidate : candidates) {
-                Constructor<?> ctor = findRevokeMsgCtor(candidate);
+                Constructor<?> ctor = findRevokeMsgCtorRelaxed(candidate);
                 if (ctor == null) continue;
                 revokeMsgClass = candidate;
-                revokeMsgCtor = ctor;
+                revokeMsgCtor = KavaReflector.accessible(ctor);
+                if (localMessageClass == null) {
+                    localMessageClass = ctor.getParameterTypes()[0];
+                }
                 break;
             }
-            DexFinderLog.detail(VERBOSE, "撤回消息API: "
-                    + (revokeMsgClass != null ? revokeMsgClass.getName() : "null"));
+            if (revokeMsgCtor != null) {
+                h.Hchat.utils.HLog.i(TAG + " 撤回消息API: " + revokeMsgClass.getName()
+                        + " local=" + localMessageClass.getName());
+            } else {
+                h.Hchat.utils.HLog.e(TAG + " 撤回消息API未解析: candidates=" + candidates.size()
+                        + " revokeClass=" + (revokeMsgClass != null ? revokeMsgClass.getName() : "null")
+                        + " local=" + (localMessageClass != null ? localMessageClass.getName() : "null"));
+            }
         } catch (Throwable e) {
             h.Hchat.utils.HLog.e(TAG + " resolveRevokeMsgApi 失败: " + e.getMessage(), e);
         }
+    }
+
+    /** 缓存可能缺失本地消息类；从其它已解析入口或消息存储类里反推。 */
+    private Class<?> detectLocalMessageClass() {
+        try {
+            if (localMessageInsertMethod != null && localMessageInsertMethod.getParameterTypes().length > 0) {
+                Class<?> candidate = localMessageInsertMethod.getParameterTypes()[0];
+                if (isLocalMessageClass(candidate)) return candidate;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private boolean isLocalMessageClass(Class<?> clazz) {
+        return clazz != null && clazz.getName().startsWith("com.tencent.mm.storage.");
+    }
+
+    /** 不依赖 localMessageClass 的撤回构造函数识别，并可从参数反推本地消息类。 */
+    private Constructor<?> findRevokeMsgCtorRelaxed(Class<?> clazz) {
+        if (clazz == null) return null;
+        for (Constructor<?> ctor : KavaReflector.declaredConstructors(clazz)) {
+            Class<?>[] params = ctor.getParameterTypes();
+            if (params.length != 3) continue;
+            if (params[1] != String.class || params[2] != String.class) continue;
+            if (params[0].isPrimitive()) continue;
+            if (localMessageClass != null) {
+                if (params[0].isAssignableFrom(localMessageClass)
+                        || localMessageClass.isAssignableFrom(params[0])) {
+                    return ctor;
+                }
+                continue;
+            }
+            if (isLocalMessageClass(params[0])) return ctor;
+        }
+        return null;
     }
 
     public void resolveUploadDeviceStepApi() {
