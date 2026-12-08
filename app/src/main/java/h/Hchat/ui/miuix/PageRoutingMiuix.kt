@@ -248,6 +248,7 @@ import h.Hchat.hooks.items.conversationgroup.ConversationGroupStore
 import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
 import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
 import h.Hchat.hooks.items.chatmenulayout.ChatMenuLayoutFeature
+import h.Hchat.hooks.items.friendremark.FriendRemarkFeature
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.stepmodify.StepModifyFeature
 import h.Hchat.hooks.items.videotovoice.VideoToVoiceFeature
@@ -749,6 +750,7 @@ internal fun FeatureSettingsPage(
         VoiceCountdownFeature.ID -> VoiceCountdownMiuixPage(context, provider, onBack)
         ChatToolbarFeature.ID -> ChatToolbarMiuixPage(context, provider, onBack)
         ChatMenuLayoutFeature.ID -> ChatMenuLayoutMiuixPage(context, provider, onBack)
+        FriendRemarkFeature.ID -> FriendRemarkMiuixPage(context, provider, onBack)
         StepModifyFeature.ID -> StepModifyMiuixPage(context, provider, onBack)
         VideoToVoiceFeature.ID -> VideoToVoiceMiuixPage(context, provider, onBack)
         CustomNotificationFeature.ID -> CustomNotificationMiuixPage(context, provider, onBack)

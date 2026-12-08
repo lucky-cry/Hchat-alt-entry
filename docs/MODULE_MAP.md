@@ -7,6 +7,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `anti_recall` | 防撤回 | `AntiRecallFeature` |  | `AntiRecallSettingsProvider` | `AntiRecallMiuixPage` | `AntiRecallLocators` |
 | `audio_transform` | 音频转换 | `AudioTransformFeature` |  | `AudioTransformSettingsProvider` | `AudioTransformMiuixPages` |  |
+| `auto_friend_remark` | 新好友自动备注 | `FriendRemarkFeature` | `FriendRemarkRuntime` | `FriendRemarkSettingsProvider` | `FriendRemarkMiuixPage` |  |
 | `auto_gift` | 自动抢礼物 | `AutoGiftFeature` |  | `GiftSettingsProvider` |  |  |
 | `auto_message_forward` | 消息自动转发 | `AutoMessageForwardFeature` | `AutoMessageForwardRuntime` | `AutoMessageForwardSettingsProvider` | `AutoMessageForwardMiuixPages` |  |
 | `auto_original_image` | 自动勾选原图 | `AutoOriginalImageFeature` |  | `AutoOriginalImageSettingsProvider` |  |  |
@@ -107,4 +108,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `101` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `102` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
