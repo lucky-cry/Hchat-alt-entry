@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import h.Hchat.hooks.api.core.WeChatApis
+import h.Hchat.hooks.api.message.WeChatRetransmitPayloadFactory
 import h.Hchat.hooks.api.model.WeChatMessage
 import h.Hchat.hooks.api.media.WeChatVideoApi
 import h.Hchat.hooks.api.media.WeChatModernVideoSender
@@ -269,15 +270,23 @@ class SelectedMessageModuleSender(
                 advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
                 return
             }
-            if (snapshot.retransmit != null) {
+            val payload = snapshot.retransmit ?: runCatching {
+                WeChatApis.messageStore()?.getMessageById(snapshot.msgId)?.let { stored ->
+                    WeChatRetransmitPayloadFactory.build(stored, snapshot.nativeMessage)
+                }
+            }.getOrNull()
+            if (payload != null) {
                 logger(
                     "视频静默发送失败，回退微信重发页: target=" + target +
                         " msgId=" + snapshot.msgId + " file=" + plan.source,
                     null
                 )
-                launchRetransmit(batch, snapshot, target, plan.source)
+                launchRetransmit(batch, snapshot.copy(retransmit = payload), target, plan.source)
                 return
             }
+            logger("视频静默发送失败且无重发载荷，跳过: msgId=" + snapshot.msgId, null)
+            advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+            return
         }
         val sent = runCatching {
             val messageApi = WeChatApis.message().sender() ?: WeChatApis.messages()

@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 205 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 206 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -133,6 +133,7 @@
 | `Hchat:moments_upload_tail` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsUploadTailFeature.kt |
 | `Hchat:MomentsAds` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/RemoveMomentsAdsFeature.kt |
 | `Hchat:multi_recall` | 1 | app/src/main/java/h/Hchat/hooks/items/multirecall/MultiRecallFeature.kt |
+| `Hchat:MultiRecall` | 1 | app/src/main/java/h/Hchat/hooks/items/multirecall/MultiRecallFeature.kt |
 | `Hchat:NativeLoader` | 1 | app/src/main/java/h/Hchat/loader/utils/NativeLibraryLoader.java |
 | `Hchat:NetQueue` | 1 | app/src/main/java/h/Hchat/hooks/api/net/WeChatNetworkDispatcher.java |
 | `Hchat:original_moments_upload` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/OriginalMomentsUploadFeature.kt |
