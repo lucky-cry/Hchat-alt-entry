@@ -260,6 +260,25 @@ class SelectedMessageModuleSender(
             return
         }
         val target = batch.targets[batch.targetIndex]
+        if (plan.type == 43 || plan.type == 62) {
+            val sentVideo = runCatching { sendVideo(target, plan.source) }
+                .onFailure { logger("视频静默发送异常: target=" + target, it) }
+                .getOrDefault(false)
+            if (sentVideo) {
+                batch.success++
+                advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                return
+            }
+            if (snapshot.retransmit != null) {
+                logger(
+                    "视频静默发送失败，回退微信重发页: target=" + target +
+                        " msgId=" + snapshot.msgId + " file=" + plan.source,
+                    null
+                )
+                launchRetransmit(batch, snapshot, target, plan.source)
+                return
+            }
+        }
         val sent = runCatching {
             val messageApi = WeChatApis.message().sender() ?: WeChatApis.messages()
             val mediaApi = WeChatApis.media()

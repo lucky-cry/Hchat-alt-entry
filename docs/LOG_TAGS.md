@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 202 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 203 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -118,6 +118,7 @@
 | `Hchat:MiniProgramSplashAds` | 1 | app/src/main/java/h/Hchat/hooks/items/miniprogramsplashad/SkipGlobalMiniProgramSplashAdsFeature.kt |
 | `Hchat:MiniProgramVideoAds` | 1 | app/src/main/java/h/Hchat/hooks/items/miniprogramvideoad/SkipMiniProgramVideoAdsFeature.kt |
 | `Hchat:MiuixSettings` | 1 | app/src/main/java/h/Hchat/ui/miuix/MiuixSettingsPage.kt |
+| `Hchat:ModernVideo` | 1 | app/src/main/java/h/Hchat/hooks/api/media/WeChatModernVideoSender.kt |
 | `Hchat:moments_auto_comment` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsAutoCommentFeature.kt |
 | `Hchat:moments_auto_forward` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsAutoForwardFeature.kt |
 | `Hchat:moments_auto_like` | 1 | app/src/main/java/h/Hchat/hooks/items/moments/MomentsAutoLikeFeature.kt |

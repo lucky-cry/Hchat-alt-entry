@@ -1,6 +1,7 @@
 package h.Hchat.hooks.api.media
 
 import h.Hchat.dexkit.DexMethodCache
+import h.Hchat.utils.HLog
 import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import java.io.File
@@ -40,19 +41,43 @@ internal class WeChatModernVideoSender(
 
     /** True indicates enqueue only, not delivery. Keep the source until the host finishes copying it. */
     fun send(talker: String, path: String): Boolean {
-        if (talker.isBlank() || !File(path).isFile || !prepare()) return false
+        if (talker.isBlank()) {
+            HLog.e("[Hchat:ModernVideo] skip: blank talker")
+            return false
+        }
+        if (!File(path).isFile) {
+            HLog.e("[Hchat:ModernVideo] skip: file missing " + path)
+            return false
+        }
+        if (!prepare()) {
+            HLog.e("[Hchat:ModernVideo] skip: prepare failed")
+            return false
+        }
         val api = bindings ?: return false
         return runCatching {
             val thumb = legacy.generateThumb(path, File(path).parentFile)
-            if (thumb.isNullOrBlank() || !File(thumb).isFile) return false
+            if (thumb.isNullOrBlank() || !File(thumb).isFile) {
+                HLog.e("[Hchat:ModernVideo] skip: thumb failed " + thumb)
+                return false
+            }
             val filename = api.filename.invoke(null, talker) as? String
-            if (filename.isNullOrBlank()) return false
+            if (filename.isNullOrBlank()) {
+                HLog.e("[Hchat:ModernVideo] skip: filename blank")
+                return false
+            }
             val element = api.element.newInstance(filename, path, thumb, false, 0, null, null, 0x60, null)
             val option = api.option.newInstance(api.gallery)
             val params = api.params.newInstance(talker, element, false, option)
-            val task = api.task.newInstance(params)
-            api.submit.invoke(api.owner, task)
+            val task = if (api.task.parameterCount == 1) {
+                api.task.newInstance(params)
+            } else {
+                api.task.newInstance(params, null)
+            }
+            val result = api.submit.invoke(api.owner, task)
+            HLog.d("[Hchat:ModernVideo] submit ok result=" + result)
             true
+        }.onFailure {
+            HLog.e("[Hchat:ModernVideo] send failed", it)
         }.getOrDefault(false)
     }
 
@@ -81,9 +106,15 @@ internal class WeChatModernVideoSender(
         val taskConstructors = bridge.findClassesByStrings(
             "MicroMsg.VideoMsg.SendVideoTask", "copy video file failed.target file path"
         ).mapNotNull(::load).distinct().flatMap { cls ->
-            cls.declaredConstructors.filter { it.parameterTypes.contentEquals(arrayOf(paramsClass)) }
+            cls.declaredConstructors.filter { constructor ->
+                val p = constructor.parameterTypes
+                p.isNotEmpty() && p[0] == paramsClass && p.size <= 2
+            }
         }
-        if (taskConstructors.size != 1) return null
+        if (taskConstructors.size != 1) {
+            HLog.e("[Hchat:ModernVideo] discover: task ctor count=" + taskConstructors.size)
+            return null
+        }
         val task = taskConstructors.single()
         val taskClass = task.declaringClass
         val submits = bridge.findMethodsByStrings("MicroMsg.video.VideoSendFeatureServicesendAsync only support SendVideoTask Type")
@@ -93,7 +124,10 @@ internal class WeChatModernVideoSender(
                         method.parameterTypes[0].isAssignableFrom(taskClass) && !Modifier.isStatic(method.modifiers)
                 }.orEmpty()
             }.distinctBy { it.toGenericString() }
-        if (submits.size != 1) return null
+        if (submits.size != 1) {
+            HLog.e("[Hchat:ModernVideo] discover: submit count=" + submits.size)
+            return null
+        }
         val filenames = bridge.findMethodsByStrings("yyMMddHHmmss", "@")
             .flatMap { info ->
                 load(info.className)?.declaredMethods?.filter { method ->
@@ -129,14 +163,18 @@ internal class WeChatModernVideoSender(
             (it as? Enum<*>)?.name == "FromGallery"
         } ?: return null
         val taskClass = task.declaringClass
-        if (!task.parameterTypes.contentEquals(arrayOf(params.declaringClass)) ||
+        if (task.parameterTypes.isEmpty() || task.parameterTypes[0] != params.declaringClass ||
+            task.parameterTypes.size > 2 ||
             submit.parameterCount != 1 || !submit.parameterTypes[0].isAssignableFrom(taskClass) ||
             Modifier.isStatic(submit.modifiers)
         ) return null
         val owners = submit.declaringClass.declaredFields.filter {
             Modifier.isStatic(it.modifiers) && it.type == submit.declaringClass
         }
-        if (owners.size != 1) return null
+        if (owners.size != 1) {
+            HLog.e("[Hchat:ModernVideo] bind: owner fields=" + owners.size)
+            return null
+        }
         if (!Modifier.isStatic(filename.modifiers) || filename.returnType != String::class.java ||
             !filename.parameterTypes.contentEquals(arrayOf(String::class.java))
         ) return null
