@@ -124,8 +124,14 @@ internal class WeChatModernVideoSender(
                         method.parameterTypes[0].isAssignableFrom(taskClass) && !Modifier.isStatic(method.modifiers)
                 }.orEmpty()
             }.distinctBy { it.toGenericString() }
-        if (submits.size != 1) {
-            HLog.e("[Hchat:ModernVideo] discover: submit count=" + submits.size)
+        val submitsWithOwner = submits.filter { method ->
+            method.declaringClass.declaredFields.any { field ->
+                Modifier.isStatic(field.modifiers) && field.type == method.declaringClass
+            }
+        }
+        val usableSubmits = if (submitsWithOwner.size == 1) submitsWithOwner else submits
+        if (usableSubmits.size != 1) {
+            HLog.e("[Hchat:ModernVideo] discover: submit count=" + submits.size + " withOwner=" + submitsWithOwner.size)
             return null
         }
         val filenames = bridge.findMethodsByStrings("yyMMddHHmmss", "@")
@@ -137,7 +143,7 @@ internal class WeChatModernVideoSender(
                 }.orEmpty()
             }.distinctBy { it.toGenericString() }
         if (filenames.size != 1) return null
-        return createBindings(params, task, submits.single(), filenames.single())
+        return createBindings(params, task, usableSubmits.single(), filenames.single())
     }
 
     private fun createBindings(

@@ -384,7 +384,21 @@ class SelectedMessageModuleSender(
                         }.onFailure {
                             logger("视频转发发送失败: target=$target", it)
                         }.getOrDefault(false)
-                        if (sent) batch.success++
+                        if (sent) {
+                            batch.success++
+                            advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
+                            return@post
+                        }
+                        if (snapshot.retransmit != null) {
+                            logger(
+                                "视频下载后静默发送失败，回退微信重发页: target=" + target +
+                                    " msgId=" + snapshot.msgId + " file=" + file.absolutePath,
+                                null
+                            )
+                            launchRetransmit(batch, snapshot, target, file.absolutePath)
+                            return@post
+                        }
+                        logger("视频下载后静默发送失败且无重发载荷，跳过: msgId=" + snapshot.msgId, null)
                         advanceTargets(batch, 1, ForwardSendPolicy.MIN_SEND_INTERVAL_MS)
                     }
                 }
