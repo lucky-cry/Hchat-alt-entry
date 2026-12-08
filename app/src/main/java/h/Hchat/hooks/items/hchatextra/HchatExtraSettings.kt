@@ -8,6 +8,7 @@ object HchatExtraSettings {
     private const val LEGACY_PREFS_NAME = "Hchat_wekit_port_config"
 
     const val KEY_GROUP_MEMBER_HISTORY = "group_member_history_enable"
+    const val KEY_GROUP_MEMBER_INVITER = "group_member_inviter_enable"
     const val KEY_MESSAGE_DETAILS = "message_details_enable"
     const val KEY_MESSAGE_DETAILS_LIGHT_BG = "message_details_light_bg"
     const val KEY_MESSAGE_DETAILS_LIGHT_TEXT = "message_details_light_text"
@@ -26,6 +27,7 @@ object HchatExtraSettings {
     const val KEY_SKIP_WEB_RISK = "skip_web_risk_enable"
 
     const val DEFAULT_GROUP_MEMBER_HISTORY = false
+    const val DEFAULT_GROUP_MEMBER_INVITER = true
     const val DEFAULT_MESSAGE_DETAILS = false
     const val DEFAULT_MESSAGE_DETAILS_LIGHT_BG = "#00000000"
     const val DEFAULT_MESSAGE_DETAILS_LIGHT_TEXT = "#FFFF0000"

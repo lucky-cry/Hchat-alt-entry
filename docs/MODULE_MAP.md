@@ -42,6 +42,7 @@
 | `finder_media_download` | 视频号媒体下载 | `FinderMediaDownloadFeature` |  | `FinderMediaDownloadSettingsProvider` |  |  |
 | `floating_shortcut_menu` | 悬浮快捷菜单 | `FloatingShortcutFeature` | `FloatingShortcutRuntime` | `FloatingShortcutFeature` | `FloatingShortcutMiuixPages` |  |
 | `game_emoji_result` | 指定骰子猜拳 | `GameEmojiFeature` |  | `GameEmojiSettingsProvider` | `GameEmojiMiuixPage` |  |
+| `group_at_highlight` | @高亮 | `GroupAtHighlightFeature` | `GroupAtHighlightRuntime` | `GroupAtHighlightSettingsProvider` |  |  |
 | `group_chat_label` | 群聊标签 | `GroupChatLabelFeature` | `QuickGroupChatLabelFeature` | `GroupChatLabelSettingsProvider` | `GroupChatLabelMiuixPages` |  |
 | `group_leave_monitor` | 进退群监控 | `GroupLeaveMonitorFeature` | `GroupLeaveMonitorRuntime` | `GroupLeaveMonitorSettingsProvider` | `GroupLeaveMonitorMiuixPages` |  |
 | `group_rename_monitor` | 改名监控 | `GroupRenameMonitorFeature` | `GroupRenameMonitorRuntime` | `GroupRenameMonitorSettingsProvider` |  |  |
@@ -108,4 +109,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `102` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `103` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

@@ -73,6 +73,7 @@ class HchatExtraFeature : BaseFeature() {
         HchatExtraSettings.migrateLegacyPreferences(context.hostContext())
         registerSettingsProvider(MessageDetailsSettingsProvider())
         registerSettingsProvider(GroupMemberHistorySettingsProvider())
+        registerSettingsProvider(GroupMemberInviterSettingsProvider())
         registerSettingsProvider(RedPacketDetailsSettingsProvider())
         registerSettingsProvider(SkipWebRiskSettingsProvider())
     }
@@ -304,8 +305,12 @@ private class HchatExtraHooker(
         KavaReflector.findMethodRecursive(clazz, "initView")?.let { method ->
             hooked = HchatExtraHookSupport.hookAfterOnce(method) { param ->
                 val activity = param.thisObject as? Activity ?: return@hookAfterOnce
-                if (!enabled(HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY, HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY)) return@hookAfterOnce
-                HchatExtraGroupHistory.installFromList(activity, context)
+                if (enabled(HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY, HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY)) {
+                    HchatExtraGroupHistory.installFromList(activity, context)
+                }
+                if (enabled(HchatExtraSettings.KEY_GROUP_MEMBER_INVITER, HchatExtraSettings.DEFAULT_GROUP_MEMBER_INVITER)) {
+                    HchatExtraGroupInviter.installFromList(activity, context)
+                }
             } || hooked
         }
         HchatExtraReflection.methodsRecursive(clazz).firstOrNull { it.name == "onPreferenceTreeClick" }?.let { method ->

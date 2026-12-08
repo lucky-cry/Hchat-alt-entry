@@ -115,6 +115,8 @@ import h.Hchat.hooks.items.textvoice.TextVoiceFeature
 import h.Hchat.hooks.items.typingreport.TypingReportBlockFeature
 import h.Hchat.hooks.items.voiceforward.VoiceForwardFeature
 import h.Hchat.hooks.items.hchatextra.GroupMemberHistorySettingsProvider
+import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightFeature
+import h.Hchat.hooks.items.hchatextra.GroupMemberInviterSettingsProvider
 import h.Hchat.hooks.items.hchatextra.MessageDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.RedPacketDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.SkipWebRiskSettingsProvider
@@ -323,7 +325,9 @@ internal fun featureSubSearchTerms(featureId: String): List<String> {
         MessageDetailsSettingsProvider.FEATURE_ID -> listOf(
             "消息显示时间", "消息显示详情", "消息详情", "消息时间", "消息类型", "时间格式", "时间颜色", "间距", "字体大小"
         )
+        GroupAtHighlightFeature.ID -> listOf("@高亮", "艾特高亮", "@我", "提到我", "群聊@", "@所有人")
         GroupMemberHistorySettingsProvider.FEATURE_ID -> listOf("历史发言记录", "群成员历史发言", "群成员资料")
+        GroupMemberInviterSettingsProvider.FEATURE_ID -> listOf("邀请人", "群成员邀请人", "谁邀请", "入群邀请")
         AtAllNotificationBlockFeature.ID -> listOf("屏蔽艾特所有人", "屏蔽@所有人", "艾特全体", "通知拦截")
         QuoteDeleteClearFeature.ID -> listOf("删除键清引用", "清除引用", "引用消息", "删除引用")
         EmojiCollectionLimitFeature.ID -> listOf("表情收藏", "收藏上限", "5000")

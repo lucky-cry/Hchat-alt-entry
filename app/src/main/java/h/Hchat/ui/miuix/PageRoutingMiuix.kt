@@ -504,10 +504,13 @@ import h.Hchat.hooks.items.typingreport.TypingReportBlockSettings
 import h.Hchat.hooks.items.voiceforward.VoiceForwardFeature
 import h.Hchat.hooks.items.voiceforward.VoiceForwardSettings
 import h.Hchat.hooks.items.hchatextra.GroupMemberHistorySettingsProvider
+import h.Hchat.hooks.items.hchatextra.GroupMemberInviterSettingsProvider
 import h.Hchat.hooks.items.hchatextra.MessageDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.RedPacketDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.SkipWebRiskSettingsProvider
 import h.Hchat.hooks.items.hchatextra.HchatExtraSettings
+import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightFeature
+import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightSettings
 import h.Hchat.hooks.items.voicepreview.VoicePreviewFeature
 import h.Hchat.hooks.items.voicepreview.VoicePreviewSettings
 import h.Hchat.media.AudioTransformBridge
@@ -717,12 +720,29 @@ internal fun FeatureSettingsPage(
             sp = HchatStorage.preferences(context, HchatExtraSettings.PREFS_NAME),
             onBack = onBack
         )
+        GroupAtHighlightFeature.ID -> HchatExtraToggleMiuixPage(
+            context = context,
+            provider = provider,
+            key = GroupAtHighlightSettings.KEY_ENABLE,
+            defaultValue = GroupAtHighlightSettings.DEFAULT_ENABLE,
+            summary = "开启后，群聊消息正文里的 @昵称 会以高亮色显示；仅影响显示，不改变消息内容。",
+            onBack = onBack,
+            useFeaturePrefs = true
+        )
         GroupMemberHistorySettingsProvider.FEATURE_ID -> HchatExtraToggleMiuixPage(
             context = context,
             provider = provider,
             key = HchatExtraSettings.KEY_GROUP_MEMBER_HISTORY,
             defaultValue = HchatExtraSettings.DEFAULT_GROUP_MEMBER_HISTORY,
             summary = "在群成员资料页添加历史发言记录入口",
+            onBack = onBack
+        )
+        GroupMemberInviterSettingsProvider.FEATURE_ID -> HchatExtraToggleMiuixPage(
+            context = context,
+            provider = provider,
+            key = HchatExtraSettings.KEY_GROUP_MEMBER_INVITER,
+            defaultValue = HchatExtraSettings.DEFAULT_GROUP_MEMBER_INVITER,
+            summary = "在群成员资料页显示邀请人",
             onBack = onBack
         )
         RedPacketDetailsSettingsProvider.FEATURE_ID -> HchatExtraToggleMiuixPage(
