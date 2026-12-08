@@ -958,7 +958,7 @@ internal fun OriginalMomentsUploadMiuixPage(
                         sp,
                         OriginalMomentsUploadSettings.KEY_ENABLE,
                         "原图上传",
-                        "发布朋友圈图片和视频时尽量跳过微信压缩",
+                        "发布朋友圈图片时尽量跳过微信压缩",
                         OriginalMomentsUploadSettings.DEFAULT_ENABLE
                     )
                 }
