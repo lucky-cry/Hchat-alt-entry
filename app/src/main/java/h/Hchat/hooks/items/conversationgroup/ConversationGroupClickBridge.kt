@@ -364,6 +364,35 @@ internal object ConversationGroupClickBridge {
         }.isSuccess
     }
 
+    /** MMActivity.onBackPressed 兜底：原生分组页返回直接回首页。 */
+    fun installMMActivityBackHook(classLoader: ClassLoader): Boolean {
+        val clazz = KavaReflector.loadClass("com.tencent.mm.ui.MMActivity", classLoader) ?: return false
+        val onBack = KavaReflector.declaredMethods(clazz).firstOrNull {
+            it.name == "onBackPressed" && it.parameterTypes.isEmpty()
+        } ?: return false
+        return runCatching {
+            HookRegistry.get().hook(onBack, object : HookCallback {
+                override fun before(param: HookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    if (!activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
+                    val talker = activity.intent?.getStringExtra("Contact_User").orEmpty()
+                    if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
+                    HLog.d("$TAG MMActivity 返回拦截，原生分组页直接回首页: talker=$talker")
+                    runCatching { activity.finish() }
+                }
+
+                override fun after(param: HookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    if (!activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
+                    if (activity.isFinishing) return
+                    val talker = activity.intent?.getStringExtra("Contact_User").orEmpty()
+                    if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
+                    runCatching { activity.finish() }
+                }
+            })
+        }.isSuccess
+    }
+
     /** 在 Activity 分发层吃掉系统返回，避免继续退出桌面。 */
     fun installDispatchBackHook(classLoader: ClassLoader): Boolean {
         val launcherClass = KavaReflector.loadClass(
