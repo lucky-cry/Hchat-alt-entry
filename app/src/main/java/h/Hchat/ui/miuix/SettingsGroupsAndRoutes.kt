@@ -508,7 +508,6 @@ import h.Hchat.hooks.items.hchatextra.MessageDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.RedPacketDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.SkipWebRiskSettingsProvider
 import h.Hchat.hooks.items.hchatextra.HchatExtraSettings
-import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightFeature
 import h.Hchat.hooks.items.voicepreview.VoicePreviewFeature
 import h.Hchat.hooks.items.voicepreview.VoicePreviewSettings
 import h.Hchat.media.AudioTransformBridge
@@ -616,7 +615,6 @@ internal fun practicalFeatureGroups(
                 ConversationPriorityFeature.ID,
                 ChatToolbarFeature.ID,
                 ChatMenuLayoutFeature.ID,
-                GroupAtHighlightFeature.ID,
                 FriendRemarkFeature.ID
             )
         ),

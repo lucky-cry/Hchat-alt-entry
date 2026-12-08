@@ -509,8 +509,6 @@ import h.Hchat.hooks.items.hchatextra.MessageDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.RedPacketDetailsSettingsProvider
 import h.Hchat.hooks.items.hchatextra.SkipWebRiskSettingsProvider
 import h.Hchat.hooks.items.hchatextra.HchatExtraSettings
-import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightFeature
-import h.Hchat.hooks.items.groupathighlight.GroupAtHighlightSettings
 import h.Hchat.hooks.items.voicepreview.VoicePreviewFeature
 import h.Hchat.hooks.items.voicepreview.VoicePreviewSettings
 import h.Hchat.media.AudioTransformBridge
@@ -719,15 +717,6 @@ internal fun FeatureSettingsPage(
             context = context,
             sp = HchatStorage.preferences(context, HchatExtraSettings.PREFS_NAME),
             onBack = onBack
-        )
-        GroupAtHighlightFeature.ID -> HchatExtraToggleMiuixPage(
-            context = context,
-            provider = provider,
-            key = GroupAtHighlightSettings.KEY_ENABLE,
-            defaultValue = GroupAtHighlightSettings.DEFAULT_ENABLE,
-            summary = "开启后，群聊消息正文里的 @昵称 会以高亮色显示；仅影响显示，不改变消息内容。",
-            onBack = onBack,
-            useFeaturePrefs = true
         )
         GroupMemberHistorySettingsProvider.FEATURE_ID -> HchatExtraToggleMiuixPage(
             context = context,

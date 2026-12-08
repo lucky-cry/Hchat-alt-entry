@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 209 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 207 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -85,11 +85,9 @@
 | `Hchat:FloatingShortcut` | 2 | app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutIconLoader.kt<br>app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutRuntime.kt |
 | `Hchat:FriendRemark` | 1 | app/src/main/java/h/Hchat/hooks/items/friendremark/FriendRemarkRuntime.kt |
 | `Hchat:game_emoji_result` | 1 | app/src/main/java/h/Hchat/hooks/items/gameemoji/GameEmojiFeature.kt |
-| `Hchat:group_at_highlight` | 1 | app/src/main/java/h/Hchat/hooks/items/groupathighlight/GroupAtHighlightFeature.kt |
 | `Hchat:group_chat_label` | 1 | app/src/main/java/h/Hchat/hooks/items/grouplabel/GroupChatLabelFeature.kt |
 | `Hchat:group_leave_monitor` | 1 | app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorFeature.kt |
 | `Hchat:group_rename_monitor` | 1 | app/src/main/java/h/Hchat/hooks/items/grouprename/GroupRenameMonitorFeature.kt |
-| `Hchat:GroupAtHighlight` | 1 | app/src/main/java/h/Hchat/hooks/items/groupathighlight/GroupAtHighlightRuntime.kt |
 | `Hchat:GroupInviter` | 1 | app/src/main/java/h/Hchat/hooks/items/hchatextra/HchatExtraGroupInviter.kt |
 | `Hchat:hchat_extra` | 1 | app/src/main/java/h/Hchat/hooks/items/hchatextra/HchatExtraFeature.kt |
 | `Hchat:HchatExtra` | 2 | app/src/main/java/h/Hchat/hooks/items/hchatextra/HchatExtraFeature.kt<br>app/src/main/java/h/Hchat/hooks/items/hchatextra/MessageDetailsBindingDiagnostics.kt |
