@@ -20,7 +20,7 @@ internal class ChatMenuLayoutRuntime(
 ) {
     private val prefs = ChatMenuLayoutSettings.preferences(context.hostContext())
     @Volatile private var installed = false
-    private val appliedRoots = java.util.WeakHashMap<View, Boolean>()
+    private val appliedSignatures = java.util.WeakHashMap<View, String>()
 
     fun install(): Boolean {
         if (installed) return true
@@ -52,48 +52,67 @@ internal class ChatMenuLayoutRuntime(
         return installed
     }
 
+    /** 只认聊天长按菜单：至少命中 2 个聊天专属文案，避免误伤其它弹窗。 */
     private fun isChatMenu(root: View): Boolean {
         var matches = 0
         walk(root) { view ->
             if (view is TextView) {
                 val text = view.text?.toString()?.trim().orEmpty()
-                if (text in MENU_LABELS) matches++
+                if (text in CORE_MENU_LABELS) matches++
             }
         }
         return matches >= 2
     }
 
     private fun applyLayout(popup: PopupWindow, root: View) {
-        synchronized(appliedRoots) {
-            if (appliedRoots.containsKey(root)) return
-        }
         val itemRoots = ArrayList<View>()
         walk(root) { view -> if (isItemRoot(view)) itemRoots.add(view) }
-        if (itemRoots.size < 2) return
-        val items = itemRoots.mapNotNull { it.parent as? View }.distinct()
-        val rowViews = items.mapNotNull { it.parent as? ViewGroup }.distinct()
-        if (items.isEmpty() || rowViews.isEmpty()) return
+        if (itemRoots.size < 2) {
+            HLog.d("[Hchat:ChatMenuLayout] skip: no item roots")
+            return
+        }
+        val detectedItems = itemRoots.mapNotNull { it.parent as? View }.distinct()
+        val rowViews = detectedItems.mapNotNull { it.parent as? ViewGroup }.distinct()
+        if (detectedItems.isEmpty() || rowViews.isEmpty()) return
         val container = rowViews.first().parent as? ViewGroup ?: return
-        if (container.tag == CONTAINER_TAG) return
-        synchronized(appliedRoots) { appliedRoots[root] = true }
+        if (rowViews.any { it.parent !== container }) {
+            HLog.e("[Hchat:ChatMenuLayout] abort: rows not in same container")
+            return
+        }
+
+        // 以行容器的直接子项为准，保证未识别的新菜单项也不丢失。
+        val items = ArrayList<View>()
+        for (row in rowViews) {
+            val children = row.children().filter { it !== row }
+            if (children.isEmpty()) {
+                HLog.e("[Hchat:ChatMenuLayout] abort: empty row")
+                return
+            }
+            items.addAll(children)
+        }
+        if (items.size < 2) {
+            HLog.e("[Hchat:ChatMenuLayout] abort: items=" + items.size)
+            return
+        }
+        HLog.d("[Hchat:ChatMenuLayout] rows=" + rowViews.size + " items=" + items.size + " labels=" + items.mapNotNull { itemText(it) }.joinToString(","))
+        val signature = items.mapNotNull { itemText(it) }.joinToString("|")
+        synchronized(appliedSignatures) {
+            if (appliedSignatures[root] == signature) return
+        }
 
         val columns = ChatMenuLayoutSettings.columns(prefs)
         val rows = ChatMenuLayoutSettings.rows(prefs)
         val scale = ChatMenuLayoutSettings.scale(prefs)
         val density = root.resources.displayMetrics.density
         val itemHeight = items.first().height.takeIf { it > 0 } ?: (96 * density).toInt()
-        val dividerSource = rowViews.first().parent?.let { parent ->
-            (parent as? ViewGroup)?.children()?.firstOrNull { it !is LinearLayout } as? View
-        }
+        val dividerSource = container.children().firstOrNull { it !is LinearLayout } as? View
         val dividerHeight = dividerSource?.height?.takeIf { it > 0 } ?: 1
 
         for (item in items) (item.parent as? ViewGroup)?.removeView(item)
-        container.removeAllViews()
 
         val columnCount = columns.coerceAtLeast(1)
         val finalRows = LinearLayout(root.context).apply {
             orientation = LinearLayout.VERTICAL
-            tag = CONTAINER_TAG
         }
         var index = 0
         var rowIndex = 0
@@ -116,6 +135,11 @@ internal class ChatMenuLayoutRuntime(
             finalRows.addView(rowView)
             rowIndex++
         }
+        if (finalRows.childCount == 0) {
+            HLog.e("[Hchat:ChatMenuLayout] abort: rebuild empty")
+            return
+        }
+        container.removeAllViews()
 
         val totalRows = (items.size + columnCount - 1) / columnCount
         val visibleRows = rows.coerceAtLeast(1)
@@ -151,9 +175,11 @@ internal class ChatMenuLayoutRuntime(
         root.scaleX = factor
         root.scaleY = factor
         popup.update()
+        synchronized(appliedSignatures) { appliedSignatures[root] = signature }
         HLog.d(
             "[Hchat:ChatMenuLayout] applied items=" + items.size +
-                " columns=" + columns + " rows=" + rows + " scale=" + scale
+                " columns=" + columns + " rows=" + rows + " scale=" + scale +
+                " labels=" + items.mapNotNull { itemText(it) }.joinToString(",")
         )
     }
 
@@ -165,16 +191,28 @@ internal class ChatMenuLayoutRuntime(
         }
     }
 
+    /** 结构识别菜单项：图标 + 非空单行短文案；不依赖白名单，避免微信新增项被丢弃。 */
     private fun isItemRoot(view: View): Boolean {
         if (view !is LinearLayout || view.childCount < 2) return false
         var hasIcon = false
-        var hasLabel = false
+        var hasText = false
         for (index in 0 until view.childCount) {
             val child = view.getChildAt(index)
             if (child is android.widget.ImageView) hasIcon = true
-            if (child is TextView && child.text?.toString()?.trim() in MENU_LABELS) hasLabel = true
+            if (child is TextView && child.text?.toString()?.trim().orEmpty().isNotEmpty()) hasText = true
         }
-        return hasIcon && hasLabel
+        return hasIcon && hasText
+    }
+
+    private fun itemText(item: View): String? {
+        var text: String? = null
+        walk(item) { view ->
+            if (text == null && view is TextView) {
+                val value = view.text?.toString()?.trim().orEmpty()
+                if (value.isNotEmpty()) text = value
+            }
+        }
+        return text
     }
 
     private fun walk(view: View, visitor: (View) -> Unit) {
@@ -187,10 +225,10 @@ internal class ChatMenuLayoutRuntime(
     private fun ViewGroup.children(): List<View> = (0 until childCount).map { getChildAt(it) }
 
     companion object {
-        private const val CONTAINER_TAG = "HchatChatMenuLayoutRows"
-        private val MENU_LABELS = setOf(
-            "复制", "收藏", "删除", "转发", "多选", "引用", "提醒", "翻译", "搜一搜",
-            "转发[H]", "保存[H]", "听筒播放", "背景播放", "转文字", "连续朗读", "预览语音[H]"
+        /** 聊天菜单专属文案，用来识别弹窗类型，不做菜单项白名单。 */
+        private val CORE_MENU_LABELS = setOf(
+            "撤回", "引用", "多选", "提醒", "连续朗读", "搜一搜", "翻译",
+            "转发[H]", "保存[H]", "转文字", "听筒播放", "背景播放", "预览语音[H]"
         )
     }
 }
