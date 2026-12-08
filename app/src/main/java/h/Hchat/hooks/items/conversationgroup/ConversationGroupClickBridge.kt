@@ -336,6 +336,34 @@ internal object ConversationGroupClickBridge {
         }.isSuccess
     }
 
+    /** 原生分组页（ConvBoxServiceConversationUI）的返回：虚拟分组页一次返回直接回首页。 */
+    fun installNativeGroupBackHook(classLoader: ClassLoader): Boolean {
+        val clazz = KavaReflector.loadClass(
+            "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI",
+            classLoader
+        ) ?: return false
+        val dispatch = KavaReflector.declaredMethods(clazz).firstOrNull {
+            it.name == "dispatchKeyEvent" && it.parameterTypes.size == 1
+        } ?: return false
+        return runCatching {
+            HookRegistry.get().hook(dispatch, object : HookCallback {
+                override fun before(param: HookParam) {
+                    val event = param.args?.getOrNull(0) as? android.view.KeyEvent ?: return
+                    if (event.keyCode != android.view.KeyEvent.KEYCODE_BACK) return
+                    if (event.action != android.view.KeyEvent.ACTION_DOWN) return
+                    val activity = param.thisObject as? Activity ?: return
+                    val talker = activity.intent?.getStringExtra("Contact_User").orEmpty()
+                    if (!ConversationGroupRuntime.isVirtualTalker(talker)) return
+                    val current = runCatching { WeChatApis.chatPage()?.currentTalker() }.getOrNull().orEmpty()
+                    if (current.isNotBlank() && !ConversationGroupRuntime.isVirtualTalker(current)) return
+                    HLog.d("$TAG 原生分组页返回，直接回首页: talker=$talker")
+                    runCatching { activity.finish() }
+                    param.result = true
+                }
+            })
+        }.isSuccess
+    }
+
     /** 在 Activity 分发层吃掉系统返回，避免继续退出桌面。 */
     fun installDispatchBackHook(classLoader: ClassLoader): Boolean {
         val launcherClass = KavaReflector.loadClass(

@@ -153,6 +153,7 @@ public class ModuleEntry {
                                 ConversationGroupClickBridge.INSTANCE.installChattingProxyHook(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installLauncherResumeHook(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installDispatchBackHook(groupLoader);
+                                ConversationGroupClickBridge.INSTANCE.installNativeGroupBackHook(groupLoader);
                             } catch (Throwable e) {
                                 HLog.e(TAG + " 聊天分组点击桥早期安装失败", e);
                             }
