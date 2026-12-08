@@ -46,6 +46,8 @@
 | 视频转发失败 | 已修复并真机验证 | 直接发送与下载后发送两条路径都回退微信原生重发页，并复用已下载缓存；用户确认视频发送成功 | `docs/DEBUGGING.md` |
 | DexKit 与 Tinker 补丁隔离 | 已修复并验证 | 合并 base.apk + 补丁 dex 后建 bridge，日志 dexNum=37（补丁版 19），缓存按补丁版本复用 | `docs/MAINTAINABILITY.md` |
 | 多选撤回失效 | 已修复并真机验证 | 缓存快照缺 localMessageClass 导致撤回 API 从未解析；改为按需补解析并从构造函数反推。日志确认 revoke ok=true 2/2 | `docs/DEBUGGING.md` |
+| 群聊 @ 高亮 | 已实现并真机验证（整条色条） | 正文由微信 X2C 渲染，无法改字色；改用消息内容识别 + 左侧高亮色条，引用内 @ 仍做文字高亮 | `docs/FEATURE_FRAMEWORK.md` |
+| 群成员邀请人 | 已实现并真机验证 | 群成员资料页新增「邀请人」行，历史发言记录仍由原开关控制；打开资料页时从 Intent 还原群 ID | `docs/FEATURE_FRAMEWORK.md` |
 | 新好友自动备注 | 新功能已完成，待真机加好友验证 | 独立开关；Hook NetSceneVerifyUser 通过回调，等待联系人入库后按模板写备注；需实际通过好友申请验证 | `docs/MODULE_MAP.md` |
 ## 验证与反馈建议
 

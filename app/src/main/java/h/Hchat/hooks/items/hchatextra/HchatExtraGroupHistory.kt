@@ -25,7 +25,7 @@ internal object HchatExtraGroupHistory {
     }
 
     fun inject(activity: Activity, adapter: Any?, context: FeatureContext): Boolean {
-        val groupId = WeChatApis.chatPage()?.currentTalker().orEmpty()
+        val groupId = resolveGroupId(activity)
         if (!groupId.endsWith("@chatroom") && !groupId.endsWith("@im.chatroom")) return false
         if (!isGroupMemberProfile(activity, groupId)) return false
         val memberId = currentWxId(activity) ?: return false
@@ -61,7 +61,7 @@ internal object HchatExtraGroupHistory {
     }
 
     fun open(activity: Activity, context: FeatureContext) {
-        val groupId = WeChatApis.chatPage()?.currentTalker().orEmpty()
+        val groupId = resolveGroupId(activity)
         if (!groupId.endsWith("@chatroom") && !groupId.endsWith("@im.chatroom")) return
         val memberId = currentWxId(activity) ?: return
         if (memberId.endsWith("@chatroom") || memberId == groupId) return
@@ -210,6 +210,17 @@ internal object HchatExtraGroupHistory {
         HchatExtraPreferences.methodsRecursive(screen.javaClass)
             .firstOrNull { it.name == "notifyDataSetChanged" && it.parameterTypes.isEmpty() }
             ?.let { KavaReflector.invoke(it, screen) }
+    }
+
+    private fun resolveGroupId(activity: Activity): String {
+        val current = runCatching { WeChatApis.chatPage()?.currentTalker() }.getOrNull().orEmpty()
+        if (current.endsWith("@chatroom") || current.endsWith("@im.chatroom")) return current
+        val intent = activity.intent ?: return ""
+        for (key in arrayOf("Contact_ChatRoomId", "Chat_User", "RoomInfo_Id")) {
+            val value = intent.getStringExtra(key).orEmpty()
+            if (value.endsWith("@chatroom") || value.endsWith("@im.chatroom")) return value
+        }
+        return ""
     }
 
     private fun currentWxId(activity: Activity): String? {

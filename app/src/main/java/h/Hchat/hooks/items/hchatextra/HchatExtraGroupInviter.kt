@@ -27,11 +27,24 @@ internal object HchatExtraGroupInviter {
     }
 
     fun inject(activity: Activity, adapter: Any?, context: FeatureContext): Boolean {
-        val groupId = WeChatApis.chatPage()?.currentTalker().orEmpty()
-        if (!groupId.endsWith("@chatroom") && !groupId.endsWith("@im.chatroom")) return false
-        if (!isGroupMemberProfile(activity, groupId)) return false
-        val memberId = currentWxId(activity) ?: return false
-        if (memberId.endsWith("@chatroom") || memberId == groupId) return false
+        val groupId = resolveGroupId(activity)
+        if (!groupId.endsWith("@chatroom") && !groupId.endsWith("@im.chatroom")) {
+            HLog.d(TAG + " skip: not group talker=" + groupId + " page=" + activity.javaClass.name)
+            return false
+        }
+        if (!isGroupMemberProfile(activity, groupId)) {
+            HLog.d(TAG + " skip: not member profile page=" + activity.javaClass.name + " extras=" + dumpExtras(activity))
+            return false
+        }
+        val memberId = currentWxId(activity) ?: run {
+            HLog.d(TAG + " skip: no member id extras=" + dumpExtras(activity))
+            return false
+        }
+        HLog.d(TAG + " enter: group=" + groupId + " member=" + memberId + " adapter=" + (adapter != null))
+        if (memberId.endsWith("@chatroom") || memberId == groupId) {
+            HLog.d(TAG + " skip: self/chatroom member=" + memberId)
+            return false
+        }
         val chatrooms = runCatching { WeChatApis.contact().chatrooms() }.getOrNull() ?: return false
         val inviterId = runCatching { chatrooms.getMemberInviter(groupId, memberId) }.getOrNull().orEmpty()
         val summary = inviterDisplayName(chatrooms, groupId, inviterId, memberId)
@@ -158,6 +171,25 @@ internal object HchatExtraGroupInviter {
             if (key == PREF_PROFILE_ID) return i + 1
         }
         return count.coerceAtLeast(0)
+    }
+
+    private fun resolveGroupId(activity: Activity): String {
+        val current = runCatching { WeChatApis.chatPage()?.currentTalker() }.getOrNull().orEmpty()
+        if (current.endsWith("@chatroom") || current.endsWith("@im.chatroom")) return current
+        val intent = activity.intent ?: return ""
+        for (key in arrayOf("Contact_ChatRoomId", "Chat_User", "RoomInfo_Id")) {
+            val value = intent.getStringExtra(key).orEmpty()
+            if (value.endsWith("@chatroom") || value.endsWith("@im.chatroom")) return value
+        }
+        return ""
+    }
+
+    private fun dumpExtras(activity: Activity): String {
+        val bundle = activity.intent?.extras ?: return "none"
+        return bundle.keySet().mapNotNull { key ->
+            val value = bundle.get(key)
+            if (value is String) key + "=" + value else null
+        }.joinToString(",")
     }
 
     private fun currentWxId(activity: Activity): String? {
