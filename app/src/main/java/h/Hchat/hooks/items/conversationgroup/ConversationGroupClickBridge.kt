@@ -65,9 +65,6 @@ internal object ConversationGroupClickBridge {
     /** 最近一次通过 startChatting 打开原生分组页的时间；返回首页时据此推迟列表刷新，避免白屏。 */
     private var lastNativeGroupOpenAt = 0L
     /** 分组页在后台恢复时回首页：记录“无其他微信页面在前台时被切后台”的分组页实例。 */
-    private val groupPagesStoppedInBackground = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
-    private val resumedWeChatActivities = AtomicInteger(0)
-    private var lifecycleResetInstalled = false
     private const val NATIVE_GROUP_HANDLED_WINDOW_MS = 5_000L
 
     private fun markNativeGroupHandled(talker: String) {
@@ -203,62 +200,6 @@ internal object ConversationGroupClickBridge {
         return installed
     }
 
-    /** 分组页按桌面键切后台后，再打开微信回到首页而不是停在分组页。 */
-    fun installActivityLifecycleReset(application: Application): Boolean {
-        synchronized(this) {
-            if (lifecycleResetInstalled) return true
-        }
-        val callbacks = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) {
-                if (activity.javaClass.name.contains("ConvBoxServiceConversationUI")) {
-                    val marked = synchronized(groupPagesStoppedInBackground) {
-                        groupPagesStoppedInBackground.remove(activity) != null
-                    }
-                    if (marked) {
-                        // 重新标记 talker，让残留的虚拟聊天 Fragment 只被关闭，不再弹出自绘分组页。
-                        runCatching {
-                            val talker = activity.intent?.getStringExtra("Contact_User")
-                            if (talker != null && ConversationGroupRuntime.isVirtualTalker(talker)) {
-                                markNativeGroupHandled(talker)
-                            }
-                        }
-                        HLog.d("$TAG 分组页从后台恢复，回到微信首页")
-                        runCatching { activity.finish() }
-                    }
-                }
-                resumedWeChatActivities.incrementAndGet()
-            }
-
-            override fun onActivityPaused(activity: Activity) {
-                resumedWeChatActivities.decrementAndGet()
-            }
-
-            override fun onActivityStopped(activity: Activity) {
-                if (!activity.javaClass.name.contains("ConvBoxServiceConversationUI")) return
-                if (resumedWeChatActivities.get() > 0) return
-                synchronized(groupPagesStoppedInBackground) {
-                    groupPagesStoppedInBackground[activity] = true
-                }
-                HLog.d("$TAG 分组页进入后台，标记恢复时回首页")
-            }
-
-            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
-            override fun onActivityStarted(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {
-                synchronized(groupPagesStoppedInBackground) { groupPagesStoppedInBackground.remove(activity) }
-            }
-        }
-        return runCatching {
-            application.registerActivityLifecycleCallbacks(callbacks)
-            lifecycleResetInstalled = true
-            HLog.i("$TAG 分组页后台恢复回首页已安装")
-            true
-        }.getOrElse {
-            HLog.e("$TAG 分组页后台恢复回首页安装失败", it)
-            false
-        }
-    }
 
     /** 首页点击会话的根源入口：LauncherUI.startChatting。虚拟分组在这里直接改开原生分组页，避免创建 ChattingUIFragment。 */
     fun installStartChattingHook(classLoader: ClassLoader): Boolean {

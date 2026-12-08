@@ -147,7 +147,6 @@ public class ModuleEntry {
                                 ConversationGroupClickBridge.INSTANCE.installEarly(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installIntentRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installStartChattingHook(groupLoader);
-                                ConversationGroupClickBridge.INSTANCE.installActivityLifecycleReset(app);
                                 ConversationGroupClickBridge.INSTANCE.installChattingRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installChattingFragmentRedirect(groupLoader);
                                 ConversationGroupClickBridge.INSTANCE.installFragmentWatcher(groupLoader);
