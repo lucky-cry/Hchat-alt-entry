@@ -35,6 +35,7 @@ import h.Hchat.utils.HLog;
 
 import org.luckypray.dexkit.DexKitBridge;
 
+import java.io.File;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -315,7 +316,7 @@ public class ModuleEntry {
                         }
                         NativeLibraryLoader nativeLibraryLoader = new NativeLibraryLoader();
                         nativeLibraryLoader.loadDexKit(context, ModuleEntry.this.getClass().getClassLoader());
-                        DexKitBridge dexKit = createDexKitBridge(hostClassLoader, lpparam.appInfo.sourceDir);
+                        DexKitBridge dexKit = createDexKitBridge(context, hostClassLoader, lpparam.appInfo.sourceDir);
                         DisableHotUpdateFeature.install(context, hostClassLoader, dexKit);
                     } catch (Throwable e) {
                         HLog.e(TAG + " 热更新后置安装失败: " + e.getMessage(), e);
@@ -406,13 +407,13 @@ public class ModuleEntry {
                     if (!DisableHotUpdateFeature.isEnabled(context)) return;
                     NativeLibraryLoader nativeLibraryLoader = new NativeLibraryLoader();
                     nativeLibraryLoader.loadDexKit(context, ModuleEntry.this.getClass().getClassLoader());
-                    DexKitBridge dexKit = createDexKitBridge(lpparam.classLoader, lpparam.appInfo.sourceDir);
+                    DexKitBridge dexKit = createDexKitBridge(context, lpparam.classLoader, lpparam.appInfo.sourceDir);
                     WeChatTabletFeature.install(context, lpparam.classLoader, dexKit);
                     return;
                 }
                 NativeLibraryLoader nativeLibraryLoader = new NativeLibraryLoader();
                 nativeLibraryLoader.loadDexKit(context, ModuleEntry.this.getClass().getClassLoader());
-                DexKitBridge dexKit = createDexKitBridge(hostClassLoader, lpparam.appInfo.sourceDir);
+                DexKitBridge dexKit = createDexKitBridge(context, hostClassLoader, lpparam.appInfo.sourceDir);
                 WeChatTabletFeature.install(context, hostClassLoader, dexKit);
             });
         } catch (SecurityException e) {
@@ -463,7 +464,7 @@ public class ModuleEntry {
                 // 3. 初始化 DexKit。优先使用 Tinker 之后的运行时 ClassLoader。
                 String apkPath = lpparam.appInfo.sourceDir;
                 ClassLoader hostClassLoader = resolveHostClassLoader(hostContext, lpparam);
-                DexKitBridge dexKit = createDexKitBridge(hostClassLoader, apkPath);
+                DexKitBridge dexKit = createDexKitBridge(hostContext, hostClassLoader, apkPath);
                 DexFinder finder = new DexFinder(dexKit, hostClassLoader, hostContext);
                 WeChatImageApi.installMarsCdnManagerHook(
                         finder.marsCdnManagerClass,
@@ -574,16 +575,183 @@ public class ModuleEntry {
         return lpClassLoader;
     }
 
-    private DexKitBridge createDexKitBridge(ClassLoader classLoader, String apkPath) {
+    private DexKitBridge createDexKitBridge(Context context, ClassLoader classLoader, String apkPath) {
         synchronized (DEXKIT_CREATE_LOCK) {
-            String key = apkPath != null ? apkPath : "";
+            boolean tinker = isTinkerClassLoader(classLoader);
+            String key = (apkPath != null ? apkPath : "") + (tinker ? "#runtime" : "");
             DexKitBridge cached = DEXKIT_BRIDGES.get(key);
             if (cached != null) return cached;
-            // 仅缓存轻量入口；实际查询才加载，连续空闲 30 秒后释放 native 分析资源。
-            DexKitBridge bridge = DexKitBridge.createManaged(apkPath, 30_000L);
+            DexKitBridge bridge = null;
+            if (tinker) {
+                // Tinker 热更新后运行时执行补丁 dex；必须把 base.apk 与补丁 dex 一起扫描，
+                // 否则定位到的成员与运行时反射结果不一致。
+                String runtimeArchive = buildRuntimeDexArchive(context, classLoader, apkPath);
+                if (runtimeArchive != null) {
+                    try {
+                        bridge = DexKitBridge.createManaged(runtimeArchive, 30_000L);
+                        HLog.d(TAG + " [DexKit] runtime bridge dexNum=" + bridge.getDexNum()
+                                + " archive=" + runtimeArchive);
+                    } catch (Throwable e) {
+                        HLog.e(TAG + " [DexKit] runtime archive bridge 创建失败: " + e.getMessage(), e);
+                        bridge = null;
+                    }
+                }
+                if (bridge == null) {
+                    try {
+                        bridge = DexKitBridge.create(classLoader, false);
+                        int dexNum = bridge != null ? bridge.getDexNum() : 0;
+                        HLog.d(TAG + " [DexKit] fallback loader bridge dexNum=" + dexNum
+                                + " loader=" + classLoader);
+                        if (dexNum <= 0) {
+                            try {
+                                bridge.close();
+                            } catch (Throwable ignored) {
+                            }
+                            bridge = null;
+                        }
+                    } catch (Throwable e) {
+                        HLog.e(TAG + " [DexKit] runtime bridge 创建失败: " + e.getMessage(), e);
+                        bridge = null;
+                    }
+                }
+            }
+            if (bridge == null) {
+                // 仅缓存轻量入口；实际查询才加载，连续空闲 30 秒后释放 native 分析资源。
+                bridge = DexKitBridge.createManaged(apkPath, 30_000L);
+            }
             DEXKIT_BRIDGES.put(key, bridge);
             return bridge;
         }
+    }
+
+    /** 把 base.apk 与运行时补丁 dex 合并成临时 zip，供 DexKit 一次扫描。 */
+    private String buildRuntimeDexArchive(Context context, ClassLoader classLoader, String apkPath) {
+        try {
+            java.util.List<File> dexFiles = collectRuntimeDexFiles(classLoader);
+            if (dexFiles.isEmpty()) return null;
+            String tag = runtimePatchTag(dexFiles);
+            File dir = new File(context.getCacheDir(), "hchat_dexkit_runtime");
+            if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            File archive = new File(dir, "runtime-" + tag + ".zip");
+            if (archive.isFile() && archive.length() > 0) return archive.getAbsolutePath();
+            File temp = new File(dir, archive.getName() + ".tmp");
+            if (temp.exists()) temp.delete();
+            int count = 0;
+            try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(
+                    new java.io.BufferedOutputStream(new java.io.FileOutputStream(temp)))) {
+                if (apkPath != null) count += appendDexFromZip(new File(apkPath), out, count);
+                for (File dexFile : dexFiles) {
+                    if (dexFile.getName().endsWith(".dex")) {
+                        count += appendRawDex(dexFile, out, count);
+                    } else {
+                        count += appendDexFromZip(dexFile, out, count);
+                    }
+                }
+            }
+            if (count <= 0) {
+                temp.delete();
+                return null;
+            }
+            if (!temp.renameTo(archive)) {
+                temp.delete();
+                return null;
+            }
+            pruneRuntimeDexArchives(dir, archive);
+            HLog.d(TAG + " [DexKit] merged runtime archive=" + archive.getName() + " dex=" + count);
+            return archive.getAbsolutePath();
+        } catch (Throwable e) {
+            HLog.e(TAG + " [DexKit] 合并运行时 dex 失败: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /** 只保留当前补丁的合并包，避免热更新后旧缓存堆积。 */
+    private void pruneRuntimeDexArchives(File dir, File keep) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (file.equals(keep)) continue;
+            String name = file.getName();
+            if (name.startsWith("runtime-") && (name.endsWith(".zip") || name.endsWith(".tmp"))) {
+                try {
+                    file.delete();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private java.util.List<File> collectRuntimeDexFiles(ClassLoader classLoader) {
+        java.util.List<File> result = new java.util.ArrayList<>();
+        if (classLoader == null) return result;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\"([^\"]+\\.(?:apk|dex))\"")
+                .matcher(String.valueOf(classLoader));
+        while (matcher.find()) {
+            File file = new File(matcher.group(1));
+            String dirPath = file.getParent();
+            if (dirPath == null) continue;
+            File dir = new File(dirPath);
+            if (!dir.isDirectory()) continue;
+            File[] children = dir.listFiles();
+            if (children == null) continue;
+            for (File child : children) {
+                String name = child.getName();
+                if (!child.isFile()) continue;
+                if (!(name.endsWith(".apk") || name.endsWith(".dex"))) continue;
+                if (!name.startsWith("tinker_class") && !name.startsWith("classes")) continue;
+                if (seen.add(child.getAbsolutePath())) result.add(child);
+            }
+        }
+        return result;
+    }
+
+    private String runtimePatchTag(java.util.List<File> dexFiles) {
+        String raw = dexFiles.get(0).getParentFile() != null
+                ? dexFiles.get(0).getParentFile().getAbsolutePath()
+                : dexFiles.get(0).getAbsolutePath();
+        return raw.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private int appendDexFromZip(File zipFile, java.util.zip.ZipOutputStream out, int startIndex)
+            throws java.io.IOException {
+        if (!zipFile.isFile()) return 0;
+        int added = 0;
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(zipFile)) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (!name.endsWith(".dex") || entry.isDirectory()) continue;
+                if (!name.startsWith("classes") && !name.matches(".*/classes[0-9]*\\.dex")) continue;
+                try (java.io.InputStream input = zip.getInputStream(entry)) {
+                    writeDexEntry(out, startIndex + added, input);
+                    added++;
+                }
+            }
+        }
+        return added;
+    }
+
+    private int appendRawDex(File dexFile, java.util.zip.ZipOutputStream out, int startIndex)
+            throws java.io.IOException {
+        try (java.io.InputStream input = new java.io.FileInputStream(dexFile)) {
+            writeDexEntry(out, startIndex, input);
+            return 1;
+        }
+    }
+
+    private void writeDexEntry(java.util.zip.ZipOutputStream out, int index, java.io.InputStream input)
+            throws java.io.IOException {
+        String name = index == 0 ? "classes.dex" : "classes" + (index + 1) + ".dex";
+        out.putNextEntry(new java.util.zip.ZipEntry(name));
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        while ((read = input.read(buffer)) > 0) {
+            out.write(buffer, 0, read);
+        }
+        out.closeEntry();
     }
 
     private boolean isTinkerClassLoader(ClassLoader classLoader) {

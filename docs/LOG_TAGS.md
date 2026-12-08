@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 203 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 205 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -10,6 +10,7 @@
 | `Hchat:AntiRecall` | 1 | app/src/main/java/h/Hchat/hooks/items/antirecall/AntiRecallFeature.kt |
 | `Hchat:ArticleAds` | 1 | app/src/main/java/h/Hchat/hooks/items/articleads/RemoveArticleAdsFeature.kt |
 | `Hchat:audio_transform` | 1 | app/src/main/java/h/Hchat/hooks/items/audiotransform/AudioTransformFeature.kt |
+| `Hchat:auto_friend_remark` | 1 | app/src/main/java/h/Hchat/hooks/items/friendremark/FriendRemarkFeature.kt |
 | `Hchat:auto_gift` | 1 | app/src/main/java/h/Hchat/hooks/items/payment/gift/AutoGiftFeature.kt |
 | `Hchat:auto_message_forward` | 1 | app/src/main/java/h/Hchat/hooks/items/automessageforward/AutoMessageForwardFeature.kt |
 | `Hchat:auto_original_image` | 1 | app/src/main/java/h/Hchat/hooks/items/autooriginal/AutoOriginalImageFeature.kt |
@@ -82,6 +83,7 @@
 | `Hchat:FinderDownload` | 1 | app/src/main/java/h/Hchat/hooks/items/shortvideo/FinderMediaDownloadSupport.kt |
 | `Hchat:floating_shortcut_menu` | 1 | app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutFeature.kt |
 | `Hchat:FloatingShortcut` | 2 | app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutIconLoader.kt<br>app/src/main/java/h/Hchat/hooks/items/floatingshortcut/FloatingShortcutRuntime.kt |
+| `Hchat:FriendRemark` | 1 | app/src/main/java/h/Hchat/hooks/items/friendremark/FriendRemarkRuntime.kt |
 | `Hchat:game_emoji_result` | 1 | app/src/main/java/h/Hchat/hooks/items/gameemoji/GameEmojiFeature.kt |
 | `Hchat:group_chat_label` | 1 | app/src/main/java/h/Hchat/hooks/items/grouplabel/GroupChatLabelFeature.kt |
 | `Hchat:group_leave_monitor` | 1 | app/src/main/java/h/Hchat/hooks/items/groupleave/GroupLeaveMonitorFeature.kt |
